@@ -1,7 +1,7 @@
 # meute-fleet: Paseo plugin, slice 0 (read-only)
 
-A read-only operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x
-(`requirements.paseo: ">=0.17.0 <0.18.0"`). Local only. Nothing in this repo pushes, publishes, or installs
+A read-only operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x and 0.18.x
+(`requirements.paseo: ">=0.17.0 <0.19.0"`). Local only. Nothing in this repo pushes, publishes, or installs
 onto any machine.
 
 ## Threat model (read this before installing)
@@ -181,7 +181,7 @@ and a set but unusable value fails.
 ## Load into a LOCAL dev Paseo
 
 The paseo CLI is not installed on the machine that built this, so loading was not exercised (see UNVERIFIED in the
-build report). On a dev machine with Paseo 0.17.x, using a throwaway home and a fixture root, never your real state:
+build report). On a dev machine with Paseo 0.17.x or 0.18.x, using a throwaway home and a fixture root, never your real state:
 
 ```
 export PASEO_HOME=$(mktemp -d)           # temp daemon state; every paseo command below must run in this shell
