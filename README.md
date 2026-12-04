@@ -191,11 +191,18 @@ directories above them, must not be group-writable; otherwise tests fail.
 `scripts/load-test.sh` installs Paseo 0.19.1 into a new directory under `$HOME`, starts a separate daemon on
 `127.0.0.1:16767` (`LOAD_TEST_PORT`) with its own HOME and the relay off, installs this checkout's committed HEAD,
 prints the plugin's state and logs, and removes its directory when you press Enter (`KEEP=1` keeps it; browser
-site data stays). It needs git, node, npm, `setsid` (util-linux), and access to the npm registry and GitHub. It is not a sandbox: plugins
-and npm install scripts run as your user, and the test daemon has no password while it is up.
+site data stays). It needs git, Node 22.16 or newer with npm, `setsid` (util-linux), and access to the npm registry and GitHub. It is not a sandbox: plugins
+and npm install scripts run as your user, and the test daemon has no password while it is up. Paseo 0.19 builds in tunnel features, so whoever can control
+that daemon could also expose it to the internet.
 
-Tried on 2026-12-04 with 0.18.1: the plugin installed, showed `running` and logged `Plugin ready`. The Fleet
-screen and its RPCs were not exercised. 0.17.x and 0.19.x have not been loaded.
+Tried on 2026-12-04, against the fixture data:
+
+- 0.19.1: the plugin loaded and the owner checked the Fleet screen in a browser. Settings were saved, the inbox
+  listed findings, a finding showed its report text, readiness (no record configured) read `NOT CONFIGURED`, and
+  health and run status showed `Unhealthy` (the fixture log is old), the lock, the queue size and log lines.
+- 0.18.1: the plugin loaded (`running`, `Plugin ready`); the screen was not opened.
+- Not checked on any version: a configured readiness record, a healthy fleet, real Meute data, a phone.
+  0.17.x has not been loaded.
 
 To do it by hand instead, on a dev machine with Paseo 0.17.x, 0.18.x or 0.19.x, using a throwaway home and a fixture root, never your real state:
 
@@ -261,8 +268,9 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 13. **Client staleness (low)**: on iOS the `inactive` app state (control centre, app switcher) keeps polling; an
     open finding detail never ages (it shows "as of" only, it is not marked stale); on resume, one frame of old
     data is drawn before it is marked stale.
-14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x and 0.18.x ships (19.2.3
-    and 0.86.3), and `renovate.json` holds them there; raise them by hand when Paseo's change. The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
+14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x ships (19.2.3
+    and 0.86.3), and `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
+    The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).
 
 ## License and provenance

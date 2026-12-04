@@ -4,7 +4,8 @@
 # (KEEP=1 keeps it). The daemon gets its own HOME, paseo home and port, listens on
 # 127.0.0.1 only, relay off.
 # NOT a sandbox: plugins and npm install scripts run as your user, and the daemon has no
-# password, so any local process or user can control it while it is running.
+# password, so any local process or user can control it while it is running, and could use
+# Paseo's built-in tunnels to expose it to the internet.
 set -euo pipefail
 umask 022
 
