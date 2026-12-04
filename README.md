@@ -1,7 +1,7 @@
 # meute-fleet: Paseo plugin, slice 0 (read-only)
 
-A read-only operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x and 0.18.x
-(`requirements.paseo: ">=0.17.0 <0.19.0"`). Local only. Nothing in this repo pushes, publishes, or installs
+A read-only operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
+(`requirements.paseo: ">=0.17.0 <0.20.0"`). Local only. Nothing in this repo pushes, publishes, or installs
 onto any machine.
 
 ## Threat model (read this before installing)
@@ -12,7 +12,8 @@ onto any machine.
 - **Supported deployment (decided 2026-12-04):** Meute and the operator Paseo daemon
   run as **one dedicated unix user**. Nothing else runs as that user: no third-party plugins, no other humans, no
   other services. The daemon is exposed on the tailnet or a VPN only, never on a public interface, with the Paseo relay off
-  (`daemon.relay.enabled: false` in the daemon's `config.json`; the plugin does not check or enforce this).
+  (`daemon.relay.enabled: false` in the daemon's `config.json`, and `PASEO_RELAY_ENABLED` unset) and no tunnel
+  exposures (Tailscale Funnel, Cloudflare Tunnel). The plugin does not check or enforce any of this.
   A daemon you use for everyday work, with other plugins or agents, is not a supported place for a real Meute tree. Timer health
   works only when the daemon user owns the user bus, which it does in this layout because the Meute timers are
   that user's own.
@@ -187,16 +188,16 @@ directories above them, must not be group-writable; otherwise tests fail.
 
 ## Load into a LOCAL dev Paseo
 
-`scripts/load-test.sh` installs Paseo 0.18.1 into a new directory under `$HOME`, starts a separate daemon on
+`scripts/load-test.sh` installs Paseo 0.19.1 into a new directory under `$HOME`, starts a separate daemon on
 `127.0.0.1:16767` (`LOAD_TEST_PORT`) with its own HOME and the relay off, installs this checkout's committed HEAD,
 prints the plugin's state and logs, and removes its directory when you press Enter (`KEEP=1` keeps it; browser
 site data stays). It needs git, node, npm, `setsid` (util-linux), and access to the npm registry and GitHub. It is not a sandbox: plugins
 and npm install scripts run as your user, and the test daemon has no password while it is up.
 
-Tried once, on 2026-12-04, with 0.18.1: the plugin installed, showed `running` and logged `Plugin ready`. The Fleet
-screen and its RPCs were not exercised, and 0.17.x was not tried.
+Tried on 2026-12-04 with 0.18.1: the plugin installed, showed `running` and logged `Plugin ready`. The Fleet
+screen and its RPCs were not exercised. 0.17.x and 0.19.x have not been loaded.
 
-To do it by hand instead, on a dev machine with Paseo 0.17.x or 0.18.x, using a throwaway home and a fixture root, never your real state:
+To do it by hand instead, on a dev machine with Paseo 0.17.x, 0.18.x or 0.19.x, using a throwaway home and a fixture root, never your real state:
 
 ```
 export PASEO_HOME=$(mktemp -d)           # temp daemon state; every paseo command below must run in this shell

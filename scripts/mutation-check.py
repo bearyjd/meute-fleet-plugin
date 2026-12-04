@@ -174,6 +174,7 @@ MUTANTS = [
     ("R2 OVERVIEW drops 'one dedicated unix user'", "OVERVIEW.md", "run as one dedicated unix user", "run as a dedicated daemon"),
     ("R2 README drops the decided marker", "README.md", "(decided 2026-12-04)", "(recommended)"),
     ("R2 README drops 'relay off'", "README.md", "with the Paseo relay off", "with any relay setting"),
+    ("R2 OVERVIEW drops the tunnel rule", "OVERVIEW.md", "no tunnel exposures", "any tunnel exposures"),
     ("R2 OVERVIEW allows an everyday daemon", "OVERVIEW.md", "is not a supported place for a real Meute tree", "also works"),
 ]
 

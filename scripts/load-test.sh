@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Loads this plugin into a throwaway Paseo 0.18.1 daemon, against fixture data only.
+# Loads this plugin into a throwaway Paseo 0.19.1 daemon, against fixture data only.
 # Its files, npm cache included, live in one new directory under $HOME, removed on exit
 # (KEEP=1 keeps it). The daemon gets its own HOME, paseo home and port, listens on
 # 127.0.0.1 only, relay off.
@@ -8,7 +8,7 @@
 set -euo pipefail
 umask 022
 
-PASEO_VERSION=0.18.1
+PASEO_VERSION=0.19.1
 MEUTE_SHA=2840bdb89bc83d82672f2d96142332097b78e79c
 PORT="${LOAD_TEST_PORT:-16767}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
