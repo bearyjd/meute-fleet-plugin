@@ -3,5 +3,32 @@
   "extends": [
     "config:recommended",
     "helpers:pinGitHubActionDigests"
+  ],
+  "packageRules": [
+    {
+      "description": "Provided by the Paseo app at runtime: match packages/app/package.json for the supported Paseo range, not npm latest",
+      "matchPackageNames": ["react", "react-test-renderer"],
+      "allowedVersions": "19.2.3"
+    },
+    {
+      "description": "Provided by the Paseo app at runtime",
+      "matchPackageNames": ["react-native"],
+      "allowedVersions": "0.86.3"
+    },
+    {
+      "description": "Stay on the types of the React the Paseo app ships",
+      "matchPackageNames": ["@types/react"],
+      "allowedVersions": "<19.3.0"
+    },
+    {
+      "description": "Plugin server code runs on the Paseo daemon's Node; keep CI and its types on that major",
+      "matchDepNames": ["node", "@types/node"],
+      "allowedVersions": "<23"
+    },
+    {
+      "description": "typescript-eslint supports typescript <6.1.0",
+      "matchDepNames": ["typescript"],
+      "allowedVersions": "<6.1.0"
+    }
   ]
 }
