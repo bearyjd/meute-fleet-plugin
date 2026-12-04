@@ -179,7 +179,8 @@ tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are r
 and a set but unusable value fails.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute 2840bdb.
-It does not run the mutation check. Run the tests under `umask 022`: a group-writable checkout fails them.
+It does not run the mutation check. Run them with `umask 022`, on plugin and meute checkouts that are
+not group-writable; either one causes failures.
 
 ## Load into a LOCAL dev Paseo
 
