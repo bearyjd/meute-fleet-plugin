@@ -181,6 +181,8 @@ describe.skipIf("skip" in real)(`real meute health without systemd ${"skip" in r
     chmodSync(stubs, 0o755);
     writeFileSync(join(stubs, "systemctl"), `#!/bin/sh\n${systemctl}\n`, { mode: 0o755 });
     const config = copyRealMeute((real as { source: string }).source, join(dir, "root"));
+    // The fixture log has fixed dates, which real meute reports as a stopped fleet once they age.
+    writeFileSync(join(config.meuteRoot, "state/log"), "");
     return { dir, config: { ...config, runnerPath: `${stubs}:/usr/bin` } };
   };
 
