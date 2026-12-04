@@ -261,8 +261,8 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 13. **Client staleness (low)**: on iOS the `inactive` app state (control centre, app switcher) keeps polling; an
     open finding detail never ages (it shows "as of" only, it is not marked stale); on resume, one frame of old
     data is drawn before it is marked stale.
-14. **Dev only (low)**: `react-test-renderer` is `^19.1.0` while `react` is pinned to `19.1.0`, so a fresh install
-    may pair different patch versions in tests. The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
+14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x and 0.18.x ships (19.2.3
+    and 0.86.3), and `renovate.json` holds them there; raise them by hand when Paseo's change. The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).
 
 ## License and provenance
