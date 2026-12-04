@@ -68,7 +68,9 @@ const deadBus = (dir: string) => {
 describe("deployment prerequisites are stated at the top (README and OVERVIEW)", () => {
   it.each([
     ["unsandboxed, as the daemon user", /unsandboxed, as the daemon user/i],
-    ["supported layout is PROPOSED and the owner's decision", /PROPOSED, the owner's decision until confirmed/],
+    ["supported layout is decided", /Supported deployment \(decided \d{4}-\d{2}-\d{2}\)/],
+    ["relay off", /Paseo relay off/],
+    ["an everyday daemon is unsupported", /not a supported place for a real Meute tree/],
     ["one dedicated unix user for Meute and the daemon", /Meute and the operator Paseo daemon run as (\*\*)?one dedicated unix user/],
     ["no third-party plugins, no other humans or services", /no third-party plugins,? (and )?no other humans,? (no other |or )services/],
     ["tailnet/VPN only", /tailnet or a VPN only/],

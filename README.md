@@ -9,9 +9,10 @@ onto any machine.
 - **Plugins run unsandboxed, as the daemon user.** This plugin's guards limit what *it* does; any other
   plugin, agent or process running as the same unix user can read and rewrite this plugin, the Meute tree
   and `bin/meute`, and read `/proc/*/environ`. A second daemon under the same unix user isolates nothing.
-- **Supported deployment (PROPOSED, the owner's decision until confirmed):** Meute and the operator Paseo daemon
+- **Supported deployment (decided 2026-12-04):** Meute and the operator Paseo daemon
   run as **one dedicated unix user**. Nothing else runs as that user: no third-party plugins, no other humans, no
-  other services. The daemon is exposed on the tailnet or a VPN only, never on a public interface. Timer health
+  other services. The daemon is exposed on the tailnet or a VPN only, never on a public interface, with the Paseo relay off.
+  A daemon you use for everyday work, with other plugins or agents, is not a supported place for a real Meute tree. Timer health
   works only when the daemon user owns the user bus, which it does in this layout because the Meute timers are
   that user's own.
 - **Deployment prerequisite, not enforced by the plugin:** nobody but that operator user can write the Meute tree

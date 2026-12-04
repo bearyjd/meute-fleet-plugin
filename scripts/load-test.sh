@@ -38,9 +38,10 @@ PASEO="$WORK/cli/node_modules/.bin/paseo"
 paseo() { "${CLEAN[@]}" "$PASEO" "$@"; }
 
 cleanup() {
-  trap '' INT TERM HUP # a second Ctrl-C must not abandon the daemon
+  trap '' INT TERM HUP
   if [[ -n "$DAEMON_PID" ]]; then
-    paseo daemon stop --home "$WORK/paseo" || true
+    # Its own session: Node resets ignored signals, so a second Ctrl-C would kill this.
+    setsid --wait "${CLEAN[@]}" "$PASEO" daemon stop --home "$WORK/paseo" || true
     kill "$DAEMON_PID" 2>/dev/null || true
     for _ in $(seq 20); do
       kill -0 "$DAEMON_PID" 2>/dev/null || break
@@ -48,7 +49,7 @@ cleanup() {
     done
     if kill -0 "$DAEMON_PID" 2>/dev/null; then
       echo "the daemon (PID $DAEMON_PID) did not stop; stop it yourself. kept: $WORK" >&2
-      return
+      exit 1
     fi
   fi
   if [[ -n "${KEEP:-}" ]]; then echo "kept: $WORK"; else rm -rf -- "$WORK"; fi
@@ -56,11 +57,11 @@ cleanup() {
 trap cleanup EXIT
 
 echo "== installing paseo $PASEO_VERSION into $WORK"
-"${CLEAN[@]}" npm install --silent --prefix "$WORK/cli" "@getpaseo/cli@$PASEO_VERSION"
+"${CLEAN[@]}" npm install --loglevel=error --no-audit --no-fund --prefix "$WORK/cli" "@getpaseo/cli@$PASEO_VERSION"
 
 echo "== copying the plugin (committed HEAD) and meute ${MEUTE_SHA:0:7}"
 git clone -q "$REPO" "$WORK/plugin"
-(cd "$WORK/plugin" && "${CLEAN[@]}" npm ci --silent)
+(cd "$WORK/plugin" && "${CLEAN[@]}" npm ci --loglevel=error --no-audit --no-fund)
 git init -q "$WORK/meute"
 git -C "$WORK/meute" fetch -q --depth 1 https://github.com/bearyjd/meute "$MEUTE_SHA"
 git -C "$WORK/meute" checkout -q FETCH_HEAD
@@ -83,8 +84,9 @@ cat >"$WORK/paseo/config.json" <<EOF
 EOF
 
 echo "== starting the throwaway daemon on 127.0.0.1:$PORT"
-# Not through paseo(): $! must be the CLI itself, so that kill reaches it.
-"${CLEAN[@]}" "$PASEO" daemon run --home "$WORK/paseo" >"$WORK/daemon.log" 2>&1 &
+# Not through paseo(): $! must be the CLI itself, so that kill reaches it. setsid keeps
+# Ctrl-C away from the daemon, so that only cleanup stops it.
+setsid "${CLEAN[@]}" "$PASEO" daemon run --home "$WORK/paseo" >"$WORK/daemon.log" 2>&1 &
 DAEMON_PID=$!
 ready=""
 deadline=$((SECONDS + 60))
