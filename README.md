@@ -9,9 +9,11 @@ onto any machine.
 - **Plugins run unsandboxed, as the daemon user.** This plugin's guards limit what *it* does; any other
   plugin, agent or process running as the same unix user can read and rewrite this plugin, the Meute tree
   and `bin/meute`, and read `/proc/*/environ`. A second daemon under the same unix user isolates nothing.
-- **Supported deployment (PROPOSED, the owner's decision until confirmed):** Meute and the operator Paseo daemon
+- **Supported deployment (decided 2026-12-04):** Meute and the operator Paseo daemon
   run as **one dedicated unix user**. Nothing else runs as that user: no third-party plugins, no other humans, no
-  other services. The daemon is exposed on the tailnet or a VPN only, never on a public interface. Timer health
+  other services. The daemon is exposed on the tailnet or a VPN only, never on a public interface, with the Paseo relay off
+  (`daemon.relay.enabled: false` in the daemon's `config.json`; the plugin does not check or enforce this).
+  A daemon you use for everyday work, with other plugins or agents, is not a supported place for a real Meute tree. Timer health
   works only when the daemon user owns the user bus, which it does in this layout because the Meute timers are
   that user's own.
 - **Deployment prerequisite, not enforced by the plugin:** nobody but that operator user can write the Meute tree
@@ -179,7 +181,8 @@ tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are r
 and a set but unusable value fails.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute 2840bdb.
-It does not run the mutation check. Run the tests with `umask 022`. The plugin and meute checkouts, and the
+It does not run the mutation check. For that check, set `FLEET_TEST_TMPDIR` to a short directory such as
+`~/m`: under the default, socket paths get too long and tests fail even unmutated. Run the tests with `umask 022`. The plugin and meute checkouts, and the
 directories above them, must not be group-writable; otherwise tests fail.
 
 ## Load into a LOCAL dev Paseo
@@ -187,7 +190,7 @@ directories above them, must not be group-writable; otherwise tests fail.
 `scripts/load-test.sh` installs Paseo 0.18.1 into a new directory under `$HOME`, starts a separate daemon on
 `127.0.0.1:16767` (`LOAD_TEST_PORT`) with its own HOME and the relay off, installs this checkout's committed HEAD,
 prints the plugin's state and logs, and removes its directory when you press Enter (`KEEP=1` keeps it; browser
-site data stays). It needs git, node, npm, and access to the npm registry and GitHub. It is not a sandbox: plugins
+site data stays). It needs git, node, npm, `setsid` (util-linux), and access to the npm registry and GitHub. It is not a sandbox: plugins
 and npm install scripts run as your user, and the test daemon has no password while it is up.
 
 Tried once, on 2026-12-04, with 0.18.1: the plugin installed, showed `running` and logged `Plugin ready`. The Fleet
