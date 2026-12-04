@@ -178,6 +178,9 @@ under `FLEET_TEST_TMPDIR` and gives each mutant a throwaway HOME outside the tes
 tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are reported as skipped with the reason,
 and a set but unusable value fails.
 
+CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute 2840bdb.
+It does not run the mutation check. Run the tests under `umask 022`: a group-writable checkout fails them.
+
 ## Load into a LOCAL dev Paseo
 
 The paseo CLI is not installed on the machine that built this, so loading was not exercised (see UNVERIFIED in the
