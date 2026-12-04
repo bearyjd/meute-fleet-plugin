@@ -186,7 +186,9 @@ directories above them, must not be group-writable; otherwise tests fail.
 
 `scripts/load-test.sh` installs Paseo 0.18.1 into a new directory under `$HOME`, starts a separate daemon on
 `127.0.0.1:16767` (`LOAD_TEST_PORT`) with its own HOME and the relay off, installs this checkout's committed HEAD,
-prints the plugin's state and logs, and removes everything when you press Enter. It needs npm and GitHub access.
+prints the plugin's state and logs, and removes its directory when you press Enter (`KEEP=1` keeps it; browser
+site data stays). It needs git, node, npm, and access to the npm registry and GitHub. It is not a sandbox: plugins
+and npm install scripts run as your user, and the test daemon has no password while it is up.
 
 Tried once, on 2026-12-04, with 0.18.1: the plugin installed, showed `running` and logged `Plugin ready`. The Fleet
 screen and its RPCs were not exercised, and 0.17.x was not tried.

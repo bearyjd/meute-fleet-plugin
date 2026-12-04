@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Loads this plugin into a throwaway Paseo 0.18.1 daemon, against fixture data only.
-# Everything lives in one new directory under $HOME and is removed on exit.
-# The daemon gets its own HOME, paseo home and port, listens on 127.0.0.1 only, relay off.
-# Plugins are unsandboxed: this separates daemon state, not the unix user.
+# Its files, npm cache included, live in one new directory under $HOME, removed on exit
+# (KEEP=1 keeps it). The daemon gets its own HOME, paseo home and port, listens on
+# 127.0.0.1 only, relay off.
+# NOT a sandbox: plugins and npm install scripts run as your user, and the daemon has no
+# password, so any local process or user can control it while it is running.
 set -euo pipefail
 umask 022
 
@@ -10,6 +12,14 @@ PASEO_VERSION=0.18.1
 MEUTE_SHA=2840bdb89bc83d82672f2d96142332097b78e79c
 PORT="${LOAD_TEST_PORT:-16767}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
+# A GIT_DIR from the caller would point the git steps below at a real repository.
+# shellcheck disable=SC2046
+unset $(git rev-parse --local-env-vars)
+
+if ! [[ "$PORT" =~ ^[1-9][0-9]{3,4}$ ]] || (( PORT > 65535 || PORT == 6767 )); then
+  echo "LOAD_TEST_PORT must be 1000-65535 and not 6767 (the usual daemon port)" >&2
+  exit 1
+fi
 
 if (exec 3<>"/dev/tcp/127.0.0.1/$PORT") 2>/dev/null; then
   echo "port $PORT is in use; set LOAD_TEST_PORT" >&2
@@ -21,27 +31,36 @@ DAEMON_PID=""
 mkdir -p "$WORK/home" "$WORK/paseo" "$WORK/tmp" "$WORK/cli"
 chmod 700 "$WORK/home" "$WORK/paseo" "$WORK/tmp"
 
-# Nothing from this shell (in particular no PASEO_* variable) reaches paseo.
-CLEAN=(env -i "HOME=$WORK/home" "PATH=$(dirname "$(command -v node)"):/usr/bin:/bin"
-  "TMPDIR=$WORK/tmp" "LANG=C.UTF-8")
-paseo() { "${CLEAN[@]}" "$WORK/cli/node_modules/.bin/paseo" "$@"; }
+# Nothing from this shell (in particular no PASEO_* variable) reaches npm or paseo.
+CLEAN=(env -i "HOME=$WORK/home" "TMPDIR=$WORK/tmp" "LANG=C.UTF-8"
+  "PATH=$(dirname "$(command -v node)"):$(dirname "$(command -v npm)"):/usr/bin:/bin")
+PASEO="$WORK/cli/node_modules/.bin/paseo"
+paseo() { "${CLEAN[@]}" "$PASEO" "$@"; }
 
 cleanup() {
+  trap '' INT TERM HUP # a second Ctrl-C must not abandon the daemon
   if [[ -n "$DAEMON_PID" ]]; then
     paseo daemon stop --home "$WORK/paseo" || true
     kill "$DAEMON_PID" 2>/dev/null || true
-    wait "$DAEMON_PID" 2>/dev/null || true
+    for _ in $(seq 20); do
+      kill -0 "$DAEMON_PID" 2>/dev/null || break
+      sleep 1
+    done
+    if kill -0 "$DAEMON_PID" 2>/dev/null; then
+      echo "the daemon (PID $DAEMON_PID) did not stop; stop it yourself. kept: $WORK" >&2
+      return
+    fi
   fi
   if [[ -n "${KEEP:-}" ]]; then echo "kept: $WORK"; else rm -rf -- "$WORK"; fi
 }
 trap cleanup EXIT
 
 echo "== installing paseo $PASEO_VERSION into $WORK"
-npm install --silent --prefix "$WORK/cli" "@getpaseo/cli@$PASEO_VERSION"
+"${CLEAN[@]}" npm install --silent --prefix "$WORK/cli" "@getpaseo/cli@$PASEO_VERSION"
 
 echo "== copying the plugin (committed HEAD) and meute ${MEUTE_SHA:0:7}"
 git clone -q "$REPO" "$WORK/plugin"
-(cd "$WORK/plugin" && npm ci --silent)
+(cd "$WORK/plugin" && "${CLEAN[@]}" npm ci --silent)
 git init -q "$WORK/meute"
 git -C "$WORK/meute" fetch -q --depth 1 https://github.com/bearyjd/meute "$MEUTE_SHA"
 git -C "$WORK/meute" checkout -q FETCH_HEAD
@@ -64,10 +83,12 @@ cat >"$WORK/paseo/config.json" <<EOF
 EOF
 
 echo "== starting the throwaway daemon on 127.0.0.1:$PORT"
-paseo daemon run --home "$WORK/paseo" >"$WORK/daemon.log" 2>&1 &
+# Not through paseo(): $! must be the CLI itself, so that kill reaches it.
+"${CLEAN[@]}" "$PASEO" daemon run --home "$WORK/paseo" >"$WORK/daemon.log" 2>&1 &
 DAEMON_PID=$!
 ready=""
-for _ in $(seq 60); do
+deadline=$((SECONDS + 60))
+while (( SECONDS < deadline )); do
   if paseo plugin ls --home "$WORK/paseo" >/dev/null 2>&1; then ready=1; break; fi
   kill -0 "$DAEMON_PID" 2>/dev/null || break
   sleep 1
@@ -85,6 +106,11 @@ echo "== plugin state"
 paseo plugin ls meute-fleet --home "$WORK/paseo"
 echo "== plugin logs"
 paseo plugin logs meute-fleet --home "$WORK/paseo"
+
+if [[ ! -t 0 ]]; then
+  echo "no terminal to wait on: stopping now (the screen was not checked)"
+  exit 0
+fi
 
 cat <<EOF
 
