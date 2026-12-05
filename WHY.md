@@ -27,7 +27,8 @@ repositories, runs it in a separate Git worktree, and exits. Your cron or system
 - A budget and quota gates can stop a run. Set them up: until you do, the Claude quota gate is a stub that limits
   nothing.
 - Reports are split into findings, and each finding waits for one human decision: promote it to a fix, dismiss it
-  with a reason, or resolve it.
+  with a reason, or resolve it. (GitHub triage findings cannot be promoted.)
+- Optional triage and repository scan features read GitHub with your `gh` sign-in.
 - `meute health` reports the ways a fleet stops silently.
 
 **This plugin shows findings, health and run status in Paseo**, so checking those does not need a shell on that

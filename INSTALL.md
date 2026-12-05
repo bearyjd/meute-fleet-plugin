@@ -16,6 +16,9 @@ Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or V
 - System-wide: `git`, `jq`, `bash` 4+, `python3` with PyYAML, util-linux, and Node 22.16 or newer with `npm`.
 - A tailnet or VPN. The daemon must not listen on a public or LAN address.
 - A `claude` and/or `codex` subscription, which this user signs in to.
+- Only for Meute's `scan:` or `triage:` features: `gh`, signed in as this user. Read the
+  [threat model](README.md#threat-model-read-this-before-installing) first, and note that the plugin's health view can
+  miss a failing scan (README, Known limits).
 
 The plugin gives Meute a minimal `PATH` (`/usr/local/bin:/usr/bin:/bin`), so `jq` and `python3` must be there.
 
@@ -212,6 +215,15 @@ To move to a newer Meute commit you have reviewed (the checkout is not on a bran
 umask 022
 git -C "$HOME/meute" fetch origin && git -C "$HOME/meute" checkout <MEUTE_COMMIT>
 ```
+
+Then check your manifest against the new version, and fix what it rejects:
+
+```sh
+cd "$HOME/meute" && ./bin/run.sh --validate
+```
+
+A newer Meute can refuse an older manifest (bda9141 refuses some tool rules that the `repos.yaml` of 2840bdb allowed),
+and `meute health` can stay quiet about it for days.
 
 Run any Git command in that checkout under `umask 022`, or the checks may refuse the files it writes.
 
