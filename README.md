@@ -30,6 +30,10 @@ onto any machine.
   XDG_RUNTIME_DIR are a trust decision. They are re-checked on every call (see "Enforced before every spawn"),
   but a writer of the settings chooses which Meute tree runs.
 
+## Install
+
+Step-by-step setup of the supported deployment: [INSTALL.md](INSTALL.md).
+
 ## What slice 0 does
 
 A **Fleet** screen (sidebar item plus screen) with four sections:
