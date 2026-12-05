@@ -249,7 +249,9 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 7. **Read-only proof blind spots**: deep writes into existing temp directories, removals in `/tmp`, temp files
    that vanish within a second (ignored because other programs make them), writes
    elsewhere on the filesystem, and late writers that drop MEUTE_ROOT from their environment (`setsid env -i`)
-   are not seen. The readiness evaluation branch of the real CLI is read-only by code reading only.
+   are not seen. The readiness evaluation branch of the real CLI is read-only by code reading only. The reverse also
+   happens: an unrelated program that leaves a file in `/tmp` during the test fails it. The failure message lists the
+   new entries with their owner; rerun on a quiet machine. The mutation check can count such a failure as a kill.
 8. **Processes**: detached descendants can outlive a call (the slot is freed when the call settles); a group kill
    sent shortly after a group emptied could hit a reused process-group id (very small window).
 9. **Reads and parsing (low)**: a symlinked MEUTE_ROOT path is resolved by the file reader (the spawn check refuses
