@@ -17,19 +17,21 @@ new problems:
 
 ## How it is addressed
 
-Two pieces, with separate jobs.
+Two pieces, with separate jobs. This describes Meute at commit `2840bdb`, which the plugin is tested against.
 
 **[Meute](https://github.com/bearyjd/meute) does the work.** It takes one unit of work from a queue across your
 repositories, runs it in a separate Git worktree, and exits. Your cron or systemd timers schedule it.
 
-- Review tasks get no tool that can modify the repository. Tasks that write commit to a scratch branch and never push.
-- Quota gates and a budget you set decide whether it runs at all.
+- Report-only audits get no editing or shell tool. Tasks that write work on a scratch branch; the runner never pushes.
+  The command allowlists limit the agent but are not a sandbox.
+- A budget and quota gates can stop a run. Set them up: until you do, the Claude quota gate is a stub that limits
+  nothing.
 - Reports are split into findings, and each finding waits for one human decision: promote it to a fix, dismiss it
   with a reason, or resolve it.
 - `meute health` reports the ways a fleet stops silently.
 
-**This plugin lets you see the result from Paseo**, so you do not need a shell on that machine to know where things
-stand.
+**This plugin shows findings, health and run status in Paseo**, so checking those does not need a shell on that
+machine. Scratch branches and drafts are not shown.
 
 | Question | Where the plugin answers it |
 |---|---|
@@ -39,7 +41,8 @@ stand.
 | Is this feature ready? | Meute's readiness verdict; any doubt reads as not ready |
 | Can I trust what I see? | Each section shows when it was last answered; old data loses its success colour |
 
-When it cannot tell, it says so: health without a working user bus reads `unknown`, never healthy.
+Where the plugin can detect that it does not know, it says so: health reads `unknown` if the user bus does not answer.
+This has gaps; see [Known limits](README.md#known-limits).
 
 ## Why we believe it helps with many repositories
 
@@ -49,13 +52,15 @@ These are expectations, not measurements.
   of findings, not with the number of repositories.
 - **Noticing is cheaper.** A glance at an inbox and a health line is more likely to happen than a login and several
   commands.
-- **A stopped fleet should be seen sooner**, because health sits next to the findings you came for.
-- **Looking is low-risk.** The plugin cannot resolve, dismiss, promote or start anything.
+- **A stopped fleet may be seen sooner**, because health sits next to the findings you came for. The plugin only checks
+  while it is open; for alerts, set Meute's `policy.alert_cmd`.
+- **The view itself changes nothing.** The plugin cannot resolve, dismiss, promote or start anything. Reaching it still
+  means running a Paseo daemon that its clients fully control.
 
 ## What it does not do yet
 
-- **You cannot act from it.** Decisions still happen with the `meute` command line. This is the largest gap between
-  what you see and what you can do about it.
+- **You cannot act from it.** Decisions are made with Meute's own tools (the `meute` command line, or its `meute web`
+  inbox). This is the largest gap between what you see and what you can do about it.
 - **It shows one Meute checkout on one machine** per configured Paseo host.
 - **Nothing here is proven at scale.** The plugin has been checked against sample data only, on Paseo 0.19.1. Nobody
   has measured whether findings get decided faster, how many are worth acting on, or how the inbox behaves with a
