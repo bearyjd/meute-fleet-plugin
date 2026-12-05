@@ -17,7 +17,7 @@ new problems:
 
 ## How it is addressed
 
-Two pieces, with separate jobs. This describes Meute at commit `2840bdb`, which the plugin is tested against.
+Two pieces, with separate jobs. This describes Meute at commit `bda9141`, which the plugin is tested against.
 
 **[Meute](https://github.com/bearyjd/meute) does the work.** It takes one unit of work from a queue across your
 repositories, runs it in a separate Git worktree, and exits. Your cron or systemd timers schedule it.

@@ -86,15 +86,15 @@ describe("deployment prerequisites are stated at the top (README and OVERVIEW)",
 
   it("the group layout is gone, and the reason cites meute's umask 077 lines", () => {
     for (const text of [README, OVERVIEW]) expect(text).not.toMatch(/2770|chgrp|g\+rwX|separate unix user/);
-    expect(flat(README)).toMatch(/umask 077` \(`bin\/meute:87`, `bin\/run\.sh:54`\)/);
+    expect(flat(README)).toMatch(/umask 077` \(`bin\/meute:108`, `bin\/run\.sh:54`\)/);
   });
 
   const real = realMeuteSource();
   it.skipIf("skip" in real)(`the cited meute lines say what the README says ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
     const source = (real as { source: string }).source;
-    expect(readFileSync(join(source, "bin/meute"), "utf8").split("\n")[86]).toMatch(/^umask 077$/);
+    expect(readFileSync(join(source, "bin/meute"), "utf8").split("\n")[107]).toMatch(/^umask 077$/);
     expect(readFileSync(join(source, "bin/run.sh"), "utf8").split("\n")[53]).toMatch(/umask 077/);
-    expect(readFileSync(join(source, "lib/health.sh"), "utf8").split("\n").slice(56, 58).join("\n")).toMatch(/HOME\/\.config\}\/systemd\/user\/meute-daily\.timer[\s\S]*STATE_DIR/);
+    expect(readFileSync(join(source, "lib/health.sh"), "utf8").split("\n").slice(60, 62).join("\n")).toMatch(/HOME\/\.config\}\/systemd\/user\/meute-daily\.timer[\s\S]*STATE_DIR/);
   });
 
   it("no host names or personal paths ship", () => {

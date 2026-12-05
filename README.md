@@ -22,7 +22,7 @@ onto any machine. Why it exists: [WHY.md](WHY.md).
   catch mistakes in the layout and close known holes, they are not isolation.
 - **No separate-user or group layout.** An earlier draft proposed a separate operator user reading the fleet's
   data through a group (`state/`, `reports/` group-readable). That cannot work: meute sets `umask 077`
-  (`bin/meute:87`, `bin/run.sh:54`) and adds no group bits, so every report and state file it writes is 0600 and a
+  (`bin/meute:108`, `bin/run.sh:54`) and adds no group bits, so every report and state file it writes is 0600 and a
   second uid sees every section as `unavailable`.
 - **A paired device is the operator.** Paseo gives plugins no caller identity: every client with
   `daemon.manage` can call these RPCs and can already install plugins (arbitrary code as the daemon user).
@@ -109,8 +109,8 @@ Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md
     is owned by another user or open to others; set TMPDIR for the daemon to a private directory`.
     HOME is not configurable: meute runs `python3` without `-I` and runs git, which load code from HOME (user
     site-packages `.pth` files, `~/.gitconfig`). `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` point
-    inside it. meute's health reads HOME only for the install time of `meute-daily.timer` and then falls back to
-    the mtime of `state/` (`lib/health.sh:57-58`).
+    inside it. meute's health reads HOME only for the install time of `meute-daily.timer`, falling back to the
+    mtime of `state/` (`lib/health.sh:61-62`), and of `meute-scan.timer` when the manifest configures a scan.
   - `PYTHONNOUSERSITE=1`, `PYTHONDONTWRITEBYTECODE=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`
     (readiness strips `GIT_*` for its own git calls, so there the private HOME is what keeps a user gitconfig out).
   - `XDG_RUNTIME_DIR` only while, at that call, it is a directory owned by the daemon user with no group/other
@@ -166,7 +166,7 @@ MEUTE_SOURCE_DIR=/path/to/meute npm test   # also runs the real-meute tests (cop
 python3 scripts/mutation-check.py   # mutants of the guards, each run against the full suite in a throwaway copy
 ```
 
-`tests/fixtures/captured/` holds real output of Meute main 2840bdb (`findings --all --json`, `readiness validate`
+`tests/fixtures/captured/` holds real output of Meute main bda9141 (`findings --all --json`, `readiness validate`
 ready/pending/invalid, `health`). `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
 a temp dir, run every RPC against, and hash (path, mode, size, mtime in ns, content, link count) before and after. The
 proof also hashes ctime and inode (so xattr, chmod round trips and restored-mtime rewrites show), the root's parent
@@ -185,7 +185,7 @@ under `FLEET_TEST_TMPDIR` and gives each mutant a throwaway HOME outside the tes
 tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are reported as skipped with the reason,
 and a set but unusable value fails.
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute 2840bdb.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute bda9141.
 It does not run the mutation check. For that check, set `FLEET_TEST_TMPDIR` to a short directory such as
 `~/m`: under the default, socket paths can get too long. The check runs the unmutated suite first and stops if
 that fails. Run the tests with `umask 022`. The plugin and meute checkouts, and the
