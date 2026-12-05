@@ -16,7 +16,7 @@ Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or V
 - System-wide: `git`, `jq`, `bash` 4+, `python3` with PyYAML, util-linux, and Node 22.16 or newer with `npm`.
 - A tailnet or VPN. The daemon must not listen on a public or LAN address.
 - A `claude` and/or `codex` subscription, which this user signs in to.
-- Only for Meute's `scan:` or `triage:` features: `gh`, signed in as this user. Read the
+- Only for Meute's `scan:`, `triage:` or `community:` features: `gh`, signed in as this user. Read the
   [threat model](README.md#threat-model-read-this-before-installing) first, and note that the plugin's health view can
   miss a failing scan (README, Known limits).
 

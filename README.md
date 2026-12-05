@@ -20,8 +20,8 @@ onto any machine. Why it exists: [WHY.md](WHY.md).
 - **Deployment prerequisite, not enforced by the plugin:** nobody but that operator user can write the Meute tree
   or the daemon user's files. A plugin cannot defend against someone who can already do that; the guards below
   catch mistakes in the layout and close known holes, they are not isolation.
-- **Meute's `scan:` and `triage:` features need a `gh` credential** for the daemon user. Anyone who controls the
-  daemon can use it, and triage puts other people's issue and pull request text into findings.
+- **Meute's `scan:`, `triage:` and `community:` features need a `gh` credential** for the daemon user. Anyone who controls the
+  daemon can use it, and triage and community tasks feed other people's issue and pull request text into reports.
 - **No separate-user or group layout.** An earlier draft proposed a separate operator user reading the fleet's
   data through a group (`state/`, `reports/` group-readable). That cannot work: meute sets `umask 077`
   (`bin/meute:108`, `bin/run.sh:54`) and adds no group bits, so every report and state file it writes is 0600 and a
