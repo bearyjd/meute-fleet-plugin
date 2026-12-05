@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -78,6 +78,27 @@ const addedTempEntries = () => {
 // A HOME the child wrote into is replaced and removed by the next call: gone counts as changed.
 const outside = () => JSON.stringify([addedTempEntries(), existsSync(home) ? readdirSync(home) : ["<private HOME removed>"]]);
 
+/**
+ * Extra text for a failed "nothing changed" assertion: who owns the new temp entries. It only
+ * explains; the comparison itself stays as strict. Names and metadata only, never contents.
+ */
+const explainTempEntries = () => {
+  const lines = addedTempEntries().map((path) => {
+    try {
+      const info = lstatSync(path);
+      return `  ${JSON.stringify(path)} uid=${info.uid} mode=${(info.mode & 0o7777).toString(8)} mtime=${info.mtime.toISOString()}`;
+    } catch {
+      return `  ${JSON.stringify(path)} (gone)`;
+    }
+  });
+  if (lines.length === 0) return "no new temp entry: look at the tree hash or the private HOME in the diff";
+  return [
+    "new entries in the temp dirs. Any program can create these, so check who did before blaming the code",
+    `under test (this test runs as uid ${process.getuid?.()}):`,
+    ...lines,
+  ].join("\n");
+};
+
 /** The root and everything beside it (parent dir, sibling dir), minus the stub's ctl/ channel, plus the temp dirs. */
 const snapshot = (b: FixtureRoot) => `${hashTree(b.dir, ["/ctl"])}\n${outside()}`;
 
@@ -94,7 +115,8 @@ describe("read-only proof: the root and its surroundings are identical after eve
     const before = snapshot(box);
     await exerciseAndSettle(box);
     expect(box.calls().length).toBeGreaterThan(5); // the stub really ran
-    expect(snapshot(box)).toBe(before);
+    const after = snapshot(box);
+    expect(after, after === before ? undefined : explainTempEntries()).toBe(before);
   });
 
   // The proof must be able to fail: each deliberately misbehaving stub is caught.
@@ -146,7 +168,8 @@ describe.skipIf("skip" in real)(`read-only proof against the real meute CLI (cop
       expect(healthResult.ok).toBe(true);
       expect(status.ok && detail.ok).toBe(true);
       await waitForNoProcessWith(`MEUTE_ROOT=${root}`, 10_000);
-      expect(`${hashTree(dir)}\n${outside()}`).toBe(before);
+      const after = `${hashTree(dir)}\n${outside()}`;
+      expect(after, after === before ? undefined : explainTempEntries()).toBe(before);
       writeFileSync(join(dir, "marker"), "");
     } finally {
       rmSync(dir, { recursive: true, force: true });
