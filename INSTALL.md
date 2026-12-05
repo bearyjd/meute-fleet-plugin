@@ -68,9 +68,15 @@ cp repos.yaml repos.local.yaml
 ```
 
 **Set a limit before arming anything.** In `repos.local.yaml`, under `policy:`, set `weekly_runs` or
-`weekly_cost_usd` (one, not both). Without one, and without a live quota source (`./bin/meute install-statusline`,
-see Meute's README), the quota gate reads a stub that always says 100% and limits nothing. Codex jobs also need
-`MEUTE_CODEX_QUOTA_CMD`; without it they are declined. Then run `./bin/meute doctor` and fix every `FAIL`.
+`weekly_cost_usd` (one, not both). Prefer `weekly_runs`: the cost limit does not count Codex runs.
+
+Do not rely on `./bin/meute install-statusline` instead. Its quota reading is refreshed only when this user works
+interactively, which a service user normally does not, and an old reading ends up showing unused quota.
+
+Codex jobs also need `MEUTE_CODEX_QUOTA_CMD`, or they are declined. Timers do not see variables set in your shell;
+see Meute's README for `~/.config/environment.d/meute.conf`.
+
+Then run `./bin/meute doctor`. Fix every `FAIL` and read the warnings: a missing limit is only a warning.
 
 When the dry run and `doctor` look right, arm the timers. Run this from a shell whose `PATH` finds `claude` or `codex`
 (and `node`, if you installed them with npm):
@@ -99,10 +105,10 @@ paseo daemon config set daemon.listen "<VPN_IP>:6768"
 paseo daemon config set daemon.relay.enabled false
 paseo daemon config set pluginsEnabled true
 paseo daemon set-password
-paseo daemon config get daemon.auth.password   # must show that it is set
+paseo daemon config get daemon.auth.password   # must show "set": true
 ```
 
-**Do not continue unless a password is set.** A daemon without one lets anyone who can reach the port control it.
+**Do not continue unless it shows `"set": true`.** `"value": "[redacted]"` appears even when no password is set. A daemon without one lets anyone who can reach the port control it.
 
 Ignore any hint from these commands to run `paseo daemon start` or `restart`. Only the service below should run the
 daemon. After a later password or configuration change, use `systemctl --user restart paseo.service`.
