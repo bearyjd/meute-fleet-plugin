@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Mutation check of the safety-critical code, in a throwaway copy (the repo is never modified).
 
-Each mutant must make the FULL suite (`vitest run`, every test file) fail. Set MEUTE_SOURCE_DIR to
+Each mutant must make the FULL suite (`vitest run`, every test file) fail. The unmutated copy must
+pass first, or no verdict would mean anything and nothing is run (exit 2). Set MEUTE_SOURCE_DIR to
 include the real-meute tests. Usage: python3 scripts/mutation-check.py [--list] [--only <substring>]
 Per-mutant dirs live under $FLEET_TEST_TMPDIR (default <repo>/.test-tmp), never under the real HOME.
 """
@@ -188,6 +189,12 @@ def run(mutant):
                 continue
             src = os.path.join(REPO, entry)
             (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, os.path.join(work, entry))
+        # The code under test refuses group- or other-writable trees, and copies keep the checkout's
+        # modes: clear those bits so a umask 0002 clone does not fail every run.
+        for top, dirs, files in os.walk(work):
+            for path in [top] + [os.path.join(top, n) for n in dirs + files]:
+                if not os.path.islink(path):
+                    os.chmod(path, os.stat(path).st_mode & ~0o022)
         os.symlink(os.path.join(REPO, "node_modules"), os.path.join(work, "node_modules"))
         path = os.path.join(work, rel)
         text = open(path, encoding="utf8").read()
@@ -206,7 +213,8 @@ def run(mutant):
         try:
             result = subprocess.run(["npx", "vitest", "run", "--testTimeout=20000"], cwd=work, capture_output=True,
                                     text=True, timeout=900,
-                                    env=dict(os.environ, FLEET_TEST_TMPDIR=test_tmp, HOME=fake_home))
+                                    # NO_COLOR keeps the failing-test lines below starting with the marker.
+                                    env=dict(os.environ, FLEET_TEST_TMPDIR=test_tmp, HOME=fake_home, NO_COLOR="1"))
         except subprocess.TimeoutExpired:
             return name, "KILLED (suite timed out)", 0
         finally:
@@ -225,6 +233,16 @@ if __name__ == "__main__":
         sys.exit(0)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
     selected = [m for m in MUTANTS if only in m[0]]
+    if not selected:
+        sys.exit(f"no mutant name contains {only!r}")
+    os.umask(0o022)
+    baseline = run(("baseline (unmutated)", "README.md", "", ""))
+    if baseline[1] != "SURVIVED":
+        print(" | ".join(str(x) for x in baseline))
+        print("The unmutated suite fails, so no mutant verdict would mean anything. Check `npm test`; if socket "
+              "paths are too long, set FLEET_TEST_TMPDIR to a short directory.", file=sys.stderr)
+        sys.exit(2)
+    print("baseline (unmutated) passes", flush=True)
     survivors = 0
     for mutant in selected:
         outcome = run(mutant)
