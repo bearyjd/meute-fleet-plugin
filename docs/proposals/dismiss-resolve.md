@@ -72,7 +72,11 @@ Not covered by any of that: real fleet data, phones and the install guide.
 
 ## Decisions for you
 
-1. Move to Meute `main` first? Recommended: yes.
-2. Both actions, or dismiss first? Recommended: both; they share one path.
-3. Free-text notes from the app? Recommended: yes, limited to 500 characters. Resolve needs a note or URL.
-4. Is "any paired device can decide" acceptable? If not, do not build this; keep using `meute` or `meute web`.
+| Decision | Recommendation | Why | Cost of that choice |
+|---|---|---|---|
+| 1. Move to Meute `main` first? | **Yes**, as its own read-only pull request | The old form accepted a missing finding and overwrote earlier decisions | A newer Meute to review; the README's line citations need updating |
+| 2. Both actions, or dismiss first? | **Both** | They share one path. With dismiss alone, a fixed finding invites being dismissed, which records the opposite of what happened | More to test in one change |
+| 3. Free-text notes from the app? | **Yes**, up to 500 characters | Resolve needs a note or URL, and a reason alone loses why | Untrusted text reaches Meute's state, so it needs strict validation |
+| 4. Is "any paired device with `daemon.manage` can decide" acceptable? | **Yes**, only in the dedicated-user deployment, with actions off by default | Such a device can already install code as that user | A lost or misused device can hide findings, with no undo command, and the record will not say who did it |
+
+If the answer to 4 is no, do not build this; keep using `meute` or `meute web`.
