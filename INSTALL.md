@@ -7,8 +7,8 @@ one unix user that runs Meute and its own Paseo daemon, and nothing else.
 commit `2840bdb` and this plugin's checks. The plugin itself has only been tried on Paseo 0.19.1 against sample data
 (see the README). Please report anything that does not work.
 
-Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the
-commit of this repository you have reviewed.
+Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the full
+40-character ID of the commit of this repository you have reviewed.
 
 ## Before you start
 
@@ -27,6 +27,9 @@ sudo chmod 700 /home/meute
 sudo loginctl enable-linger meute   # keeps its services and timers running with nobody logged in
 ```
 
+Use the paths `realpath` prints. A home reached through a symbolic link (for example `/home` pointing to `/var/home`)
+is refused by the plugin.
+
 Do not give this user `sudo` rights or add it to privileged groups such as `docker`. Do not use it for anything else.
 
 Open a shell as that user. Run every later step in this shell:
@@ -35,6 +38,7 @@ Open a shell as that user. Run every later step in this shell:
 sudo -iu meute
 umask 022
 export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+echo 'umask 022' >> "$HOME/.profile"   # check that your login shell reads this file
 systemctl --user is-system-running   # "running" or "degraded" means the user manager is reachable
 ```
 
@@ -50,6 +54,9 @@ git checkout 2840bdb   # the commit this plugin is tested against; newer ones ar
 
 Install `claude` and/or `codex` for this user following their own instructions, and sign in.
 
+Meute works on local clones. Clone each project somewhere this user owns (for example `~/src`) and list those paths.
+Give this user only the Git credentials it needs, and set its Git `user.name` and `user.email`.
+
 Then configure your fleet as Meute's README describes. Put your own project list in `repos.local.yaml`, which Git
 ignores:
 
@@ -60,7 +67,13 @@ cp repos.yaml repos.local.yaml
 ./bin/run.sh daily --dry-run
 ```
 
-When the dry run looks right, arm the timers. Run this from a shell whose `PATH` finds `claude` or `codex`:
+**Set a limit before arming anything.** In `repos.local.yaml`, under `policy:`, set `weekly_runs` or
+`weekly_cost_usd` (one, not both). Without one, and without a live quota source (`./bin/meute install-statusline`,
+see Meute's README), the quota gate reads a stub that always says 100% and limits nothing. Codex jobs also need
+`MEUTE_CODEX_QUOTA_CMD`; without it they are declined. Then run `./bin/meute doctor` and fix every `FAIL`.
+
+When the dry run and `doctor` look right, arm the timers. Run this from a shell whose `PATH` finds `claude` or `codex`
+(and `node`, if you installed them with npm):
 
 ```sh
 ./bin/meute install-timers
@@ -68,6 +81,8 @@ systemctl --user list-timers 'meute-*'
 ```
 
 Timers start real, unattended runs that use your subscription. Skip this until you want that.
+
+Do not run `meute tui` in this checkout: it creates `tui/.venv`, and the plugin refuses the symbolic links in it.
 
 ## 3. Install Paseo for this user
 
@@ -84,7 +99,13 @@ paseo daemon config set daemon.listen "<VPN_IP>:6768"
 paseo daemon config set daemon.relay.enabled false
 paseo daemon config set pluginsEnabled true
 paseo daemon set-password
+paseo daemon config get daemon.auth.password   # must show that it is set
 ```
+
+**Do not continue unless a password is set.** A daemon without one lets anyone who can reach the port control it.
+
+Ignore any hint from these commands to run `paseo daemon start` or `restart`. Only the service below should run the
+daemon. After a later password or configuration change, use `systemctl --user restart paseo.service`.
 
 - Use a port that no other Paseo daemon on this machine uses.
 - Set a long, unique password. Anyone who can sign in to this daemon controls it, and so controls this user.
@@ -112,7 +133,10 @@ EOF
 systemctl --user daemon-reload
 systemctl --user enable --now paseo.service
 systemctl --user status paseo.service --no-pager
+paseo daemon status --home "$HOME/.paseo"
 ```
+
+The service can look started while the daemon is failing; its log is `~/.paseo/daemon.log`.
 
 If your `node` is not in `/usr/local/bin` or `/usr/bin`, add its directory to the `PATH` line.
 
@@ -124,11 +148,12 @@ several quick failures; `RestartSec=10` is there to stay under that limit.
 Plugins run unsandboxed as this user. Read the code at the commit you are about to install.
 
 ```sh
-read -rsp "Daemon password: " PASEO_PASSWORD; echo; export PASEO_PASSWORD
 paseo plugin install git:https://github.com/bearyjd/meute-fleet-plugin.git --ref <PLUGIN_COMMIT> --home "$HOME/.paseo"
 paseo plugin ls meute-fleet --home "$HOME/.paseo"
-unset PASEO_PASSWORD
 ```
+
+Run on the same machine with `--home`, these commands authenticate with a credential file in `~/.paseo`, so they ask
+for no password. Any process running as `meute` can do the same.
 
 The plugin should show `running` with no error. Install no other plugins on this daemon.
 
@@ -150,21 +175,48 @@ tailnet or VPN. Then open Settings, Meute Fleet, for that host:
 - Health & run shows a status, not `Unavailable`.
 - No section says `Unsafe configuration`. If one does, it names the problem. A common one is group-writable files:
   `chmod -R go-w "$HOME/meute"`.
-- From a machine outside your tailnet or VPN, the port does not answer.
-
-After a `git pull` in `$HOME/meute`, run it under `umask 022`, or the checks may refuse the new files.
+- `ss -ltn` shows port 6768 only on `<VPN_IP>`, never `0.0.0.0` or `[::]`. A separate internal port on `127.0.0.1` is
+  expected.
+- Adding the host without the password is refused.
+- From a machine outside your tailnet or VPN, the port does not answer. Every device your VPN's rules allow can reach
+  it, so restrict those rules.
 
 ## Update or remove
 
+In a new shell, first run:
+
 ```sh
-read -rsp "Daemon password: " PASEO_PASSWORD; echo; export PASEO_PASSWORD
-paseo plugin update meute-fleet --home "$HOME/.paseo"   # shows the change and asks first
-paseo plugin remove meute-fleet --home "$HOME/.paseo"   # to uninstall
-unset PASEO_PASSWORD
+sudo -iu meute
+umask 022
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export PATH="$HOME/paseo-cli/node_modules/.bin:$PATH"
 ```
 
-To stop everything: `systemctl --user disable --now paseo.service meute-daily.timer meute-weekly.timer
-meute-health.timer`.
+Update the plugin only to a commit you have reviewed. With `--ref` it applies **without asking**:
+
+```sh
+paseo plugin update meute-fleet --ref <PLUGIN_COMMIT> --home "$HOME/.paseo"
+```
+
+To uninstall it: `paseo plugin remove meute-fleet --home "$HOME/.paseo"`.
+
+To move to a newer Meute commit you have reviewed (the checkout is not on a branch, so `git pull` does not work):
+
+```sh
+umask 022
+git -C "$HOME/meute" fetch origin && git -C "$HOME/meute" checkout <MEUTE_COMMIT>
+```
+
+Run any Git command in that checkout under `umask 022`, or the checks may refuse the files it writes.
+
+To stop everything:
+
+```sh
+systemctl --user disable --now paseo.service
+# only if you ran install-timers:
+systemctl --user disable --now meute-daily.timer meute-weekly.timer meute-health.timer
+systemctl --user stop meute-daily.service meute-weekly.service
+```
 
 If you installed this plugin on an everyday daemon while trying it out, disable or remove it there once this setup
 works.
