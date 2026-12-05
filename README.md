@@ -2,7 +2,7 @@
 
 A read-only operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
 (`requirements.paseo: ">=0.17.0 <0.20.0"`). Local only. Nothing in this repo pushes, publishes, or installs
-onto any machine.
+onto any machine. Why it exists: [WHY.md](WHY.md).
 
 ## Threat model (read this before installing)
 
