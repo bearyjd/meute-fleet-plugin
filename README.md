@@ -71,7 +71,7 @@ request URL, or both. Notes are one line of at most 500 characters.
   misuse. Meute records the operator as `paseo-plugin`, not a person.
 - It needs a Meute that gives each finding a `revision` (the tested commit does). A decision made on an out-of-date
   revision is refused. After a lost or unclear answer, "Try again" sends the same request key, so Meute does not
-  record it twice. If you close the panel instead, "Close and reload" shows the current state; look before deciding again.
+  record it twice. If you choose "Close and reload" instead of "Try again", check the finding's state before deciding again.
 - Meute writes `state/reports`, its lock file and a receipt under `state/receipts/decisions/`, and there deletes
   expired receipts and stale temporary files. The plugin still opens no file for writing itself. The read-only proof
   covers the reads only; `tests/decide.test.ts` checks which files in the Meute root a decision changes.
@@ -150,7 +150,7 @@ Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md
   kills the group and returns `truncated`. Identical concurrent calls (same argv, PATH, XDG_RUNTIME_DIR setting and timeout) share one child; at
   most 4 children run at once, further calls are refused as `unavailable`.
 - Failures become `{ok:false, error:{code,message}}` envelopes. Messages are fixed strings; text that comes from
-  meute (health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped and has
+  meute (a refused decision's explanation, health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped and has
   absolute paths replaced by `<path>` (configured paths are replaced whole, spaces included).
 - Reads walk the path one component at a time from a descriptor of the root (`/proc/self/fd/<dir>/<name>`, each
   opened with `O_NOFOLLOW`), so no symlink is followed below the root even if a directory is swapped during the

@@ -12,15 +12,20 @@ vi.mock("react-native", () => {
     Text: element("Text"), View: element("View"), Pressable: element("Pressable"),
   };
 });
-vi.mock("@getpaseo/plugin/client/ui", () => ({ TextInput: (p: object) => createElement("TextInput", p) }));
+vi.mock("@getpaseo/plugin/client/ui", () => ({
+  TextInput: (p: object) => createElement("TextInput", p),
+  ScrollView: (p: { children?: ReactNode }) => createElement("ScrollView", null, p.children),
+}));
 vi.mock("@getpaseo/plugin/client", () => ({
   useRpc: (contract: { name: string }) => (input: Record<string, string>) =>
     new Promise((resolve, reject) => {
       if (contract.name === "fleet.findings.list") h.list.push(resolve);
+      else if (contract.name === "fleet.finding.get") resolve({ ok: false, observedAt: "", error: { code: "unavailable", message: "x" } });
       else h.sent.push({ input, resolve, reject });
     }),
 }));
 import { Decide } from "../client/decide";
+import { FindingDetail } from "../client/finding-detail";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const theme = { colors: {} } as never;
@@ -149,6 +154,33 @@ describe("decision panel", () => {
     await reload(2);
     await answerList({});
     expect(buttons()).toEqual(["Dismiss…", "Resolve…"]);
+  });
+
+  it("the finding screen's Reload button fetches the decision state again", async () => {
+    await act(async () => { r = TestRenderer.create(<FindingDetail theme={theme} compact id="a/b#1" onBack={() => undefined} />); });
+    await answerList({});
+    expect(h.list).toHaveLength(0);
+    await press("Reload");
+    expect(h.list).toHaveLength(1);
+  });
+
+  it("says nothing about actions when they were never known to be on", async () => {
+    await act(async () => { r = TestRenderer.create(<Decide theme={theme} id="a/b#1" onDecided={() => undefined} />); });
+    await failList();
+    expect(r.toJSON()).toBeNull();
+    await reload(1);
+    await act(async () => h.list.shift()!(ok({ findings: [finding], skipped: 0, decisions: false })));
+    await reload(2);
+    await failList();
+    expect(r.toJSON()).toBeNull();
+  });
+
+  it("drops an unsent form when actions are turned off", async () => {
+    await mount();
+    await press("Dismiss…");
+    await reload(1);
+    await act(async () => h.list.shift()!(ok({ findings: [finding], skipped: 0, decisions: false })));
+    expect(r.toJSON()).toBeNull();
   });
 
   it("a refusal envelope is never shown as recorded", async () => {

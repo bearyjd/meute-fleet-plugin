@@ -96,7 +96,7 @@ describe("the setting is what turns the write on", () => {
     expect(await decide(enabled(box.config), request())).toMatchObject({ ok: true, data: { outcome: "retry" } });
   });
 
-  it.each(["\u{e0041}", "\u206e", "\u3164"])("refuses the invisible character %j", (char) => {
+  it.each(["\ufff9", "\u{e0041}", "\u206e", "\u3164"])("refuses the invisible character %j", (char) => {
     expect(decisionProblem(request({ note: `a${char}b` }))).not.toBeNull();
     expect(decisionProblem(request({ note: "emoji \u{1f600} is fine" }))).toBeNull();
   });

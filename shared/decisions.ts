@@ -48,7 +48,7 @@ export function decisionProblem(request: DecisionRequest): string | null {
   if (parseFindingId(id) === null) return "Invalid finding id";
   if (!(DECISION_ACTIONS as readonly string[]).includes(action)) return "Unknown action";
   if (!isRevision(expectedRevision) || !isRequestKey(requestKey)) return "Invalid request";
-  if (note !== "" && !isNote(note)) return `The note must be one line of at most ${MAX_NOTE_LENGTH} visible characters`;
+  if (note !== "" && !isNote(note)) return `The note must be one line of at most ${MAX_NOTE_LENGTH} characters, with no control or hidden characters`;
   if (action === "dismiss") {
     if (!isDismissReason(reason)) return "Choose a reason";
     if (pr !== "") return "A dismissal takes no pull request URL";

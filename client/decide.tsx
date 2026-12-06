@@ -86,7 +86,8 @@ export function Decide({ theme, id, reloadToken = 0, onDecided }: Props) {
   };
 
   if (step.at === "closed") {
-    if (state.error) return <Text style={muted}>The finding&apos;s state could not be checked. Reload to try again.</Text>;
+    // Only once actions are known to be on: a read-only screen says nothing about them.
+    if (state.error && state.data?.decisions) return <Text style={muted}>The finding&apos;s state could not be checked. Reload to try again.</Text>;
     if (!current || !state.data?.decisions || !finding) return null;
     const group = findingStateGroup(finding.state);
     if (group !== "new" && group !== "open") return <Text style={muted}>{`State: ${finding.state}`}</Text>;
