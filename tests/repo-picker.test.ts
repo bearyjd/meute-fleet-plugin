@@ -7,7 +7,7 @@ import {
 import type { Finding } from "../shared/contracts";
 
 const f = (id: string, repo: string): Finding => ({
-  id, report: "r", n: 1, repo, severity: "LOW", title: "t", location: "", state: "new", inherited: "", verdict: "", pr: "",
+  id, report: "r", n: 1, repo, severity: "LOW", title: "t", location: "", state: "new", inherited: "", verdict: "", pr: "", revision: "",
 });
 const ALL: Filters = { state: "all", repo: "", severity: "" };
 const list = [f("a/x#1", "a"), f("b/x#1", "b"), f("c/x#1", "c")];

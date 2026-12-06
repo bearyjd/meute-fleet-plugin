@@ -1,7 +1,8 @@
-# meute-fleet: Paseo plugin, slice 0 (read-only)
+# meute-fleet: Paseo plugin, slice 1
 
-A read-only operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
-(`requirements.paseo: ">=0.17.0 <0.20.0"`). Local only. Nothing in this repo pushes, publishes, or installs
+An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
+(`requirements.paseo: ">=0.17.0 <0.20.0"`). It is read-only unless you turn on
+[dismiss and resolve](#dismiss-and-resolve-off-by-default). Local only. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
 ## Threat model (read this before installing)
@@ -36,7 +37,7 @@ onto any machine. Why it exists: [WHY.md](WHY.md).
 
 Step-by-step setup of the supported deployment: [INSTALL.md](INSTALL.md).
 
-## What slice 0 does
+## What it does
 
 A **Fleet** screen (sidebar item plus screen) with four sections:
 
@@ -55,9 +56,28 @@ stale data loses every success colour. Old data is dropped at the first failure 
 error reads `UNKNOWN: treat as NOT READY`, a stale READY reads `Last answer READY, not current: treat as NOT READY`,
 and ready with zero checks is never READY.
 
-There are exactly five RPCs (`fleet.findings.list`, `fleet.finding.get`, `fleet.readiness.get`, `fleet.health.get`,
-`fleet.run.status`). Receipts, decisions (resolve/dismiss/promote/claim) and run start/stop are not registered. A
-test fails if any other server API or RPC appears.
+There are five read RPCs (`fleet.findings.list`, `fleet.finding.get`, `fleet.readiness.get`, `fleet.health.get`,
+`fleet.run.status`) and one that writes (`fleet.finding.decide`). Promote, claim and run start/stop are not
+registered. A test fails if any other server API or RPC appears.
+
+## Dismiss and resolve (off by default)
+
+Turn on "Allow dismiss and resolve" in the settings. An undecided finding then offers both, one finding at a time,
+with a confirmation step. Dismiss takes one of Meute's reasons and an optional note; resolve takes a note, a pull
+request URL, or both. Notes are one line of at most 500 characters.
+
+- **Meute has no undo command**, and a dismissal also hides later repeats of the same finding.
+- **Anyone with `daemon.manage` on this daemon can decide**, and can turn the setting on: it prevents accidents, not
+  misuse. Meute records the operator as `paseo-plugin`, not a person.
+- It needs a Meute that gives each finding a `revision` (the tested commit does). A decision made on an out-of-date
+  revision is refused. After a lost or unclear answer, "Try again" sends the same request key, so Meute does not
+  record it twice. If you choose "Close and reload" instead of "Try again", check the finding's state before deciding again.
+- Meute writes `state/reports`, its lock file and a receipt under `state/receipts/decisions/`, and there deletes
+  expired receipts and stale temporary files. The plugin still opens no file for writing itself. The read-only proof
+  covers the reads only; `tests/decide.test.ts` checks which files in the Meute root a decision changes.
+- When Meute refuses a decision, its own explanation is shown, with paths redacted.
+- Leaving the finding while a decision is unanswered drops its request key. Reload and check the finding's state
+  before deciding again.
 
 ## Allowlisted meute commands (the complete list, `server/runner.ts`)
 
@@ -66,9 +86,13 @@ test fails if any other server API or RPC appears.
 | `findings_list` | `meute findings --all --json` | 0 |
 | `health` | `meute health` | 0, 1 |
 | `readiness_validate` | `meute readiness validate <record> --owner-policy <policy>` | 0, 1, 2 |
+| `decide_dismiss` | `meute dismiss <report> -f <n> -r <reason> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>]` | 0, 2, 3, 4, 5, 70, 75 |
+| `decide_resolve` | `meute resolve <report> -f <n> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>] [--pr <url>]` | 0, 2, 3, 4, 5, 70, 75 |
 
 `<record>` and `<policy>` come from the plugin settings (which any `daemon.manage` client can write, see the threat
-model), never from RPC input, and must pass a strict absolute-path validator. Everything else (show, `findings verify`, `branches --prune`, resolve, dismiss, promote, claim, run, drain,
+model), never from RPC input, and must pass a strict absolute-path validator. The values of the two `decide_` commands
+do come from RPC input; each passes its own validator (`shared/decisions.ts`) and is one argument, with no shell. They
+are refused unless the setting is on. Everything else (show, `findings verify`, `branches --prune`, promote, claim, run, drain,
 plan/enqueue, pause/policy, install-timers, doctor, image, discover, evidence export, status, reports, tui/web) is
 unreachable; `tests/runner.test.ts` enumerates them.
 
@@ -93,7 +117,7 @@ Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md
     `tasks/`, `repos.yaml`, `.git/config` and hooks, everything else) must be a regular file or a directory (no
     symlink, FIFO, socket or device), owned by the daemon user or root, and not group/other writable. Not walked:
     `state/`, `reports/`, `.worktrees/` at the top (data meute writes) and `.git/objects`, `.git/refs`, `.git/logs`
-    (git data; the three allowlisted commands never run git in MEUTE_ROOT). More than 20 000 entries fails closed.
+    (git data; no allowlisted command runs git in MEUTE_ROOT). More than 20 000 entries fails closed.
     Every entry is `lstat`ed on every call (a mode change shows only in that file's ctime); only directory
     listings are cached, by (path, inode, mtime, ctime, size). About 5 ms on meute's own tree. A refusal names the
     entry relative to MEUTE_ROOT (for example `... writable by group or others: lib/health.sh`, sanitized), never
@@ -126,7 +150,7 @@ Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md
   kills the group and returns `truncated`. Identical concurrent calls (same argv, PATH, XDG_RUNTIME_DIR setting and timeout) share one child; at
   most 4 children run at once, further calls are refused as `unavailable`.
 - Failures become `{ok:false, error:{code,message}}` envelopes. Messages are fixed strings; text that comes from
-  meute (health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped and has
+  meute (a refused decision's explanation, health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped and has
   absolute paths replaced by `<path>` (configured paths are replaced whole, spaces included).
 - Reads walk the path one component at a time from a descriptor of the root (`/proc/self/fd/<dir>/<name>`, each
   opened with `O_NOFOLLOW`), so no symlink is followed below the root even if a directory is swapped during the
@@ -170,7 +194,7 @@ python3 scripts/mutation-check.py   # mutants of the guards, each run against th
 
 `tests/fixtures/captured/` holds real Meute output: `findings --all --json` from bda9141; `readiness validate`
 ready/pending/invalid and `health` from 2840bdb, not recaptured. `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
-a temp dir, run every RPC against, and hash (path, mode, size, mtime in ns, content, link count) before and after. The
+a temp dir, run every read RPC against, and hash (path, mode, size, mtime in ns, content, link count) before and after. The
 proof also hashes ctime and inode (so xattr, chmod round trips and restored-mtime rewrites show), the root's parent
 and a sibling directory, flags top-level entries added to the temp dirs (`os.tmpdir()` and `/tmp`) and any file in
 the child's private HOME, and waits until no process carrying that MEUTE_ROOT is left before hashing. Test sandboxes

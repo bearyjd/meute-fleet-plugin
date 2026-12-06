@@ -177,6 +177,7 @@ tailnet or VPN. Then open Settings, Meute Fleet, for that host:
 | meute binary | `/home/meute/meute/bin/meute` |
 | XDG_RUNTIME_DIR | `/run/user/<uid of meute>` (from `id -u`); without it health reads `unknown` |
 | readiness record, owner policy | optional; without them readiness reads `NOT CONFIGURED` |
+| Allow dismiss and resolve | off unless you want it; read [what it allows](README.md#dismiss-and-resolve-off-by-default) first |
 
 ## 7. Check it
 

@@ -75,7 +75,7 @@ describe("the client never renders report content as markup", () => {
 });
 
 describe("plugin registration", () => {
-  it("registers settings and exactly the five read RPCs, nothing else", () => {
+  it("registers settings, the five read RPCs and the one decision RPC, nothing else", () => {
     const handled: string[] = [];
     const calls: string[] = [];
     const server = new Proxy({}, {
@@ -88,13 +88,13 @@ describe("plugin registration", () => {
     });
     const cleanup = contribute(server as never);
     expect(typeof cleanup).toBe("function");
-    expect(handled.sort()).toEqual(["fleet.finding.get", "fleet.findings.list", "fleet.health.get", "fleet.readiness.get", "fleet.run.status"]);
+    expect(handled.sort()).toEqual(["fleet.finding.decide", "fleet.finding.get", "fleet.findings.list", "fleet.health.get", "fleet.readiness.get", "fleet.run.status"]);
     expect(handled.sort()).toEqual(ALL_RPCS.map((rpc) => rpc.name).sort());
     expect(new Set(calls)).toEqual(new Set(["registerSettings", "handle"]));
   });
 
-  it("RPC names do not suggest writes", () => {
-    for (const rpc of ALL_RPCS) expect(rpc.name).not.toMatch(/resolve|dismiss|promote|claim|run\.(start|stop)|enqueue|receipt|decision|write|set\b/);
+  it("only the decision RPC has a name that suggests a write", () => {
+    for (const rpc of ALL_RPCS.filter((entry) => entry.name !== "fleet.finding.decide")) expect(rpc.name).not.toMatch(/resolve|dismiss|promote|claim|run\.(start|stop)|enqueue|receipt|decision|write|set\b/);
   });
 
   it("every handler answers with an envelope instead of throwing when settings are invalid", async () => {

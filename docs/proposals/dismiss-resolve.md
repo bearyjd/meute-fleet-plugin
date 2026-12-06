@@ -1,6 +1,6 @@
 # Proposal: dismiss and resolve from the plugin
 
-**Status: approved on 2026-12-05, with all four recommendations below. The actions are not built yet.** They end the
+**Status: approved on 2026-12-05, with all four recommendations below. The actions are built; the README describes them.** They end the
 plugin's read-only guarantee. The pin move (step 1) is done: the plugin is now tested against `bda9141`. The text and
 test results below are as written before that move.
 

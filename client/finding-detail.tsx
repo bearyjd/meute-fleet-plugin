@@ -1,10 +1,12 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
 import { ActionButton, Badge, Card, FreshnessBanner } from "./common";
+import { Decide } from "./decide";
 import { usePolled } from "./use-polled";
 import { severityTone } from "./viewmodel";
 
@@ -19,14 +21,17 @@ function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string
   const call = useRpc(getFindingRpc);
   const { state, loading, now, refresh } = usePolled(call, { id }, null);
   const detail = state.data;
+  const [reloads, setReloads] = useState(0);
+  const reload = () => { refresh(); setReloads((count) => count + 1); };
   return (
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <ActionButton theme={theme} label="Back to inbox" onPress={onBack} />
-        <ActionButton theme={theme} label="Reload" onPress={refresh} />
+        <ActionButton theme={theme} label="Reload" onPress={reload} />
       </View>
       <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} />
       <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{id}</Text>
+      <Decide theme={theme} id={id} reloadToken={reloads} onDecided={refresh} />
       {detail ? (
         <Card theme={theme}>
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
