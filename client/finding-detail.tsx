@@ -5,6 +5,7 @@ import { Text, View } from "react-native";
 import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
 import { ActionButton, Badge, Card, FreshnessBanner } from "./common";
+import { Decide } from "./decide";
 import { usePolled } from "./use-polled";
 import { severityTone } from "./viewmodel";
 
@@ -27,6 +28,7 @@ function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string
       </View>
       <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} />
       <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{id}</Text>
+      <Decide theme={theme} id={id} onDecided={refresh} />
       {detail ? (
         <Card theme={theme}>
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>

@@ -1,12 +1,13 @@
-// RPC implementations. Read-only: meute is reached only through runAllowlisted, files only
-// through safefs. Every function answers with an envelope and never throws.
+// RPC implementations. meute is reached only through runAllowlisted, files only through safefs;
+// only decide() writes, and only by running meute. Every function answers with an envelope and never throws.
 import type {
-  ApiError, Envelope, FindingDetail, FindingsData, HealthData, ReadinessData, RunStatusData,
+  ApiError, DecisionResult, Envelope, FindingDetail, FindingsData, HealthData, ReadinessData, RunStatusData,
 } from "../shared/contracts";
+import { decisionProblem, type DecisionRequest } from "../shared/decisions";
 import { parseFindingId } from "../shared/validate";
 import type { FleetConfig } from "./config";
 import {
-  extractFindingExcerpt, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanQueue,
+  extractFindingExcerpt, parseDecision, unsure, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanQueue,
   parseReadiness, type Result,
 } from "./parsers";
 import { runAllowlisted, type RunOutcome } from "./runner";
@@ -26,7 +27,34 @@ const fromRun = (outcome: Extract<RunOutcome, { ok: false }>): ApiError => ({ co
 export async function listFindings(config: FleetConfig): Promise<Envelope<FindingsData>> {
   const outcome = await runAllowlisted(config, "findings_list");
   if (!outcome.ok) return failure(fromRun(outcome));
-  return fromResult(parseFindings(outcome.stdout, outcome.stderr));
+  const parsed = parseFindings(outcome.stdout, outcome.stderr);
+  if (!parsed.ok) return fromResult(parsed);
+  return success({ ...parsed.data, decisions: config.allowDecisions === true });
+}
+
+/** Records one decision through meute, which checks the revision and the request key itself. */
+export async function decide(config: FleetConfig, input: DecisionRequest): Promise<Envelope<DecisionResult>> {
+  if (config.allowDecisions !== true) {
+    return failure({ code: "disabled", message: "Dismiss and resolve are turned off in the plugin settings" });
+  }
+  const problem = decisionProblem(input);
+  const ref = parseFindingId(input.id);
+  if (problem !== null || !ref) return failure({ code: "invalid_input", message: problem ?? "Invalid finding id" });
+  const outcome = await runAllowlisted(config, input.action === "dismiss" ? "decide_dismiss" : "decide_resolve", {
+    id: `${ref.repo}/${ref.name}`,
+    finding: String(ref.n),
+    key: input.requestKey,
+    revision: input.expectedRevision,
+    ...(input.reason !== "" ? { reason: input.reason } : {}),
+    ...(input.note !== "" ? { note: input.note } : {}),
+    ...(input.pr !== "" ? { pr: input.pr } : {}),
+  });
+  if (!outcome.ok) {
+    // These mean meute ran and may have written before it was stopped or crashed.
+    if (["timeout", "truncated", "exit_nonzero"].includes(outcome.code)) return success(unsure(outcome.message));
+    return failure(fromRun(outcome));
+  }
+  return success(parseDecision(outcome.exitCode, outcome.stdout, input, knownPaths(config)));
 }
 
 export async function getFinding(config: FleetConfig, input: { id: string }): Promise<Envelope<FindingDetail>> {

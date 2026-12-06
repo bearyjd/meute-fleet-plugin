@@ -1,8 +1,8 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { resolveConfig, type FleetConfig } from "./server/config";
-import { getFinding, health, listFindings, readiness, runStatus } from "./server/fleet";
+import { decide, getFinding, health, listFindings, readiness, runStatus } from "./server/fleet";
 import {
-  type Envelope, getFindingRpc, healthRpc, listFindingsRpc, readinessRpc, runStatusRpc,
+  decideRpc, type Envelope, getFindingRpc, healthRpc, listFindingsRpc, readinessRpc, runStatusRpc,
 } from "./shared/contracts";
 import { fleetSettings } from "./shared/settings";
 
@@ -32,11 +32,12 @@ export default function contribute(server: PluginServerContext) {
       }
     };
 
-  // Exactly these five reads. There is deliberately no handler that writes or starts anything.
+  // Five reads, and one write that is refused unless the settings turn it on. Nothing starts a run.
   server.handle(listFindingsRpc, guarded((config) => listFindings(config)));
   server.handle(getFindingRpc, guarded(getFinding));
   server.handle(readinessRpc, guarded((config) => readiness(config)));
   server.handle(healthRpc, guarded((config) => health(config)));
   server.handle(runStatusRpc, guarded(runStatus));
+  server.handle(decideRpc, guarded(decide));
   return () => {};
 }

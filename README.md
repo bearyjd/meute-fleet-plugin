@@ -1,7 +1,8 @@
-# meute-fleet: Paseo plugin, slice 0 (read-only)
+# meute-fleet: Paseo plugin, slice 1
 
-A read-only operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
-(`requirements.paseo: ">=0.17.0 <0.20.0"`). Local only. Nothing in this repo pushes, publishes, or installs
+An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
+(`requirements.paseo: ">=0.17.0 <0.20.0"`). It is read-only unless you turn on
+[dismiss and resolve](#dismiss-and-resolve-off-by-default). Local only. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
 ## Threat model (read this before installing)
@@ -36,7 +37,7 @@ onto any machine. Why it exists: [WHY.md](WHY.md).
 
 Step-by-step setup of the supported deployment: [INSTALL.md](INSTALL.md).
 
-## What slice 0 does
+## What it does
 
 A **Fleet** screen (sidebar item plus screen) with four sections:
 
@@ -55,9 +56,24 @@ stale data loses every success colour. Old data is dropped at the first failure 
 error reads `UNKNOWN: treat as NOT READY`, a stale READY reads `Last answer READY, not current: treat as NOT READY`,
 and ready with zero checks is never READY.
 
-There are exactly five RPCs (`fleet.findings.list`, `fleet.finding.get`, `fleet.readiness.get`, `fleet.health.get`,
-`fleet.run.status`). Receipts, decisions (resolve/dismiss/promote/claim) and run start/stop are not registered. A
-test fails if any other server API or RPC appears.
+There are five read RPCs (`fleet.findings.list`, `fleet.finding.get`, `fleet.readiness.get`, `fleet.health.get`,
+`fleet.run.status`) and one that writes (`fleet.finding.decide`). Promote, claim and run start/stop are not
+registered. A test fails if any other server API or RPC appears.
+
+## Dismiss and resolve (off by default)
+
+Turn on "Allow dismiss and resolve" in the settings. An undecided finding then offers both, one finding at a time,
+with a confirmation step. Dismiss takes one of Meute's reasons and an optional note; resolve takes a note, a pull
+request URL, or both. Notes are one line of at most 500 characters.
+
+- **Meute has no undo command**, and a dismissal also hides later repeats of the same finding.
+- **Anyone with `daemon.manage` on this daemon can decide**, and can turn the setting on: it prevents accidents, not
+  misuse. Meute records the operator as `paseo-plugin`, not a person.
+- It needs a Meute that gives each finding a `revision` (the tested commit does). A decision made on an out-of-date
+  revision is refused. After a lost or unclear answer, "Try again" sends the same request key, so Meute does not
+  record it twice. If you close the panel instead, reload and look before deciding again.
+- Meute writes `state/reports`, its lock file and a receipt under `state/receipts/decisions/`. The plugin still
+  opens no file for writing itself.
 
 ## Allowlisted meute commands (the complete list, `server/runner.ts`)
 
@@ -66,9 +82,13 @@ test fails if any other server API or RPC appears.
 | `findings_list` | `meute findings --all --json` | 0 |
 | `health` | `meute health` | 0, 1 |
 | `readiness_validate` | `meute readiness validate <record> --owner-policy <policy>` | 0, 1, 2 |
+| `decide_dismiss` | `meute dismiss <report> -f <n> -r <reason> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>]` | 0, 2, 3, 4, 5, 70, 75 |
+| `decide_resolve` | `meute resolve <report> -f <n> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>] [--pr <url>]` | 0, 2, 3, 4, 5, 70, 75 |
 
 `<record>` and `<policy>` come from the plugin settings (which any `daemon.manage` client can write, see the threat
-model), never from RPC input, and must pass a strict absolute-path validator. Everything else (show, `findings verify`, `branches --prune`, resolve, dismiss, promote, claim, run, drain,
+model), never from RPC input, and must pass a strict absolute-path validator. The values of the two `decide_` commands
+do come from RPC input; each passes its own validator (`shared/decisions.ts`) and is one argument, with no shell. They
+are refused unless the setting is on. Everything else (show, `findings verify`, `branches --prune`, promote, claim, run, drain,
 plan/enqueue, pause/policy, install-timers, doctor, image, discover, evidence export, status, reports, tui/web) is
 unreachable; `tests/runner.test.ts` enumerates them.
 

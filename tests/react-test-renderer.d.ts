@@ -9,6 +9,7 @@ declare module "react-test-renderer" {
   export interface Renderer {
     readonly root: TestInstance;
     update(element: ReactElement): void;
+    toJSON(): unknown;
     unmount(): void;
   }
   export function act(callback: () => void | Promise<void>): Promise<void>;

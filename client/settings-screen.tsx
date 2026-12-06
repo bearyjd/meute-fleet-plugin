@@ -1,14 +1,16 @@
 import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
-import { SettingsAction, SettingsCard, SettingsInput, SettingsSection } from "@getpaseo/plugin/client/ui";
+import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
 import { useCallback, useMemo, useRef, useState } from "react";
 import { Text } from "react-native";
 import { fleetSettings, type FleetSettingsValues } from "../shared/settings";
 import { FIELD_LABELS, FIELD_ORDER, validateDraft } from "./settings-form";
 
-const trimmed = (values: FleetSettingsValues): FleetSettingsValues =>
-  Object.fromEntries(FIELD_ORDER.map((field) => [field, values[field].trim()])) as FleetSettingsValues;
+const trimmed = (values: FleetSettingsValues): FleetSettingsValues => ({
+  ...(Object.fromEntries(FIELD_ORDER.map((field) => [field, values[field].trim()])) as Omit<FleetSettingsValues, "allowDecisions">),
+  allowDecisions: values.allowDecisions === true,
+});
 const sameValues = (a: FleetSettingsValues, b: FleetSettingsValues): boolean =>
-  FIELD_ORDER.every((field) => a[field] === b[field]);
+  FIELD_ORDER.every((field) => a[field] === b[field]) && a.allowDecisions === b.allowDecisions;
 
 function Form({ values, revision, save, saving, saveError, onReload, warningColor }: {
   values: FleetSettingsValues; revision: string; saving: boolean; saveError: string | null; warningColor: string;
@@ -64,6 +66,13 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
             onChangeText={(text) => setDraft((current) => ({ ...current, [field]: text }))}
           />
         ))}
+        <SettingsSwitch
+          label="Allow dismiss and resolve"
+          hint="Off: read-only. On: anyone who can manage this daemon can record decisions in Meute."
+          value={draft.allowDecisions === true}
+          disabled={saving}
+          onValueChange={(allowDecisions) => setDraft((current) => ({ ...current, allowDecisions }))}
+        />
         <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid} onPress={() => void onSave()} error={saveError} />
       </SettingsCard>
     </SettingsSection>

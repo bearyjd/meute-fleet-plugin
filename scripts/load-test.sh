@@ -121,6 +121,8 @@ To check the screen, open http://127.0.0.1:$PORT in a browser on this machine,
 then in Settings > Meute Fleet set:
   MEUTE_ROOT    $WORK/root
   meute binary  $WORK/root/bin/meute
+To try dismiss and resolve, also turn on "Allow dismiss and resolve". They write
+only into that throwaway root.
 
 EOF
 read -r -p "Press Enter to stop the daemon and delete $WORK " _

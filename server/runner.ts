@@ -2,7 +2,9 @@
 //
 // Safety model:
 //  - commands come from a frozen ALLOWLIST table: command id -> exact argv template;
-//  - the only interpolated values are absolute paths that passed isSafeAbsolutePath;
+//  - every interpolated value passed the validator its slot names (an absolute path, or one of the
+//    decision values in shared/decisions.ts) and is one argv element of its own;
+//  - only the decide_* commands write, and only through meute;
 //  - the child is exec'd directly (shell: false), never through a shell;
 //  - the environment is built from scratch, nothing is inherited from the daemon; HOME is a
 //    private empty directory and XDG_RUNTIME_DIR is passed only while it is safe (session.ts);
@@ -16,6 +18,9 @@ import { join } from "node:path";
 import type { ErrorCode } from "../shared/contracts";
 import { checkExecutable, type SafetyCheck } from "./config";
 import { checkRuntimeDir, PRIVATE_HOME_UNAVAILABLE, privateHome } from "./session";
+import {
+  isDismissReason, isFindingNumber, isNote, isPrUrl, isReportId, isRequestKey, isRevision,
+} from "../shared/decisions";
 import { isSafeAbsolutePath, isSafePathList } from "../shared/validate";
 
 export interface RunnerConfig {
@@ -30,29 +35,50 @@ export interface RunnerConfig {
 
 interface CommandSpec {
   readonly argv: readonly string[];
-  /** Placeholders in argv, each filled by a validated absolute path. */
-  readonly slots: readonly string[];
+  /** Placeholders in argv and optional, each with the validator its value must pass. */
+  readonly slots: Readonly<Record<string, (value: unknown) => boolean>>;
+  /** `[flag, {slot}]` pairs, appended only when the slot is given. */
+  readonly optional?: ReadonlyArray<readonly [string, string]>;
   /** Exit codes that carry data (readiness 1/2, health 1). Anything else is an error. */
   readonly okExitCodes: readonly number[];
 }
 
-export type CommandId = "findings_list" | "health" | "readiness_validate";
+export type CommandId = "findings_list" | "health" | "readiness_validate" | "decide_dismiss" | "decide_resolve";
+
+// Fixed: it records which tool wrote, not which person (Paseo gives no caller identity).
+const OPERATOR = "paseo-plugin";
+// meute's decision exit codes: ok, invalid, stale, key conflict, indeterminate, internal, busy.
+const DECISION_EXIT_CODES = Object.freeze([0, 2, 3, 4, 5, 70, 75]);
+const decisionSlots = { id: isReportId, finding: isFindingNumber, key: isRequestKey, revision: isRevision };
+const decisionTail = Object.freeze(["--request-key", "{key}", "--expected-revision", "{revision}", "--operator", OPERATOR]);
 
 export const ALLOWLIST: Readonly<Record<CommandId, CommandSpec>> = Object.freeze({
   findings_list: Object.freeze({
     argv: Object.freeze(["findings", "--all", "--json"]),
-    slots: Object.freeze([]),
+    slots: Object.freeze({}),
     okExitCodes: Object.freeze([0]),
   }),
   health: Object.freeze({
     argv: Object.freeze(["health"]),
-    slots: Object.freeze([]),
+    slots: Object.freeze({}),
     okExitCodes: Object.freeze([0, 1]),
   }),
   readiness_validate: Object.freeze({
     argv: Object.freeze(["readiness", "validate", "{record}", "--owner-policy", "{policy}"]),
-    slots: Object.freeze(["record", "policy"]),
+    slots: Object.freeze({ record: isSafeAbsolutePath, policy: isSafeAbsolutePath }),
     okExitCodes: Object.freeze([0, 1, 2]),
+  }),
+  decide_dismiss: Object.freeze({
+    argv: Object.freeze(["dismiss", "{id}", "-f", "{finding}", "-r", "{reason}", ...decisionTail]),
+    slots: Object.freeze({ ...decisionSlots, reason: isDismissReason, note: isNote }),
+    optional: Object.freeze([Object.freeze(["-m", "{note}"] as const)]),
+    okExitCodes: DECISION_EXIT_CODES,
+  }),
+  decide_resolve: Object.freeze({
+    argv: Object.freeze(["resolve", "{id}", "-f", "{finding}", ...decisionTail]),
+    slots: Object.freeze({ ...decisionSlots, note: isNote, pr: isPrUrl }),
+    optional: Object.freeze([Object.freeze(["-m", "{note}"] as const), Object.freeze(["--pr", "{pr}"] as const)]),
+    okExitCodes: DECISION_EXIT_CODES,
   }),
 });
 
@@ -147,18 +173,20 @@ function buildArgv(id: string, params: unknown): string[] | RunOutcome {
   const given = params === undefined || params === null ? {} : params;
   if (typeof given !== "object" || Array.isArray(given)) return fail("invalid_input", "Invalid parameters");
   const keys = Object.keys(given);
-  if (!keys.every((key) => spec.slots.includes(key))) {
+  if (!keys.every((key) => Object.hasOwn(spec.slots, key))) {
     return fail("invalid_input", "Invalid parameters");
   }
   const values = given as Record<string, unknown>;
+  const optional = (spec.optional ?? []).filter(([, token]) => values[token.slice(1, -1)] !== undefined);
   const argv: string[] = [];
-  for (const token of spec.argv) {
+  for (const token of [...spec.argv, ...optional.flat()]) {
     if (!token.startsWith("{")) {
       argv.push(token);
       continue;
     }
-    const value = values[token.slice(1, -1)];
-    if (!isSafeAbsolutePath(value)) return fail("invalid_input", "Invalid parameter value");
+    const name = token.slice(1, -1);
+    const value = values[name];
+    if (typeof value !== "string" || !spec.slots[name]?.(value)) return fail("invalid_input", "Invalid parameter value");
     argv.push(value);
   }
   return argv;

@@ -8,7 +8,7 @@ import type { Finding, ReadinessData, RunStatusData } from "../shared/contracts"
 
 const f = (over: Partial<Finding>): Finding => ({
   id: "r/a#1", report: "r/a", n: 1, repo: "r", severity: "LOW", title: "t", location: "", state: "new",
-  inherited: "", verdict: "", pr: "", ...over,
+  inherited: "", verdict: "", pr: "", revision: "", ...over,
 });
 const ALL: Filters = { state: "all", repo: "", severity: "" };
 

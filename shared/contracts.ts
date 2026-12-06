@@ -1,5 +1,6 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
+import { DECISION_ACTIONS, MAX_NOTE_LENGTH, MAX_PR_LENGTH } from "./decisions";
 
 export const ERROR_CODES = [
   "not_configured",
@@ -14,6 +15,7 @@ export const ERROR_CODES = [
   "exit_nonzero",
   "malformed",
   "unsupported_version",
+  "disabled",
   "internal",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
@@ -48,6 +50,8 @@ export const FindingSchema = z.object({
   inherited: z.string().default(""),
   verdict: z.string().default(""),
   pr: z.string().default(""),
+  // Empty with a Meute that cannot record a decision safely.
+  revision: z.string().default(""),
 });
 export type Finding = z.infer<typeof FindingSchema>;
 
@@ -55,6 +59,8 @@ export const FindingsDataSchema = z.object({
   findings: z.array(FindingSchema),
   // Reports meute could not read; the inbox is incomplete when this is above zero.
   skipped: z.number().int(),
+  // True only when the operator has turned actions on in the settings.
+  decisions: z.boolean().default(false),
 });
 export type FindingsData = z.infer<typeof FindingsDataSchema>;
 
@@ -165,4 +171,29 @@ export const runStatusRpc = defineRpc({
   output: envelope(RunStatusDataSchema),
 });
 
-export const ALL_RPCS = [listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc];
+export const DecisionResultSchema = z.object({
+  // recorded: written (replayed: it already was). stale, conflict, invalid: nothing was written.
+  // retry: it may or may not have been written; send the SAME request again.
+  // indeterminate: Meute cannot tell; check on the Meute host.
+  outcome: z.enum(["recorded", "stale", "retry", "indeterminate", "conflict", "invalid"]),
+  replayed: z.boolean().default(false),
+  message: z.string(),
+});
+export type DecisionResult = z.infer<typeof DecisionResultSchema>;
+
+/** The one RPC that writes. Disabled unless the settings turn actions on. */
+export const decideRpc = defineRpc({
+  name: "fleet.finding.decide",
+  input: z.object({
+    id: z.string().max(300),
+    action: z.enum(DECISION_ACTIONS),
+    reason: z.string().max(40),
+    note: z.string().max(MAX_NOTE_LENGTH),
+    pr: z.string().max(MAX_PR_LENGTH),
+    expectedRevision: z.string().max(80),
+    requestKey: z.string().max(128),
+  }),
+  output: envelope(DecisionResultSchema),
+});
+
+export const ALL_RPCS = [listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc];

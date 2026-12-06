@@ -3,7 +3,7 @@
 // Parsers for every external payload. Each returns a structured result, never throws.
 import { z } from "zod";
 import {
-  type ApiError, type ErrorCode, type FindingDetail, type FindingsData, type HealthData,
+  type ApiError, type DecisionResult, type ErrorCode, type FindingDetail, type FindingsData, type HealthData,
   type ReadinessData, FindingSchema, LockSchema, QueueSchema, ReadinessCheckSchema,
 } from "../shared/contracts";
 import { redactPaths, sanitizeText } from "../shared/validate";
@@ -49,9 +49,10 @@ export function parseFindings(stdout: string, stderr: string): Result<FindingsDa
     inherited: clean(item.inherited, 100),
     verdict: clean(item.verdict, 32),
     pr: clean(item.pr, 300),
+    revision: clean(item.revision, 80),
   }));
   const skipped = stderr.split("\n").filter((line) => line.startsWith("meute: skipping")).length;
-  return { ok: true, data: { findings, skipped } };
+  return { ok: true, data: { findings, skipped, decisions: false } };
 }
 
 // --------------------------------------------------------------- readiness
@@ -265,4 +266,47 @@ export function extractFindingExcerpt(rawText: string, n: number): Result<Findin
       truncated,
     },
   };
+}
+
+export const unsure = (why: string): DecisionResult => ({
+  outcome: "retry",
+  replayed: false,
+  message: `${why}. The decision may or may not have been recorded: send the same request again.`,
+});
+
+/**
+ * meute's answer to a decision: one JSON line plus its exit code. "recorded" needs a completed
+ * receipt for exactly this request and finding; anything unclear is a retry, never a success.
+ */
+export function parseDecision(
+  exitCode: number, stdout: string, request: { id: string; requestKey: string }, known: readonly string[],
+): DecisionResult {
+  const parsed = parseJson(stdout);
+  const body = parsed.ok && typeof parsed.value === "object" && parsed.value !== null
+    ? (parsed.value as Record<string, unknown>) : null;
+  if (body === null) return unsure("Meute gave no readable answer");
+  const done = (outcome: DecisionResult["outcome"], message: string): DecisionResult => ({ outcome, replayed: false, message });
+  const error = body["error"];
+  if (exitCode === 0) {
+    const receipt = (body["receipt"] ?? {}) as Record<string, unknown>;
+    if (receipt["phase"] !== "complete" || receipt["request_key"] !== request.requestKey || receipt["finding_key"] !== request.id) {
+      return unsure("Meute's receipt did not match the request");
+    }
+    return { outcome: "recorded", replayed: body["replayed"] === true, message: "Recorded." };
+  }
+  if (exitCode === 3 && error === "stale_revision") {
+    return done("stale", "This finding changed since you opened it. Nothing was written.");
+  }
+  if (exitCode === 4 && error === "key_conflict") {
+    return done("conflict", "Meute has already seen this request with different details. Nothing was written.");
+  }
+  if (exitCode === 5 && error === "indeterminate") {
+    return done("indeterminate", "Meute cannot tell whether the decision was recorded. Check on the Meute host.");
+  }
+  if (exitCode === 2 && (error === "invalid" || error === "invalid_config")) {
+    const detail = typeof body["detail"] === "string" ? redactPaths(clean(body["detail"], 300), known) : "";
+    return done("invalid", detail === "" ? "Meute refused the request. Nothing was written." : `Meute refused: ${detail}`);
+  }
+  if (exitCode === 75) return unsure("Meute is busy");
+  return unsure("Meute failed");
 }

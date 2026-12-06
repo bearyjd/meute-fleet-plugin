@@ -58,6 +58,7 @@ describe("settings", () => {
   it("has no defaults that point anywhere", () => {
     expect(fleetSettings.schema.parse({})).toEqual({
       meutePath: "", meuteRoot: "", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "",
+      allowDecisions: false,
     });
   });
   it("schema rejects relative and traversal paths", () => {

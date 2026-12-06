@@ -24,7 +24,7 @@ export function FleetScreen({ theme, layout }: PluginScreenProps) {
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <View style={{ paddingHorizontal: compact ? 12 : 20, paddingTop: compact ? 12 : 20, gap: 8 }}>
         <Text accessibilityRole="header" style={{ color: theme.colors.foreground, fontSize: compact ? 18 : 22 }}>
-          Meute fleet (read-only)
+          Meute fleet
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {SECTIONS.map((entry) => (

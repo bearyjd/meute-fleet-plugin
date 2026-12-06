@@ -28,6 +28,8 @@ export const fleetSettings = defineSettings({
       .default("")
       .refine((value) => value === "" || isSafePathList(value), "Enter absolute directories"),
     xdgRuntimeDir: optionalPath("Enter an absolute directory"),
+    // Off unless the operator turns it on: the plugin is read-only until then.
+    allowDecisions: z.boolean().default(false),
   }),
 });
 

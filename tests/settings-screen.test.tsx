@@ -11,12 +11,13 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsCard: (p: { children?: ReactNode }) => createElement("Card", null, p.children),
   SettingsInput: (p: object) => createElement("Input", p),
   SettingsAction: (p: object) => createElement("Action", p),
+  SettingsSwitch: (p: object) => createElement("Switch", p),
 }));
 vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
 import { FleetSettings } from "../client/settings-screen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const base = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "" };
+const base = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false };
 const common = {
   saving: false, saveError: null,
   // Like the host's PluginSettingsStore: a save against any revision but the stored one is a conflict.
@@ -43,6 +44,18 @@ const type = async (r: Renderer, label: string, text: string) => {
 };
 
 describe("settings screen", () => {
+  it("actions are off until the switch is turned on and saved", async () => {
+    h.saves = [];
+    h.state = ready(base, "rev1");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    const toggle = () => find(r, "Switch")[0]!;
+    expect(toggle().props["value"]).toBe(false);
+    await act(async () => (toggle().props["onValueChange"] as (v: boolean) => void)(true));
+    await press(action(r, "Save"));
+    expect(h.saves[0]?.values).toMatchObject({ allowDecisions: true });
+  });
+
   it("saves against the revision the draft started from, so another client's change is a conflict", async () => {
     h.saves = [];
     h.state = ready(base, "rev1");
