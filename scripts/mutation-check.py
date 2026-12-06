@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Mutation check of the safety-critical code, in a throwaway copy (the repo is never modified).
 
-Each mutant must make the FULL suite (`vitest run`, every test file) fail. The unmutated copy must
+Each mutant must produce a failed test in a completed run of the FULL suite. The unmutated copy must
 pass first, or no verdict would mean anything and nothing is run (exit 2). Set MEUTE_SOURCE_DIR to
 include the real-meute tests. Usage: python3 scripts/mutation-check.py [--list] [--only <substring>]
 Per-mutant dirs live under $FLEET_TEST_TMPDIR (default <repo>/.test-tmp), never under the real HOME.
 """
-import os, shutil, subprocess, sys, tempfile
+import json, os, shutil, subprocess, sys, tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -185,7 +185,7 @@ def run(mutant):
     work = tempfile.mkdtemp(prefix="fleet-mut-")
     try:
         for entry in os.listdir(REPO):
-            if entry in ("node_modules", ".git", ".test-tmp"):
+            if entry in ("node_modules", ".git", ".test-tmp", "mutation-result.json"):
                 continue
             src = os.path.join(REPO, entry)
             (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, os.path.join(work, entry))
@@ -211,17 +211,36 @@ def run(mutant):
         # root, so a mutant that drops the HOME override from vitest.config.ts is refused by globalSetup.
         fake_home = tempfile.mkdtemp(prefix="home-", dir=mut_base)
         try:
-            result = subprocess.run(["npx", "vitest", "run", "--testTimeout=20000"], cwd=work, capture_output=True,
-                                    text=True, timeout=900,
-                                    # NO_COLOR keeps the failing-test lines below starting with the marker.
-                                    env=dict(os.environ, FLEET_TEST_TMPDIR=test_tmp, HOME=fake_home, NO_COLOR="1"))
+            result = subprocess.run(
+                ["node", "node_modules/vitest/vitest.mjs", "run", "--testTimeout=20000",
+                 "--reporter=./scripts/mutation-reporter.mjs"],
+                cwd=work, capture_output=True, text=True, timeout=900,
+                env=dict(os.environ, FLEET_TEST_TMPDIR=test_tmp, HOME=fake_home, NO_COLOR="1"),
+            )
         except subprocess.TimeoutExpired:
-            return name, "KILLED (suite timed out)", 0
+            return name, "INCONCLUSIVE (suite timed out)", 0
+        except OSError as error:
+            return name, f"INCONCLUSIVE (could not launch suite: {error})", 0
         finally:
             shutil.rmtree(test_tmp, ignore_errors=True)
             shutil.rmtree(fake_home, ignore_errors=True)
-        failed = [line.strip() for line in result.stdout.splitlines() if line.strip().startswith("×")]
-        return name, ("KILLED" if result.returncode != 0 else "SURVIVED"), len(failed), failed[:2]
+        if result.returncode not in (0, 1):
+            return name, f"INCONCLUSIVE (Vitest exited with status {result.returncode})", 0
+        try:
+            with open(os.path.join(work, "mutation-result.json"), encoding="utf8") as report_file:
+                report = json.load(report_file)
+        except (OSError, ValueError):
+            return name, "INCONCLUSIVE (no valid Vitest report)", 0
+        if report["unhandledErrorCount"]:
+            return name, "INCONCLUSIVE (unhandled Vitest errors)", 0
+        if report["incomplete"] or report["reason"] == "interrupted":
+            return name, "INCONCLUSIVE (suite did not complete)", 0
+        failed = report["failedTests"]
+        if result.returncode == 1 and report["reason"] == "failed" and failed:
+            return name, "KILLED", len(failed), failed[:2]
+        if result.returncode == 0 and report["reason"] == "passed" and not failed:
+            return name, "SURVIVED", 0
+        return name, "INCONCLUSIVE (no consistent test verdict)", 0
     finally:
         shutil.rmtree(work, ignore_errors=True)
 
@@ -243,11 +262,11 @@ if __name__ == "__main__":
               "paths are too long, set FLEET_TEST_TMPDIR to a short directory.", file=sys.stderr)
         sys.exit(2)
     print("baseline (unmutated) passes", flush=True)
-    survivors = 0
+    killed = 0
     for mutant in selected:
         outcome = run(mutant)
         print(" | ".join(str(x) for x in outcome), flush=True)
-        if outcome[1] != "KILLED":
-            survivors += 1
-    print(f"{len(selected) - survivors}/{len(selected)} mutants killed")
-    sys.exit(1 if survivors else 0)
+        if outcome[1] == "KILLED":
+            killed += 1
+    print(f"{killed}/{len(selected)} mutants killed")
+    sys.exit(0 if killed == len(selected) else 1)
