@@ -208,6 +208,12 @@ export const ManagedRunSchema = z.object({
   reason: z.string().max(500).nullable(),
   scratch_cleanup_pending: z.boolean(),
   proof: ManagedProofSchema.nullable(),
+  fleet_hold: z.boolean().default(false),
+  reconciliation: z.object({
+    operator: z.string().max(64),
+    evidence: z.enum(["admission-closed", "cgroup-drained", "same-host-reboot"]),
+    observed_at: z.number().int(),
+  }).nullable().default(null),
 }).refine((run) => run.phase !== "stopped" || run.proof !== null);
 export type ManagedRun = z.infer<typeof ManagedRunSchema>;
 
@@ -215,6 +221,7 @@ export const ManagedRunsSchema = z.object({
   runs: z.array(ManagedRunSchema),
   canStart: z.boolean(),
   canStop: z.boolean(),
+  canReconcile: z.boolean().default(false),
 });
 
 export const managedListRpc = defineRpc({
@@ -233,7 +240,13 @@ export const managedStopRpc = defineRpc({
   output: envelope(ManagedRunSchema),
 });
 
+export const managedReconcileRpc = defineRpc({
+  name: "fleet.managed.reconcile",
+  input: z.object({ runId: ManagedIdSchema }).strict(),
+  output: envelope(ManagedRunSchema),
+});
+
 export const ALL_RPCS = [
   listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc,
-  managedListRpc, managedStartRpc, managedStopRpc,
+  managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc,
 ];

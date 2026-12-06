@@ -4,7 +4,7 @@ import { resolveConfig, type FleetConfig } from "./server/config";
 import { decide, getFinding, health, listFindings, readiness, runStatus } from "./server/fleet";
 import {
   decideRpc, type Envelope, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc,
-  managedStartRpc, managedStopRpc, readinessRpc, runStatusRpc,
+  managedReconcileRpc, managedStartRpc, managedStopRpc, readinessRpc, runStatusRpc,
 } from "./shared/contracts";
 import { fleetSettings } from "./shared/settings";
 
@@ -46,5 +46,7 @@ export default function contribute(server: PluginServerContext) {
     writeManaged(config.meuteRoot, "start", selectionId)));
   server.handle(managedStopRpc, guarded((config, { runId }) =>
     writeManaged(config.meuteRoot, "stop", runId)));
+  server.handle(managedReconcileRpc, guarded((config, { runId }) =>
+    writeManaged(config.meuteRoot, "reconcile", runId)));
   return () => {};
 }

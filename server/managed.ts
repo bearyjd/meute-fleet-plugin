@@ -11,10 +11,11 @@ const Connection = z.object({
   token: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/),
 }).strict();
 type Connection = z.infer<typeof Connection>;
-const Session = z.object({ scopes: z.array(z.enum(["read", "start", "stop"])) });
+const Session = z.object({ scopes: z.array(z.enum(["read", "start", "stop", "reconcile"])) });
 const RunList = ManagedRunsSchema.pick({ runs: true });
 const MAX_RESPONSE = 512 * 1024;
-type Route = "session" | "runs" | "start" | "stop";
+type ManagedAction = "start" | "stop" | "reconcile";
+type Route = "session" | "runs" | ManagedAction;
 
 const failed = (code: ErrorCode, message: string): Envelope<never> => ({
   ok: false, observedAt: new Date().toISOString(), error: { code, message },
@@ -69,7 +70,9 @@ function api<T>(config: Connection, route: Route, schema: z.ZodType<T>,
         } else if (status === 404) {
           settle(failed("not_found", "Managed endpoint, run or selection was not found"));
         } else if (status === 409) {
-          settle(failed("invalid_input", "Meute rejected this request or selection"));
+          settle(failed("invalid_input", route === "reconcile"
+            ? "Meute could not reconcile this run. Its hold remains in place."
+            : "Meute rejected this request or selection"));
         } else {
           unavailable();
         }
@@ -113,20 +116,25 @@ export async function listManaged(root: string): Promise<Envelope<z.infer<typeof
     runs: result.data.runs,
     canStart: session.data.scopes.includes("start"),
     canStop: session.data.scopes.includes("stop"),
+    canReconcile: session.data.scopes.includes("reconcile"),
   });
 }
 
-export async function writeManaged(root: string, operation: "start" | "stop", target: string) {
+export async function writeManaged(root: string, operation: ManagedAction, target: string) {
   if (!ManagedIdSchema.safeParse(target).success) return failed("invalid_input", "Invalid run or selection ID");
   const config = await connection(root);
   if (!config.ok) return config;
-  // Both operations have one intent per target. The key is stable across client and daemon
+  // Each operation has one intent per target. The key is stable across client and daemon
   // restarts, and Meute scopes it to the credential's own operator and operation.
   const key = "paseo-" + createHash("sha256").update(operation + "\0" + target).digest("hex");
   const field = operation === "start" ? "selection_id" : "run_id";
   const result = await api(config.data, operation, ManagedRunSchema, { [field]: target, request_key: key });
-  if (operation === "stop" && result.ok && result.data.id !== target) {
+  if (result.ok && operation !== "start" && result.data.id !== target) {
     return failed("malformed", "Meute returned a different run identity");
+  }
+  if (result.ok && operation === "reconcile" &&
+      (result.data.phase !== "unconfirmed" || !result.data.reconciliation || result.data.fleet_hold)) {
+    return failed("malformed", "Meute did not return a reconciliation receipt");
   }
   return result;
 }

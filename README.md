@@ -56,14 +56,16 @@ stale data loses every success colour. Old data is dropped at the first failure 
 error reads `UNKNOWN: treat as NOT READY`, a stale READY reads `Last answer READY, not current: treat as NOT READY`,
 and ready with zero checks is never READY.
 
-The Fleet RPCs cover findings, readiness, health, and run status. The managed run API adds a list and two
-scoped actions. The plugin keeps these actions distinct from the CLI commands used to read fleet state.
+The Fleet RPCs cover findings, readiness, health, and run status. The managed run API adds a list and scoped start, stop, and reconciliation actions. The plugin keeps these actions distinct from the CLI commands used to read fleet state.
 
 ## Managed run controls
 
 In **Health & run**, you can see manual and scheduled managed runs. Start takes a staged selection ID. Stop
 targets the run shown in the confirmation, and the view distinguishes a request from a verified stop.
-Active runs appear before the 25 most recent finished or unconfirmed runs.
+Active runs and fleet holds appear before the 25 most recent other runs. When an unconfirmed stop holds
+the fleet, a credential with the separate `reconcile` scope can ask Meute to verify that the run drained.
+Reconciliation releases the hold only after Meute verifies the evidence. The original stop remains
+unconfirmed in run history.
 
 Enable the managed operator API in the matching Meute installation with `meute web --managed-credentials FILE`.
 It must listen on `127.0.0.1` on the Paseo daemon host. Give the plugin a dedicated Meute operator token with

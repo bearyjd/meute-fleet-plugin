@@ -78,4 +78,36 @@ describe("daemon-local managed API", () => {
     result = { ...active, id: "c".repeat(32) };
     expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
   });
+
+  it("shares the reconcile scope and requires an explicit reconciliation receipt", async () => {
+    const pending = { ...active, phase: "unconfirmed", can_stop: false, fleet_hold: true };
+    let reply: typeof pending & {
+      reconciliation?: { operator: string; evidence: string; observed_at: number };
+    } = pending;
+    const posts: unknown[] = [];
+    const box = await fixture((req, res) => {
+      if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read", "reconcile"] }));
+      if (req.url?.endsWith("/runs")) return res.end(JSON.stringify({ runs: [pending] }));
+      expect(req.url).toBe("/api/v1/managed/reconcile");
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        posts.push(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        res.end(JSON.stringify(reply));
+      });
+    });
+    box.configure();
+    expect(await listManaged(box.root)).toMatchObject({
+      ok: true, data: { canReconcile: true, canStop: false, runs: [{ fleet_hold: true }] },
+    });
+    expect(await writeManaged(box.root, "reconcile", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
+    reply = { ...pending, fleet_hold: false,
+      reconciliation: { operator: "operator", evidence: "cgroup-drained", observed_at: 10 },
+    };
+    expect(await writeManaged(box.root, "reconcile", RUN)).toMatchObject({
+      ok: true, data: { phase: "unconfirmed", proof: null, fleet_hold: false },
+    });
+    expect(posts[0]).toEqual(posts[1]);
+  });
+
 });
