@@ -214,7 +214,9 @@ and a set but unusable value fails.
 CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute bda9141.
 It does not run the mutation check. For that check, set `FLEET_TEST_TMPDIR` to a short directory such as
 `~/m`: under the default, socket paths can get too long. The check runs the unmutated suite first and stops if
-that fails. Run the tests with `umask 022`. The plugin and meute checkouts, and the
+that fails. A mutant counts as killed when a completed run reports a failed test. Crashes, timeouts,
+and suite setup failures are inconclusive and make the command exit nonzero. Run the tests with
+`umask 022`. The plugin and meute checkouts, and the
 directories above them, must not be group-writable; otherwise tests fail.
 
 ## Load into a LOCAL dev Paseo

@@ -17,7 +17,9 @@ afterEach(() => {
 
 describe("documented caps", () => {
   it("meute output: 2 MB (2,097,152 bytes) per stream by default, then truncated", async () => {
-    box = makeSandbox("yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    // A fixed amount, never a bare `yes`: with the cap broken, endless output fills the worker's memory until
+    // the host kills it. The sleep keeps the command alive, so truncation still has to stop it.
+    box = makeSandbox("yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | head -c 4000000; exec sleep 60");
     const result = await runAllowlisted(box.config, "findings_list");
     expect(result).toMatchObject({ ok: false, code: "truncated" });
     expect(!result.ok && (result.stdout ?? "").length).toBe(2_097_152);

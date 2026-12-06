@@ -232,7 +232,8 @@ describe("timeout, size cap, exit mapping", () => {
   });
 
   it("flags truncation instead of buffering unbounded output", async () => {
-    box = makeSandbox("yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    // Bounded output, then a hang: see the note in caps.test.ts.
+    box = makeSandbox("yes aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa | head -c 100000; exec sleep 60");
     const result = await runAllowlisted({ ...box.config, maxOutputBytes: 4096 }, "findings_list");
     expect(result.ok).toBe(false);
     if (!result.ok) {
@@ -242,7 +243,7 @@ describe("timeout, size cap, exit mapping", () => {
   });
 
   it("caps stderr too", async () => {
-    box = makeSandbox("yes bbbbbbbbbbbb >&2");
+    box = makeSandbox("yes bbbbbbbbbbbb | head -c 100000 >&2; exec sleep 60");
     const result = await runAllowlisted({ ...box.config, maxOutputBytes: 4096 }, "health");
     expect(!result.ok && result.code).toBe("truncated");
   });
