@@ -61,9 +61,23 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
     }
   };
 
+  const confirmation = (next: Intent) => (
+    <View style={{ gap: 8 }}>
+      <Text style={{ color: theme.colors.foreground }}>{next.label}</Text>
+      {!submitting ? (
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          <ActionButton theme={theme} label={next.kind === "start" ? "Confirm start" : "Confirm stop"}
+            onPress={() => void submit(next)} />
+          <ActionButton theme={theme} label="Cancel" onPress={() => setIntent(null)} />
+        </View>
+      ) : null}
+    </View>
+  );
+
   return (
     <Card theme={theme} title="Managed runs">
       <FreshnessBanner theme={theme} state={state} now={now} baseMs={POLL_MS} />
+      {message ? <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.foreground }}>{message}</Text> : null}
       {data?.canStart && !stale ? (
         <View style={{ gap: 8 }}>
           <TextInput
@@ -73,14 +87,19 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
             autoCapitalize="none"
             autoCorrect={false}
             value={selection}
-            onChangeText={setSelection}
+            onChangeText={(value) => {
+              setSelection(value);
+              if (intent?.kind === "start") setIntent(null);
+            }}
+            editable={!submitting}
             style={{ color: theme.colors.foreground, borderColor: theme.colors.border,
               borderWidth: 1, borderRadius: 8, padding: 10 }}
           />
-          {ManagedIdSchema.safeParse(selection.trim()).success && !submitting
-            ? <ActionButton theme={theme} label="Start managed run"
-                onPress={() => setIntent({ kind: "start", id: selection.trim(), label: "Start this staged host run?" })} />
-            : null}
+          {intent?.kind === "start" ? confirmation(intent)
+            : ManagedIdSchema.safeParse(selection.trim()).success && !submitting
+              ? <ActionButton theme={theme} label="Start managed run"
+                  onPress={() => setIntent({ kind: "start", id: selection.trim(), label: "Start this staged host run?" })} />
+              : null}
         </View>
       ) : null}
       {data?.runs.length === 0 ? <Text style={{ color: theme.colors.foregroundMuted }}>No managed runs yet</Text> : null}
@@ -93,24 +112,16 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
             <Text selectable style={{ color: theme.colors.foregroundMuted }}>{run.id}</Text>
             {run.reason ? <Text style={{ color: theme.colors.foregroundMuted }}>{run.reason}</Text> : null}
             {run.scratch_cleanup_pending ? <Text style={{ color: theme.colors.foregroundMuted }}>Scratch cleanup pending</Text> : null}
-            {data.canStop && run.can_stop && !stale && !submitting ?
-              <ActionButton theme={theme} label="Stop run"
-                onPress={() => setIntent({ kind: "stop", id: run.id, label: `${stopLabel}?` })} /> : null}
+            {data.canStop && !stale ? (
+              intent?.kind === "stop" && intent.id === run.id ? confirmation(intent)
+                : run.can_stop && !submitting ? (
+                  <ActionButton theme={theme} label="Stop run"
+                    onPress={() => setIntent({ kind: "stop", id: run.id, label: `${stopLabel}?` })} />
+                ) : null
+            ) : null}
           </View>
         );
       }) : null}
-      {intent && !stale ? (
-        <View style={{ gap: 8 }}>
-          <Text style={{ color: theme.colors.foreground }}>{intent.label}</Text>
-          {!submitting ?
-            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-              <ActionButton theme={theme} label={intent.kind === "start" ? "Confirm start" : "Confirm stop"}
-                onPress={() => void submit(intent)} />
-              <ActionButton theme={theme} label="Cancel" onPress={() => setIntent(null)} />
-            </View> : null}
-        </View>
-      ) : null}
-      {message ? <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.foreground }}>{message}</Text> : null}
       <ActionButton theme={theme} label="Refresh managed runs" onPress={refresh} />
     </Card>
   );
