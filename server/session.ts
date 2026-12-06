@@ -2,8 +2,9 @@
 //  - HOME is never configurable: meute runs python3 without -I and git, which execute code from
 //    HOME (user site-packages .pth files, ~/.gitconfig). The child gets a plugin-owned, empty,
 //    0700 directory made with mkdtemp, re-verified before every spawn and replaced if it changed.
-//    meute's health reads HOME only for the install time of meute-daily.timer and falls back to
-//    the mtime of state/ (lib/health.sh:57-58); the timers themselves are asked over the bus.
+//    meute's health reads HOME only for the install time of meute-daily.timer (falling back to the
+//    mtime of state/, lib/health.sh:61-62) and of meute-scan.timer when a scan is configured; the
+//    timers themselves are asked over the bus.
 //  - XDG_RUNTIME_DIR is passed only while it is a private directory of the daemon user holding
 //    a bus socket of the daemon user that accepts a connection (a leftover socket of a dead user
 //    manager makes `systemctl --user` fail, which meute reports as nothing at all).
