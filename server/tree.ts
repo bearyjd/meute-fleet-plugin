@@ -1,7 +1,7 @@
 // The code meute runs is the whole checkout, not only bin/meute: it sources lib/*.sh and runs
 // python3 on lib/*.py (which also reads lib/__pycache__). So every entry of the tree is checked
 // before each spawn, except the data meute writes itself (state/, reports/, .worktrees/ at the
-// top) and git's object/ref/log data (the three allowlisted commands never run git in
+// top) and git's object/ref/log data (no allowlisted command runs git in
 // MEUTE_ROOT; .git/config, hooks/ and info/ are still walked).
 import type { BigIntStats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";

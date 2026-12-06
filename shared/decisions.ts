@@ -12,7 +12,7 @@ export const MAX_PR_LENGTH = 300;
 
 // Controls (tabs and newlines included), line separators, invisible and bidi characters, lone surrogates.
 // eslint-disable-next-line no-control-regex
-const FORBIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u2069\ufeff]|\p{Cs}/u;
+const FORBIDDEN_RE = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u2064\u2066-\u206f\u115f\u1160\u3164\ufeff\uffa0\ufff9-\ufffb\u{e0000}-\u{e007f}\ud800-\udfff]/u;
 const REVISION_RE = /^r1:(absent|[0-9a-f]{64})$/;
 const KEY_RE = /^[A-Za-z0-9._:-]{8,128}$/;
 const PR_RE = /^https?:\/\/[^\s]+$/;

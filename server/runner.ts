@@ -100,7 +100,11 @@ export type RunOutcome =
       /** ok only if this child was given XDG_RUNTIME_DIR, by the probe made right before its spawn (M3). */
       runtime: SafetyCheck;
     }
-  | { ok: false; code: ErrorCode; message: string; exitCode?: number; stdout?: string; stderr?: string };
+  | {
+      ok: false; code: ErrorCode; message: string; exitCode?: number; stdout?: string; stderr?: string;
+      /** Meute exited, but its answer was lost: it may have done its work. */
+      ran?: boolean;
+    };
 
 const fail = (code: ErrorCode, message: string, extra: object = {}): RunOutcome => ({
   ok: false,
@@ -327,7 +331,7 @@ function execute(config: RunnerConfig, id: string, argv: string[], env: Record<s
     child.on("exit", () => {
       exited = true;
       later(DRAIN_MS, () =>
-        finish(timedOut ? timeout() : fail("unavailable", "Meute exited but a background process kept its output open")));
+        finish(timedOut ? timeout() : fail("unavailable", "Meute exited but a background process kept its output open", { ran: true })));
     });
     child.on("close", (exitCode, signal) => {
       const stdout = Buffer.concat(out).toString("utf8");

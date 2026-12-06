@@ -3,7 +3,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { TextInput } from "@getpaseo/plugin/client/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { decideRpc, listFindingsRpc, type DecisionResult } from "../shared/contracts";
 import {
@@ -22,6 +22,7 @@ interface Draft {
   note: string;
   pr: string;
   revision: string;
+  title: string;
 }
 
 type Step =
@@ -31,12 +32,23 @@ type Step =
   | { at: "sending"; request: DecisionRequest }
   | { at: "answered"; request: DecisionRequest; result: DecisionResult };
 
-const EMPTY: Draft = { action: "dismiss", reason: "", note: "", pr: "", revision: "" };
+const EMPTY: Draft = { action: "dismiss", reason: "", note: "", pr: "", revision: "", title: "" };
 
-export function Decide({ theme, id, onDecided }: { theme: PluginTheme; id: string; onDecided(): void }) {
+interface Props {
+  theme: PluginTheme;
+  id: string;
+  /** The screen's Reload button: each change fetches the list again. */
+  reloadToken?: number;
+  onDecided(): void;
+}
+
+export function Decide({ theme, id, reloadToken = 0, onDecided }: Props) {
   const list = useRpc(listFindingsRpc);
   const send = useRpc(decideRpc);
-  const { state, refresh } = usePolled(list, {}, null);
+  const { state, loading, refresh } = usePolled(list, {}, null);
+  useEffect(() => {
+    if (reloadToken > 0) refresh();
+  }, [reloadToken, refresh]);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [step, setStep] = useState<Step>({ at: "closed" });
   const busy = useRef(false);
@@ -46,8 +58,9 @@ export function Decide({ theme, id, onDecided }: { theme: PluginTheme; id: strin
   const plain = { color: theme.colors.foreground };
   const input = { ...plain, borderWidth: 1, borderColor: theme.colors.border, borderRadius: 8, padding: 8 };
 
-  // Nothing is offered unless actions are on and the list answering that is current.
-  if (!state.data?.decisions || !finding) return null;
+  // The list is current only once this session's own call has answered. A request already made stays
+  // on screen whatever happens to the list: its outcome and "Try again" must not disappear.
+  const current = !loading && !state.resumed && !state.error;
   const close = () => { setStep({ at: "closed" }); setDraft(EMPTY); };
   const reload = () => { close(); refresh(); onDecided(); };
 
@@ -68,13 +81,15 @@ export function Decide({ theme, id, onDecided }: { theme: PluginTheme; id: strin
   };
 
   const open = (action: DecisionAction) => {
-    setDraft({ ...EMPTY, action, revision: finding.revision });
+    setDraft({ ...EMPTY, action, revision: finding?.revision ?? "", title: finding?.title ?? "" });
     setStep({ at: "form" });
   };
 
   if (step.at === "closed") {
+    if (state.error) return <Text style={muted}>The finding&apos;s state could not be checked. Reload to try again.</Text>;
+    if (!current || !state.data?.decisions || !finding) return null;
     const group = findingStateGroup(finding.state);
-    if (state.error || (group !== "new" && group !== "open")) return null;
+    if (group !== "new" && group !== "open") return <Text style={muted}>{`State: ${finding.state}`}</Text>;
     if (finding.revision === "") {
       return <Text style={muted}>This Meute version cannot record decisions from here.</Text>;
     }
@@ -88,6 +103,8 @@ export function Decide({ theme, id, onDecided }: { theme: PluginTheme; id: strin
 
   const verb = draft.action === "dismiss" ? "Dismiss" : "Resolve";
   if (step.at === "form") {
+    // Turned off, or the finding left the list, before anything was sent: nothing to fill in.
+    if (state.data && (!state.data.decisions || !finding)) return null;
     // A new key per reviewed request: changed details are a different request.
     const request: DecisionRequest = {
       id, action: draft.action, reason: draft.reason, note: draft.note.trim(), pr: draft.pr.trim(),
@@ -125,7 +142,7 @@ export function Decide({ theme, id, onDecided }: { theme: PluginTheme; id: strin
   const summary = (
     <>
       <Text selectable style={plain}>{request.id}</Text>
-      <Text style={plain}>{finding.title}</Text>
+      <Text style={plain}>{draft.title}</Text>
       {request.reason ? <Text style={muted}>{`Reason: ${request.reason}`}</Text> : null}
       {request.note ? <Text style={muted}>{`Note: ${request.note}`}</Text> : null}
       {request.pr ? <Text style={muted}>{`Pull request: ${request.pr}`}</Text> : null}

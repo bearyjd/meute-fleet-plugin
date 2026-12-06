@@ -48,13 +48,15 @@ beforeEach(() => {
 });
 
 describe("decision panel", () => {
-  it.each([
-    ["actions are off", {}, false],
-    ["the finding is already dismissed", { state: "dismissed" }, true],
-    ["the finding is already actioned", { state: "actioned" }, true],
-  ])("offers nothing when %s", async (_name, over, decisions) => {
-    await mount(over, decisions);
+  it("shows nothing when actions are off", async () => {
+    await mount({}, false);
     expect(r.toJSON()).toBeNull();
+  });
+
+  it.each(["dismissed", "actioned"])("offers nothing for a finding that is %s, and shows its state", async (state) => {
+    await mount({ state });
+    expect(buttons()).toEqual([]);
+    expect(text()).toContain(`State: ${state}`);
   });
 
   it("explains an older Meute instead of offering actions", async () => {
@@ -111,12 +113,60 @@ describe("decision panel", () => {
     expect(decided).toBe(1);
   });
 
-  it("keeps the revision on screen when the form opened", async () => {
-    await mount();
+  const reload = async (token: number) => act(async () => {
+    r.update(<Decide theme={theme} id="a/b#1" reloadToken={token} onDecided={() => undefined} />);
+  });
+  const answerList = async (over: object) =>
+    act(async () => h.list.shift()!(ok({ findings: [{ ...finding, ...over }], skipped: 0, decisions: true })));
+  const failList = async () =>
+    act(async () => h.list.shift()!({ ok: false, observedAt: new Date().toISOString(), error: { code: "unavailable", message: "x" } }));
+  const confirmDismiss = async () => {
     await press("Dismiss…");
     await press("other");
     await press("Review");
     await press("Confirm dismiss");
+  };
+
+  it("sends the revision and shows the title from when the form opened, even if the list changes", async () => {
+    await mount();
+    await press("Dismiss…");
+    await press("other");
+    await reload(1);
+    await answerList({ revision: `r1:${"a".repeat(64)}`, title: "changed" });
+    await press("Review");
+    expect(text()).not.toContain("changed");
+    await press("Confirm dismiss");
     expect(h.sent[0]!.input["expectedRevision"]).toBe("r1:absent");
+  });
+
+  it("offers nothing while a reload is pending or after it failed, and says so", async () => {
+    await mount();
+    await reload(1);
+    expect(buttons()).toEqual([]);
+    await failList();
+    expect(buttons()).toEqual([]);
+    expect(text()).toContain("could not be checked");
+    await reload(2);
+    await answerList({});
+    expect(buttons()).toEqual(["Dismiss…", "Resolve…"]);
+  });
+
+  it("a refusal envelope is never shown as recorded", async () => {
+    await mount();
+    await confirmDismiss();
+    await act(async () => h.sent[0]!.resolve({ ok: false, observedAt: "", error: { code: "disabled", message: "turned off" } }));
+    expect(text()).not.toContain("Recorded");
+    expect(buttons()).toContain("Try again");
+    expect(decided).toBe(0);
+  });
+
+  it("keeps an unanswered request and its retry when the finding leaves the list", async () => {
+    await mount();
+    await confirmDismiss();
+    await act(async () => h.sent[0]!.reject(new Error("gone")));
+    await reload(1);
+    await act(async () => h.list.shift()!(ok({ findings: [], skipped: 0, decisions: false })));
+    expect(text()).toContain("may or may not");
+    expect(buttons()).toContain("Try again");
   });
 });

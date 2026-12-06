@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
+import contribute from "../index.server";
+import { fleetSettings } from "../shared/settings";
 import { decide, listFindings } from "../server/fleet";
 import { runAllowlisted } from "../server/runner";
 import type { FleetConfig } from "../server/config";
@@ -72,6 +74,31 @@ describe("decision validation", () => {
     for (const over of bad) {
       expect(await runAllowlisted(box.config, "decide_dismiss", { ...params, ...over })).toMatchObject({ ok: false, code: "invalid_input" });
     }
+  });
+});
+
+describe("the setting is what turns the write on", () => {
+  it.each([[false], [true]])("allowDecisions %s reaches the list and the RPC through the plugin entry", async (allowed) => {
+    box = makeSandbox(`if [[ $1 == findings ]]; then echo '[]'; else ${receipt("fleet-key-0001", ID)}; fi`);
+    const values = fleetSettings.schema.parse({ meuteRoot: box.root, meutePath: box.meute, allowDecisions: allowed });
+    const handlers = new Map<string, (input: unknown) => Promise<unknown>>();
+    contribute({
+      registerSettings: () => ({ read: async () => ({ status: "ready", values, revision: "1" }), subscribe: () => () => {} }),
+      handle: (contract: { name: string }, handler: (input: unknown) => Promise<unknown>) => handlers.set(contract.name, handler),
+    } as never);
+    expect(await handlers.get("fleet.findings.list")!({})).toMatchObject({ ok: true, data: { decisions: allowed } });
+    expect(await handlers.get("fleet.finding.decide")!(request())).toMatchObject(
+      allowed ? { ok: true, data: { outcome: "recorded" } } : { ok: false, error: { code: "disabled" } });
+  });
+
+  it("an answer lost to a lingering child says the decision may be recorded", async () => {
+    box = makeSandbox("sleep 6 & exit 0");
+    expect(await decide(enabled(box.config), request())).toMatchObject({ ok: true, data: { outcome: "retry" } });
+  });
+
+  it.each(["\u{e0041}", "\u206e", "\u3164"])("refuses the invisible character %j", (char) => {
+    expect(decisionProblem(request({ note: `a${char}b` }))).not.toBeNull();
+    expect(decisionProblem(request({ note: "emoji \u{1f600} is fine" }))).toBeNull();
   });
 });
 

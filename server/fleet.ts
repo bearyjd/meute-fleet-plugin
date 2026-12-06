@@ -51,7 +51,7 @@ export async function decide(config: FleetConfig, input: DecisionRequest): Promi
   });
   if (!outcome.ok) {
     // These mean meute ran and may have written before it was stopped or crashed.
-    if (["timeout", "truncated", "exit_nonzero"].includes(outcome.code)) return success(unsure(outcome.message));
+    if (outcome.ran || ["timeout", "truncated", "exit_nonzero"].includes(outcome.code)) return success(unsure(outcome.message));
     return failure(fromRun(outcome));
   }
   return success(parseDecision(outcome.exitCode, outcome.stdout, input, knownPaths(config)));

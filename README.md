@@ -71,9 +71,13 @@ request URL, or both. Notes are one line of at most 500 characters.
   misuse. Meute records the operator as `paseo-plugin`, not a person.
 - It needs a Meute that gives each finding a `revision` (the tested commit does). A decision made on an out-of-date
   revision is refused. After a lost or unclear answer, "Try again" sends the same request key, so Meute does not
-  record it twice. If you close the panel instead, reload and look before deciding again.
-- Meute writes `state/reports`, its lock file and a receipt under `state/receipts/decisions/`. The plugin still
-  opens no file for writing itself.
+  record it twice. If you close the panel instead, "Close and reload" shows the current state; look before deciding again.
+- Meute writes `state/reports`, its lock file and a receipt under `state/receipts/decisions/`, and there deletes
+  expired receipts and stale temporary files. The plugin still opens no file for writing itself. The read-only proof
+  covers the reads only; `tests/decide.test.ts` checks which files in the Meute root a decision changes.
+- When Meute refuses a decision, its own explanation is shown, with paths redacted.
+- Leaving the finding while a decision is unanswered drops its request key. Reload and check the finding's state
+  before deciding again.
 
 ## Allowlisted meute commands (the complete list, `server/runner.ts`)
 
@@ -113,7 +117,7 @@ Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md
     `tasks/`, `repos.yaml`, `.git/config` and hooks, everything else) must be a regular file or a directory (no
     symlink, FIFO, socket or device), owned by the daemon user or root, and not group/other writable. Not walked:
     `state/`, `reports/`, `.worktrees/` at the top (data meute writes) and `.git/objects`, `.git/refs`, `.git/logs`
-    (git data; the three allowlisted commands never run git in MEUTE_ROOT). More than 20 000 entries fails closed.
+    (git data; no allowlisted command runs git in MEUTE_ROOT). More than 20 000 entries fails closed.
     Every entry is `lstat`ed on every call (a mode change shows only in that file's ctime); only directory
     listings are cached, by (path, inode, mtime, ctime, size). About 5 ms on meute's own tree. A refusal names the
     entry relative to MEUTE_ROOT (for example `... writable by group or others: lib/health.sh`, sanitized), never
@@ -190,7 +194,7 @@ python3 scripts/mutation-check.py   # mutants of the guards, each run against th
 
 `tests/fixtures/captured/` holds real Meute output: `findings --all --json` from bda9141; `readiness validate`
 ready/pending/invalid and `health` from 2840bdb, not recaptured. `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
-a temp dir, run every RPC against, and hash (path, mode, size, mtime in ns, content, link count) before and after. The
+a temp dir, run every read RPC against, and hash (path, mode, size, mtime in ns, content, link count) before and after. The
 proof also hashes ctime and inode (so xattr, chmod round trips and restored-mtime rewrites show), the root's parent
 and a sibling directory, flags top-level entries added to the temp dirs (`os.tmpdir()` and `/tmp`) and any file in
 the child's private HOME, and waits until no process carrying that MEUTE_ROOT is left before hashing. Test sandboxes
