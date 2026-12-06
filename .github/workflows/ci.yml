@@ -32,7 +32,7 @@ jobs:
       # fixtures and the README's line citations come from. Kept outside the workspace.
       - name: Fetch pinned Meute
         env:
-          MEUTE_SHA: 2840bdb89bc83d82672f2d96142332097b78e79c
+          MEUTE_SHA: bda914173f82c08d977ea8e86979e5c26b647eb8
         run: |
           git init -q "$RUNNER_TEMP/meute"
           git -C "$RUNNER_TEMP/meute" fetch -q --depth 1 https://github.com/bearyjd/meute "$MEUTE_SHA"

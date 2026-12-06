@@ -17,7 +17,7 @@ new problems:
 
 ## How it is addressed
 
-Two pieces, with separate jobs. This describes Meute at commit `2840bdb`, which the plugin is tested against.
+Two pieces, with separate jobs. This describes Meute at commit `bda9141`, which the plugin is tested against.
 
 **[Meute](https://github.com/bearyjd/meute) does the work.** It takes one unit of work from a queue across your
 repositories, runs it in a separate Git worktree, and exits. Your cron or systemd timers schedule it.
@@ -27,7 +27,8 @@ repositories, runs it in a separate Git worktree, and exits. Your cron or system
 - A budget and quota gates can stop a run. Set them up: until you do, the Claude quota gate is a stub that limits
   nothing.
 - Reports are split into findings, and each finding waits for one human decision: promote it to a fix, dismiss it
-  with a reason, or resolve it.
+  with a reason, or resolve it. (GitHub triage findings cannot be promoted.)
+- Optional triage, repository scan and community features read GitHub with your `gh` sign-in.
 - `meute health` reports the ways a fleet stops silently.
 
 **This plugin shows findings, health and run status in Paseo**, so checking those does not need a shell on that

@@ -10,7 +10,7 @@ set -euo pipefail
 umask 022
 
 PASEO_VERSION=0.19.1
-MEUTE_SHA=2840bdb89bc83d82672f2d96142332097b78e79c
+MEUTE_SHA=bda914173f82c08d977ea8e86979e5c26b647eb8
 PORT="${LOAD_TEST_PORT:-16767}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 # A GIT_DIR from the caller would point the git steps below at a real repository.
