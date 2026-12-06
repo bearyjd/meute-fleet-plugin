@@ -1,6 +1,6 @@
 {
   "id": "meute-fleet",
   "name": "Meute Fleet",
-  "description": "Operator view of a local Meute fleet: findings inbox, readiness, health and run status; optional dismiss and resolve.",
+  "description": "Operator view of a local Meute fleet with findings, readiness, health, and optional managed run controls.",
   "requirements": { "paseo": ">=0.17.0 <0.20.0" }
 }

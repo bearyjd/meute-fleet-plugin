@@ -1,8 +1,10 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
+import { listManaged, writeManaged } from "./server/managed";
 import { resolveConfig, type FleetConfig } from "./server/config";
 import { decide, getFinding, health, listFindings, readiness, runStatus } from "./server/fleet";
 import {
-  decideRpc, type Envelope, getFindingRpc, healthRpc, listFindingsRpc, readinessRpc, runStatusRpc,
+  decideRpc, type Envelope, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc,
+  managedStartRpc, managedStopRpc, readinessRpc, runStatusRpc,
 } from "./shared/contracts";
 import { fleetSettings } from "./shared/settings";
 
@@ -32,12 +34,17 @@ export default function contribute(server: PluginServerContext) {
       }
     };
 
-  // Five reads, and one write that is refused unless the settings turn it on. Nothing starts a run.
+  // The existing CLI surface and its finding decisions.
   server.handle(listFindingsRpc, guarded((config) => listFindings(config)));
   server.handle(getFindingRpc, guarded(getFinding));
   server.handle(readinessRpc, guarded((config) => readiness(config)));
   server.handle(healthRpc, guarded((config) => health(config)));
   server.handle(runStatusRpc, guarded(runStatus));
   server.handle(decideRpc, guarded(decide));
+  server.handle(managedListRpc, guarded((config) => listManaged(config.meuteRoot)));
+  server.handle(managedStartRpc, guarded((config, { selectionId }) =>
+    writeManaged(config.meuteRoot, "start", selectionId)));
+  server.handle(managedStopRpc, guarded((config, { runId }) =>
+    writeManaged(config.meuteRoot, "stop", runId)));
   return () => {};
 }

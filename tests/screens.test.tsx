@@ -5,7 +5,7 @@ import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, HealthData, ReadinessData } from "../shared/contracts";
 
-const host = vi.hoisted(() => ({ pending: [] as Array<{ name: string; resolve(answer: unknown): void }> }));
+const host = vi.hoisted(() => ({ pending: [] as Array<{ name: string; input: unknown; resolve(answer: unknown): void }> }));
 vi.mock("react-native", () => {
   const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
   return {
@@ -19,7 +19,8 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
     createElement("FlatList", null, props.ListHeaderComponent, ...props.data.map((item) => props.renderItem({ item }))),
 }));
 vi.mock("@getpaseo/plugin/client", () => ({
-  useRpc: (contract: { name: string }) => () => new Promise((resolve) => host.pending.push({ name: contract.name, resolve })),
+  useRpc: (contract: { name: string }) => (input: unknown) =>
+    new Promise((resolve) => host.pending.push({ name: contract.name, input, resolve })),
 }));
 
 import { Inbox } from "../client/inbox";
@@ -163,5 +164,31 @@ describe("Inbox repo picker", () => {
     await press("alpha");
     expect(repoSelection.get()).toEqual(["delta", "gamma"]);
     repoSelection.set([]);
+  });
+});
+
+describe("Managed runs", () => {
+  it("confirms the concrete scheduled run and presents an unconfirmed reply honestly", async () => {
+    const id = "b".repeat(32);
+    const run = { id, origin: "scheduled", slot: "weekly", phase: "running",
+      can_stop: true, exit_code: null, reason: null, scratch_cleanup_pending: false, proof: null };
+    await act(async () => { root = TestRenderer.create(<HealthAndRun theme={theme} compact />); });
+    await answer("fleet.managed.list", ok({ runs: [run], canStart: false, canStop: true }));
+    const press = async (label: string) => {
+      const node = root!.root.findAll((n: TestInstance) =>
+        n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0];
+      expect(node, label).toBeDefined();
+      await act(async () => (node!.props["onPress"] as () => void)());
+    };
+    await press("Stop run");
+    expect(host.pending.some((entry) => entry.name === "fleet.managed.stop")).toBe(false);
+    expect(texts(root!).some(({ text }) => text === `Stop scheduled weekly run ${id}?`)).toBe(true);
+    await press("Confirm stop");
+    expect(host.pending.find((entry) => entry.name === "fleet.managed.stop")?.input).toEqual({ runId: id });
+    const done = { ...run, phase: "unconfirmed", can_stop: false, reason: "Completion proof unavailable" };
+    await answer("fleet.managed.stop", ok(done));
+    await answer("fleet.managed.list", ok({ runs: [done], canStart: false, canStop: true }));
+    expect(texts(root!).some(({ text }) => text === "Scheduled weekly · Unconfirmed")).toBe(true);
+    expect(texts(root!).some(({ text }) => text.includes("Stopped"))).toBe(false);
   });
 });

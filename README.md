@@ -1,8 +1,8 @@
 # meute-fleet: Paseo plugin, slice 1
 
 An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
-(`requirements.paseo: ">=0.17.0 <0.20.0"`). It is read-only unless you turn on
-[dismiss and resolve](#dismiss-and-resolve-off-by-default). Local only. Nothing in this repo pushes, publishes, or installs
+(`requirements.paseo: ">=0.17.0 <0.20.0"`). [Finding decisions](#dismiss-and-resolve-off-by-default)
+and [managed run controls](#managed-run-controls) are opt-in. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
 ## Threat model (read this before installing)
@@ -56,9 +56,23 @@ stale data loses every success colour. Old data is dropped at the first failure 
 error reads `UNKNOWN: treat as NOT READY`, a stale READY reads `Last answer READY, not current: treat as NOT READY`,
 and ready with zero checks is never READY.
 
-There are five read RPCs (`fleet.findings.list`, `fleet.finding.get`, `fleet.readiness.get`, `fleet.health.get`,
-`fleet.run.status`) and one that writes (`fleet.finding.decide`). Promote, claim and run start/stop are not
-registered. A test fails if any other server API or RPC appears.
+The Fleet RPCs cover findings, readiness, health, and run status. The managed run API adds a list and two
+scoped actions. The plugin keeps these actions distinct from the CLI commands used to read fleet state.
+
+## Managed run controls
+
+In **Health & run**, you can see manual and scheduled managed runs. Start takes a staged selection ID. Stop
+targets the run shown in the confirmation, and the view distinguishes a request from a verified stop.
+Active runs appear before the 25 most recent finished or unconfirmed runs.
+
+Enable the managed operator API in the matching Meute installation with `meute web --managed-credentials FILE`.
+It must listen on `127.0.0.1` on the Paseo daemon host. Give the plugin a dedicated Meute operator token with
+`read` and only the action scopes it needs. Save a JSON object with `port` and `token` under
+`<MEUTE_ROOT>/state/paseo-managed.json`. The file must be owned by the daemon user, have mode `0600`, and
+have no symbolic or hard links. Removing the file disables access. The raw token stays on the backend.
+Meute attributes actions to that token's operator. Clients allowed to call this plugin's RPCs share that
+identity and its scopes. The browser startup token and the plugin's finding decision setting are independent
+of these controls.
 
 ## Dismiss and resolve (off by default)
 

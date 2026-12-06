@@ -181,7 +181,7 @@ export const DecisionResultSchema = z.object({
 });
 export type DecisionResult = z.infer<typeof DecisionResultSchema>;
 
-/** The one RPC that writes. Disabled unless the settings turn actions on. */
+/** Finding decisions are disabled unless the settings turn actions on. */
 export const decideRpc = defineRpc({
   name: "fleet.finding.decide",
   input: z.object({
@@ -196,4 +196,44 @@ export const decideRpc = defineRpc({
   output: envelope(DecisionResultSchema),
 });
 
-export const ALL_RPCS = [listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc];
+export const ManagedIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
+const ManagedProofSchema = z.object({ result: z.literal("done"), cgroup_empty: z.literal(true) });
+export const ManagedRunSchema = z.object({
+  id: ManagedIdSchema,
+  origin: z.enum(["manual", "scheduled"]),
+  slot: z.enum(["daily", "weekly"]),
+  phase: z.enum(["launching", "running", "stopping", "stopped", "finished", "unconfirmed"]),
+  can_stop: z.boolean(),
+  exit_code: z.number().int().nullable(),
+  reason: z.string().max(500).nullable(),
+  scratch_cleanup_pending: z.boolean(),
+  proof: ManagedProofSchema.nullable(),
+}).refine((run) => run.phase !== "stopped" || run.proof !== null);
+export type ManagedRun = z.infer<typeof ManagedRunSchema>;
+
+export const ManagedRunsSchema = z.object({
+  runs: z.array(ManagedRunSchema),
+  canStart: z.boolean(),
+  canStop: z.boolean(),
+});
+
+export const managedListRpc = defineRpc({
+  name: "fleet.managed.list",
+  input: empty,
+  output: envelope(ManagedRunsSchema),
+});
+export const managedStartRpc = defineRpc({
+  name: "fleet.managed.start",
+  input: z.object({ selectionId: ManagedIdSchema }).strict(),
+  output: envelope(ManagedRunSchema),
+});
+export const managedStopRpc = defineRpc({
+  name: "fleet.managed.stop",
+  input: z.object({ runId: ManagedIdSchema }).strict(),
+  output: envelope(ManagedRunSchema),
+});
+
+export const ALL_RPCS = [
+  listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc,
+  managedListRpc, managedStartRpc, managedStopRpc,
+];
