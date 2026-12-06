@@ -276,7 +276,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    `state/log`, meute's "never fired" timing uses the mtime of `state/` (there is no timer unit file in the private
    HOME). **With Meute's `scan:` section configured, `healthy` here can be wrong.** A scan that has never succeeded is
    not reported (meute times it only from the timer unit file, which the private HOME lacks), and every saved scan
-   renews the mtime of `state/`, which can hide a daily timer that never fired. Check `meute health` as the Meute user.
+   renews the mtime of `state/`, which can hide a daily timer that never fired. Check `meute health` as the Meute user. Tracked in [bearyjd/meute#92](https://github.com/bearyjd/meute/issues/92).
    A replaced HOME is removed when the next call finds it non-empty, even if another child is still running in it,
    so a concurrent child that writes into `$HOME` can fail or recreate it (no per-HOME use count yet; all
    involved paths belong to the daemon user).
