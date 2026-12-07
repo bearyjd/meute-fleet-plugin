@@ -8,7 +8,7 @@
 // exactly the expected path, and fstat on the descriptor must show a regular, single-link file
 // within the size cap. The root itself is trusted as configured (see config.ts checks).
 import { constants } from "node:fs";
-import { open, readlink, realpath, type FileHandle } from "node:fs/promises";
+import { lstat, open, readlink, realpath, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import type { ErrorCode } from "../shared/contracts";
 import { isSafeAbsolutePath, isSafeName } from "../shared/validate";
@@ -144,6 +144,32 @@ export async function readManagedConnection(root: string): Promise<TextRead> {
   const result = await readRegular(root, ["state", "paseo-managed.json"], 4096, undefined, true);
   if (!result.ok) return result;
   return { ok: true, text: result.buffer.toString("utf8"), size: result.size };
+}
+
+export async function managedSocket(root: string): Promise<{ ok: true; path: string } | FsError> {
+  if (!isSafeAbsolutePath(root)) return fsFail("invalid_config", "Meute root is not configured");
+  try {
+    const uid = process.getuid?.();
+    const rootReal = await realpath(root);
+    const state = join(rootReal, "state");
+    const directory = join(state, "managed-api");
+    const path = join(directory, "meute.sock");
+    const [stateInfo, directoryInfo, socketInfo] = await Promise.all([
+      lstat(state), lstat(directory), lstat(path),
+    ]);
+    // The ancestors above state were checked by resolveConfig. No one except the
+    // owner may substitute the socket or a directory below the Meute root.
+    if (!stateInfo.isDirectory() || stateInfo.uid !== uid || (stateInfo.mode & 0o022) !== 0 ||
+        !directoryInfo.isDirectory() || directoryInfo.uid !== uid || (directoryInfo.mode & 0o077) !== 0 ||
+        !socketInfo.isSocket() || socketInfo.uid !== uid || (socketInfo.mode & 0o077) !== 0 ||
+        (await realpath(path)) !== path) {
+      return fsFail("unsafe_path", "Meute's managed socket is not private and daemon-owned");
+    }
+    return { ok: true, path };
+  } catch (error) {
+    const result = openError(error);
+    return result.code === "not_found" ? fsFail("unavailable", "Meute's managed socket is not available") : result;
+  }
 }
 
 /** Last `lines` lines of state/log, read from a byte offset near the end. */

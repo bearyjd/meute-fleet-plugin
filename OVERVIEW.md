@@ -6,4 +6,4 @@ It runs a small, fixed set of `meute` commands (read-only, apart from the two de
 
 Setup: open Settings, Meute Fleet, and enter the absolute path of your Meute checkout (MEUTE_ROOT) and of `<MEUTE_ROOT>/bin/meute`. Readiness needs the paths of a readiness record and an owner policy JSON file. Health reads as unknown unless you also enter the daemon user's own XDG_RUNTIME_DIR (for example /run/user/1000) with a running user manager. Nothing is searched for or guessed. Requires Paseo 0.17, 0.18 or 0.19 and Linux with `jq` and `python3` available to Meute.
 
-Managed run controls require the loopback managed operator API on the same host and a private connection file under the selected Meute checkout. The token stays in the backend. Actions available in Paseo depend on its Meute operator scopes.
+Managed run controls require the private Unix socket managed API on the same host and a private connection file under the selected Meute checkout. The token stays in the backend. Actions available in Paseo depend on its Meute operator scopes.

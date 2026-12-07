@@ -67,11 +67,12 @@ the fleet, a credential with the separate `reconcile` scope can ask Meute to ver
 Reconciliation releases the hold only after Meute verifies the evidence. The original stop remains
 unconfirmed in run history.
 
-Enable the managed operator API in the matching Meute installation with `meute web --managed-credentials FILE`.
-It must listen on `127.0.0.1` on the Paseo daemon host. Give the plugin a dedicated Meute operator token with
-`read` and only the action scopes it needs. Save a JSON object with `port` and `token` under
-`<MEUTE_ROOT>/state/paseo-managed.json`. The file must be owned by the daemon user, have mode `0600`, and
-have no symbolic or hard links. Removing the file disables access. The raw token stays on the backend.
+Start the Paseo API in the matching Meute installation with `meute web --paseo-managed-credentials FILE`.
+It listens on the private Unix socket at `<MEUTE_ROOT>/state/managed-api/meute.sock` as the Paseo daemon
+user. Give the plugin a dedicated Meute operator token with `read` and only the action scopes it needs.
+Save a JSON object with a `token` field under `<MEUTE_ROOT>/state/paseo-managed.json`. The file must be owned
+by the daemon user, have mode `0600`, and have no symbolic or hard links. Removing the file disables access.
+Use different credentials if you also serve the Meute browser interface. The raw plugin token stays on the backend.
 Meute attributes actions to that token's operator. Clients allowed to call this plugin's RPCs share that
 identity and its scopes. The browser startup token and the plugin's finding decision setting are independent
 of these controls.

@@ -22,16 +22,20 @@ describe("daemon-local managed API", () => {
     const box = makeSandbox("true");
     cleanups.push(box.cleanup);
     const server: Server = createServer(handler);
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const directory = join(box.root, "state", "managed-api");
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const socket = join(directory, "meute.sock");
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(socket, resolve);
+    });
+    chmodSync(socket, 0o600);
     cleanups.push(() => new Promise<void>((resolve, reject) =>
       server.close((error) => error ? reject(error) : resolve())));
-    const address = server.address();
-    if (!address || typeof address === "string") throw new Error("fixture has no port");
     const connection = join(box.root, "state", "paseo-managed.json");
-    mkdirSync(join(box.root, "state"), { recursive: true });
     return {
-      root: box.root, connection,
-      configure() { writeFileSync(connection, JSON.stringify({ port: address.port, token: TOKEN }), { mode: 0o600 }); },
+      root: box.root, connection, socket,
+      configure() { writeFileSync(connection, JSON.stringify({ token: TOKEN }), { mode: 0o600 }); },
     };
   }
 
@@ -42,6 +46,12 @@ describe("daemon-local managed API", () => {
     box.configure();
     chmodSync(box.connection, 0o644);
     expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "unsafe_path" } });
+    chmodSync(box.connection, 0o600);
+    chmodSync(box.socket, 0o666);
+    expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "unsafe_path" } });
+    chmodSync(box.socket, 0o600);
+    writeFileSync(box.connection, JSON.stringify({ port: 8642, token: TOKEN }));
+    expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "invalid_config" } });
     expect(hits).toBe(0);
   });
 

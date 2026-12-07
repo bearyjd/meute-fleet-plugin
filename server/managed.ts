@@ -4,13 +4,12 @@ import { z } from "zod";
 import {
   ManagedIdSchema, ManagedRunSchema, ManagedRunsSchema, type Envelope, type ErrorCode,
 } from "../shared/contracts";
-import { readManagedConnection } from "./safefs";
+import { managedSocket, readManagedConnection } from "./safefs";
 
 const Connection = z.object({
-  port: z.number().int().min(1).max(65535),
   token: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/),
 }).strict();
-type Connection = z.infer<typeof Connection>;
+type Connection = z.infer<typeof Connection> & { socketPath: string };
 const Session = z.object({ scopes: z.array(z.enum(["read", "start", "stop", "reconcile"])) });
 const RunList = ManagedRunsSchema.pick({ runs: true });
 const MAX_RESPONSE = 512 * 1024;
@@ -30,7 +29,9 @@ async function connection(root: string): Promise<Envelope<Connection>> {
       : failed(file.code, file.message);
   }
   try {
-    return success(Connection.parse(JSON.parse(file.text)));
+    const credential = Connection.parse(JSON.parse(file.text));
+    const socket = await managedSocket(root);
+    return socket.ok ? success({ ...credential, socketPath: socket.path }) : failed(socket.code, socket.message);
   } catch {
     return failed("invalid_config", "Managed connection file is invalid");
   }
@@ -41,9 +42,10 @@ function api<T>(config: Connection, route: Route, schema: z.ZodType<T>,
   return new Promise((resolve) => {
     const body = data === undefined ? undefined : JSON.stringify(data);
     const req = request({
-      hostname: "127.0.0.1", port: config.port, path: "/api/v1/managed/" + route,
+      socketPath: config.socketPath, path: "/api/v1/managed/" + route,
       method: body === undefined ? "GET" : "POST", agent: false,
       headers: {
+        Host: "localhost",
         Authorization: "Bearer " + config.token,
         ...(body === undefined ? {} : {
           "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body),
