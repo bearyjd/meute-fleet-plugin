@@ -387,6 +387,13 @@ describe("daemon-local managed API", () => {
       expect(runs.some((run) => run.id === "f".repeat(32))).toBe(true);
       expect(runs).toHaveLength(202);
     });
+    it("a row of an unknown phase that holds the fleet is kept past the cap", async () => {
+      const odd = { ...active, id: "9".repeat(32), phase: "quarantined", can_stop: false, fleet_hold: true };
+      const box = await fixture(serve([...Array.from({ length: 300 }, (_, i) => done(i + 1)), odd]));
+      box.configure();
+      const result = await listManaged(box.cfg);
+      expect(result.ok && result.data.runs[0]).toMatchObject({ id: "9".repeat(32), phase: "unknown", fleet_hold: true });
+    });
     it("more live runs than the cap are all kept and flagged", async () => {
       const live = Array.from({ length: 230 }, (_, i) => ({ ...active, id: (i + 1).toString(16).padStart(32, "0") }));
       const box = await fixture(serve(live));
