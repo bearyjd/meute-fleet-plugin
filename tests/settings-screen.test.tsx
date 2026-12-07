@@ -85,6 +85,19 @@ describe("settings screen", () => {
     r.unmount();
   });
 
+  it("saving only the managed switch is not a self-conflict when the host pushes it back", async () => {
+    h.saves = [];
+    h.state = ready(base, "rev1");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    await act(async () => (find(r, "Switch")[1]!.props["onValueChange"] as (v: boolean) => void)(true));
+    await press(action(r, "Save"));
+    h.state = ready({ ...base, allowManagedRuns: true }, "rev2"); // the push for our own save
+    await act(async () => r.update(screen()));
+    expect(find(r, "Text").some((n) => /changed on another client/i.test([n.props["children"]].flat().join("")))).toBe(false);
+    r.unmount();
+  });
+
   it("saves against the revision the draft started from, so another client's change is a conflict", async () => {
     h.saves = [];
     h.state = ready(base, "rev1");
