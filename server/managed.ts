@@ -51,7 +51,7 @@ const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
   "container-run": ["container_run", "That selection needs a container run, which managed host runs cannot do."],
   "run-not-unconfirmed": ["run_not_unconfirmed", "That run is not awaiting reconciliation any more. Refresh the list."],
   "reconciliation-evidence-unavailable": ["evidence_unavailable", "Meute could not verify that the run has drained, so its hold stays. Try again later."],
-  "admission-closed": ["admission_closed", "Meute is not admitting managed runs right now (admission is closed)."],
+  // Meute's 403 "permission-denied" and "forbidden" are credential problems and fall through below.
   "not-found": ["not_found", "Meute does not know that run or selection."],
   "selection-not-found": ["not_found", "Meute does not know that run or selection."],
 };

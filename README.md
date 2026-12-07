@@ -88,7 +88,9 @@ the scopes Meute reports for the token: `start`, `stop` and `reconcile` are inde
 the token has.
 
 In **Health & run**, you can see manual and scheduled managed runs. Start takes a staged selection ID. Stop
-targets the run shown in the confirmation, and the view distinguishes a request from a verified stop.
+targets the run shown in the confirmation, and the view distinguishes a request (202, "Stop requested") from a verified stop
+(200, stopped with proof). A launching run that was never admitted is closed directly as stopped, with `admission-closed`
+evidence and no hold.
 The plugin asks for at most 50 runs (`?limit=50`). Active, stopping, unconfirmed and held runs are always listed first,
 and when Meute says the list was cut off the screen says "Showing the N most recent runs". Rows are read one by one:
 a run in a phase this plugin does not know is shown as "Unknown state" with no actions, and a row that cannot be
@@ -111,7 +113,7 @@ of these controls.
 Meute's refusals are shown in plain words, never as the server's own text: writes disabled in Meute, a credential or
 scope Meute refuses, the fleet held by an unconfirmed stop (reconcile it first), a request key reused for another
 target, a selection already started, changed or expired, a selection that needs a container, a run that no longer
-needs reconciliation, evidence Meute cannot verify, and admission closed. A timeout or a 503 reads "try again"; that
+needs reconciliation, and evidence Meute cannot verify. A timeout or a 503 reads "try again"; that
 is safe because every action carries a request key.
 
 **Request keys.** The key is `paseo-` plus the SHA-256 of the operation and the target, the same for every attempt.

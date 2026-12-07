@@ -28,7 +28,6 @@ export const ERROR_CODES = [
   "container_run",
   "run_not_unconfirmed",
   "evidence_unavailable",
-  "admission_closed",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -210,7 +209,17 @@ export const decideRpc = defineRpc({
 
 export const ManagedIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
 export const MANAGED_PHASES = ["launching", "running", "stopping", "stopped", "finished", "unconfirmed"] as const;
-const ManagedProofSchema = z.object({ result: z.literal("done"), cgroup_empty: z.literal(true) });
+// A stopped run carries one of two proofs: the unit was stopped and its cgroup drained, or it was
+// never admitted (a launching run closed directly: evidence "admission-closed", no unit at all).
+// Unknown extra fields (invocation, job, boot...) are ignored; anything else is not a proof.
+const ManagedProofSchema = z.union([
+  z.object({ result: z.literal("done"), cgroup_empty: z.literal(true) }),
+  z.object({
+    evidence: z.literal("admission-closed"),
+    operator: z.string().max(64).optional(),
+    observed_at: z.number().int().optional(),
+  }),
+]);
 const ManagedReconciliationSchema = z.object({
   operator: z.string().max(64),
   evidence: z.enum(["admission-closed", "cgroup-drained", "same-host-reboot"]),

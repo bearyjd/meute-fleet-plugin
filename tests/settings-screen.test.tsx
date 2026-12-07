@@ -72,6 +72,19 @@ describe("settings screen", () => {
     r.unmount();
   });
 
+  it("a later document that differs only in the managed switch is another client's change", async () => {
+    h.saves = [];
+    h.state = ready(base, "rev1");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    await act(async () => (find(r, "Switch")[1]!.props["onValueChange"] as (v: boolean) => void)(true));
+    await press(action(r, "Save"));
+    h.state = ready({ ...base, allowManagedRuns: false }, "rev2"); // someone else switched it back
+    await act(async () => r.update(screen()));
+    expect(find(r, "Text").some((n) => /changed on another client/i.test([n.props["children"]].flat().join("")))).toBe(true);
+    r.unmount();
+  });
+
   it("saves against the revision the draft started from, so another client's change is a conflict", async () => {
     h.saves = [];
     h.state = ready(base, "rev1");

@@ -113,6 +113,8 @@ describe("daemon-local managed API", () => {
       ok: true, data: { canReconcile: true, canStop: false, runs: [{ fleet_hold: true }] },
     });
     expect(await writeManaged(box.cfg, "reconcile", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
+    reply = { ...pending, fleet_hold: false };
+    expect(await writeManaged(box.cfg, "reconcile", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
     reply = { ...pending, fleet_hold: false,
       reconciliation: { operator: "operator", evidence: "cgroup-drained", observed_at: 10 },
     };
@@ -189,7 +191,8 @@ describe("daemon-local managed API", () => {
       [409, "container-run", "container_run", /container/i],
       [409, "run-not-unconfirmed", "run_not_unconfirmed", /not awaiting reconciliation/i],
       [409, "reconciliation-evidence-unavailable", "evidence_unavailable", /could not verify/i],
-      [409, "admission-closed", "admission_closed", /admission is closed/i],
+      [403, "permission-denied", "credential_refused", /credential/i],
+      [500, "internal-error", "unavailable", /try again/i],
       [404, "not-found", "not_found", /does not know/i],
       [403, "forbidden", "credential_refused", /credential/i],
       [401, "unauthorized", "credential_refused", /credential/i],
@@ -226,7 +229,7 @@ describe("daemon-local managed API", () => {
     it("a refusal body over the cap is never buffered whole", async () => {
       const box = await fixture((_req, res) => {
         res.statusCode = 409;
-        res.end(JSON.stringify({ ok: false, error: "fleet-held", message: "x".repeat(100_000) }));
+        res.end(JSON.stringify({ ok: false, error: "fleet-held", message: "m", pad: "x".repeat(100_000) }));
       });
       box.configure();
       expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: false, error: { code: "invalid_input" } });
@@ -319,6 +322,43 @@ describe("daemon-local managed API", () => {
     });
   });
 
+  describe("stopping a run", () => {
+    const stopper = (status: number, reply: object) => async () => {
+      const box = await fixture((_req, res) => { res.statusCode = status; res.end(JSON.stringify(reply)); });
+      box.configure();
+      return writeManaged(box.cfg, "stop", RUN);
+    };
+    it("a 202 stopping reply is a request, not a stop", async () => {
+      expect(await stopper(202, { ...active, phase: "stopping", can_stop: false })())
+        .toMatchObject({ ok: true, data: { phase: "stopping", proof: null } });
+    });
+    it("a 200 stopped reply with the unit proof is accepted, and unknown proof fields are ignored", async () => {
+      expect(await stopper(200, { ...active, phase: "stopped", can_stop: false,
+        proof: { result: "done", cgroup_empty: true, invocation: "abc", job: "/j", boot: "b", observed_at: 3 } })())
+        .toMatchObject({ ok: true, data: { phase: "stopped", proof: { result: "done" } } });
+    });
+    it("a launching run closed directly is stopped with admission-closed evidence and no hold", async () => {
+      expect(await stopper(200, { ...active, phase: "stopped", can_stop: false, fleet_hold: false,
+        proof: { evidence: "admission-closed", operator: "op", observed_at: 9 }, retire_pending: false })())
+        .toMatchObject({ ok: true, data: { phase: "stopped", fleet_hold: false, proof: { evidence: "admission-closed" } } });
+    });
+    it.each([
+      [{ evidence: "cgroup-drained" }], [{ result: "done" }], [{ result: "done", cgroup_empty: false }], [{}], [null],
+    ])("a stopped reply whose proof is %j is refused", async (proof) => {
+      expect(await stopper(200, { ...active, phase: "stopped", can_stop: false, proof })())
+        .toMatchObject({ ok: false, error: { code: "malformed" } });
+    });
+    it("the list shows such a stopped run and refuses a stopped row with a bad proof", async () => {
+      const good = { ...active, phase: "stopped", can_stop: false, proof: { evidence: "admission-closed" } };
+      const bad = { ...good, id: "c".repeat(32), proof: { evidence: "vibes" } };
+      const box = await fixture((req, res) => {
+        res.end(JSON.stringify(req.url?.endsWith("/session") ? { scopes: ["read"] } : { runs: [good, bad] }));
+      });
+      box.configure();
+      expect(await listManaged(box.cfg)).toMatchObject({ ok: true, data: { unreadable: 1, runs: [{ id: RUN, phase: "stopped" }] } });
+    });
+  });
+
   describe("the request key", () => {
     it("is stable per operation and target, and distinct across both", async () => {
       const keys: string[] = [];
@@ -326,7 +366,7 @@ describe("daemon-local managed API", () => {
         const chunks: Buffer[] = [];
         req.on("data", (chunk: Buffer) => chunks.push(chunk));
         req.on("end", () => {
-          keys.push(req.url + " " + (JSON.parse(Buffer.concat(chunks).toString("utf8")) as { request_key: string }).request_key);
+          keys.push((JSON.parse(Buffer.concat(chunks).toString("utf8")) as { request_key: string }).request_key);
           res.statusCode = 400;
           res.end("{}");
         });

@@ -220,6 +220,8 @@ MUTANTS = [
     ("managed: key ignores the operation", "server/managed.ts", 'update(operation + "\\0" + target)', "update(target)"),
     ("managed: reconcile receipt not required", "server/managed.ts", "!result.data.reconciliation ||", ""),
     ("managed: stop of another run accepted", "server/managed.ts", "result.data.id !== target", "false"),
+    ("managed: admission-closed proof refused", "shared/contracts.ts", 'evidence: z.literal("admission-closed"),', 'evidence: z.literal("never"),'),
+    ("managed: any stopped proof accepted", "shared/contracts.ts", 'z.object({ result: z.literal("done"), cgroup_empty: z.literal(true) }),', "z.object({ result: z.string() }),"),
     ("managed: card survives the switch going off", "client/managed.tsx", 'if (state.error?.code === "disabled") return null;', ""),
     ("managed: README says on by default", "README.md", "## Managed run controls (off by default)", "## Managed run controls"),
     ("managed: README drops the pinned-commit warning", "README.md", "`bda9141`, does not have it", "`bda9141`, has it"),
