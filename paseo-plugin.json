@@ -1,6 +1,6 @@
 {
   "id": "meute-fleet",
   "name": "Meute Fleet",
-  "description": "Operator view of a local Meute fleet with findings, readiness, health, and optional managed run controls.",
+  "description": "Operator view of a local Meute fleet with findings, readiness, health, with opt-in finding decisions and opt-in managed run controls (off by default; the latter need a Meute build with the managed API).",
   "requirements": { "paseo": ">=0.17.0 <0.20.0" }
 }

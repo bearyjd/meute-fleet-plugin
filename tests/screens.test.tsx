@@ -191,4 +191,60 @@ describe("Managed runs", () => {
     expect(texts(root!).some(({ text }) => text === "Scheduled weekly · Unconfirmed")).toBe(true);
     expect(texts(root!).some(({ text }) => text.includes("Stopped"))).toBe(false);
   });
+
+  describe("setting, list and refusals", () => {
+    const id = "b".repeat(32);
+    const run = { id, origin: "scheduled", slot: "weekly", phase: "running",
+      can_stop: true, exit_code: null, reason: null, scratch_cleanup_pending: false, proof: null,
+      fleet_hold: false, reconciliation: null };
+    const labels = () => root!.root.findAll((n: TestInstance) => n.type === "Pressable")
+      .map((n) => String(n.props["accessibilityLabel"]));
+    const mountList = async (data: object) => {
+      await act(async () => { root = TestRenderer.create(<HealthAndRun theme={theme} compact />); });
+      await answer("fleet.managed.list", ok({ canStart: false, canStop: true, canReconcile: true,
+        truncated: false, unreadable: 0, apiVersion: null, ...data }));
+    };
+
+    it("shows nothing about managed runs while the setting is off", async () => {
+      await act(async () => { root = TestRenderer.create(<HealthAndRun theme={theme} compact />); });
+      await answer("fleet.managed.list", { ok: false, observedAt: "", error: { code: "disabled", message: "off" } });
+      expect(texts(root!).some(({ text }) => /managed|Staged selection/i.test(text))).toBe(false);
+      expect(labels().some((label) => /managed|Stop run|Reconcile/i.test(label))).toBe(false);
+    });
+
+    it("drops a card that was showing when the setting is switched off", async () => {
+      await mountList({ runs: [run] });
+      expect(labels()).toContain("Stop run");
+      await act(async () => { vi.advanceTimersByTime(6_000); });
+      await answer("fleet.managed.list", { ok: false, observedAt: "", error: { code: "disabled", message: "off" } });
+      expect(labels()).not.toContain("Stop run");
+      expect(texts(root!).some(({ text }) => /Managed runs|Staged selection/.test(text))).toBe(false);
+    });
+
+    it("says when the list is truncated and counts unreadable rows", async () => {
+      await mountList({ runs: [run], truncated: true, unreadable: 2 });
+      const shown = texts(root!).map(({ text }) => text);
+      expect(shown).toContain("Showing the 1 most recent runs. Active, stopping, unconfirmed and held runs are always listed.");
+      expect(shown).toContain("2 runs from Meute could not be read and are not shown.");
+    });
+
+    it("an unknown phase is a neutral row with no actions", async () => {
+      const odd = { ...run, phase: "unknown", can_stop: false };
+      await mountList({ runs: [odd] });
+      expect(texts(root!).some(({ text }) => text === "Scheduled weekly · Unknown state")).toBe(true);
+      expect(labels().filter((label) => /Stop run|Reconcile run/.test(label))).toEqual([]);
+    });
+
+    it("a fleet hold refusal names the next step", async () => {
+      await mountList({ runs: [run] });
+      const press = async (label: string) => {
+        const node = root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0];
+        await act(async () => (node!.props["onPress"] as () => void)());
+      };
+      await press("Stop run");
+      await press("Confirm stop");
+      await answer("fleet.managed.stop", { ok: false, observedAt: "", error: { code: "fleet_held", message: "The fleet is held." } });
+      expect(texts(root!).some(({ text }) => /The fleet is held\. Find the unconfirmed run below and reconcile it\./.test(text))).toBe(true);
+    });
+  });
 });

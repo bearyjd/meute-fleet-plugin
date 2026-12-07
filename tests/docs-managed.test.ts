@@ -1,0 +1,102 @@
+// The README, the RPC list and the allowlist must agree, and the managed-run text must stay honest.
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { ALLOWLIST } from "../server/runner";
+import { ALL_RPCS } from "../shared/contracts";
+import { fleetSettings } from "../shared/settings";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const read = (name: string) => readFileSync(join(ROOT, name), "utf8");
+const README = read("README.md");
+const flat = (text: string) => text.replace(/\s+/g, " ");
+const tableRows = (heading: RegExp) => {
+  const start = README.search(heading);
+  expect(start, String(heading)).toBeGreaterThanOrEqual(0);
+  const block: string[] = [];
+  for (const line of README.slice(start).split("\n")) {
+    if (!line.startsWith("|")) break;
+    block.push(line);
+  }
+  return block.slice(2).map((line) => line.split("|").slice(1, -1).map((cell) => cell.trim()));
+};
+const ticks = (cell: string) => [...cell.matchAll(/`([^`]+)`/g)].map((m) => m[1]!);
+
+describe("README RPC table", () => {
+  const rows = () => tableRows(/\| RPC \| What it does \| Setting \|/);
+  it("lists exactly the RPCs the plugin registers", () => {
+    const documented = rows().flatMap((row) => ticks(row[0]!));
+    expect(documented.sort()).toEqual(ALL_RPCS.map((rpc) => rpc.name).sort());
+  });
+  it("names the setting that gates each write RPC, and none for the reads", () => {
+    const setting = new Map(rows().flatMap((row) => ticks(row[0]!).map((name) => [name, ticks(row[2]!)[0] ?? "none"] as const)));
+    expect(setting.get("fleet.finding.decide")).toBe("allowDecisions");
+    for (const name of ["fleet.managed.list", "fleet.managed.start", "fleet.managed.stop", "fleet.managed.reconcile"]) {
+      expect(setting.get(name), name).toBe("allowManagedRuns");
+    }
+    for (const name of ["fleet.findings.list", "fleet.finding.get", "fleet.readiness.get", "fleet.health.get", "fleet.run.status"]) {
+      expect(setting.get(name), name).toBe("none");
+    }
+    const shape = fleetSettings.schema.shape;
+    expect(Object.keys(shape)).toEqual(expect.arrayContaining(["allowDecisions", "allowManagedRuns"]));
+  });
+});
+
+describe("README allowlist table", () => {
+  it("lists exactly the command ids in the runner's allowlist", () => {
+    const ids = tableRows(/\| id \| argv \(exec'd directly, no shell\)/).map((row) => ticks(row[0]!)[0]);
+    expect(ids.sort()).toEqual(Object.keys(ALLOWLIST).sort());
+  });
+});
+
+describe("managed run controls are documented as what they are", () => {
+  const managed = flat(README.slice(README.indexOf("## Managed run controls (off by default)"),
+    README.indexOf("## Dismiss and resolve")));
+  it("is off by default in the schema, and the README says so", () => {
+    expect(fleetSettings.schema.parse({}).allowManagedRuns).toBe(false);
+    expect(README).toMatch(/^## Managed run controls \(off by default\)$/m);
+    expect(README).toMatch(/\[managed run controls\]\(#managed-run-controls-off-by-default\)/);
+  });
+  it("uses the label the Settings screen shows", () => {
+    expect(managed).toContain('"Allow managed run controls"');
+    expect(read("client/settings-screen.tsx")).toContain('label="Allow managed run controls"');
+  });
+  it.each([
+    ["spends the Claude subscription", /spend the Claude subscription/],
+    ["scopes of the configured token", /scopes of the configured Meute token/],
+    ["every plugin or device sharing the daemon", /every plugin or device sharing it/],
+    ["wider than dismiss and resolve", /wider exposure than dismiss and resolve/],
+    ["the token file is not read while off", /connection file with the token is not read, the socket is not opened/],
+    ["asks for 50 runs", /\?limit=50/],
+    ["needs the managed API Meute build", /needs a Meute build that has the managed API/],
+    ["not in Meute main yet", /not in Meute's main branch yet/],
+    ["pinned commit lacks it", /`bda9141`, does not have it/],
+  ])("states: %s", (_label, pattern) => expect(managed).toMatch(pattern));
+  it("the limit in the README is the one the code sends", () => {
+    expect(read("server/managed.ts")).toContain("const LIST_LIMIT = 50;");
+    expect(read("server/managed.ts")).toContain("runs?limit=${LIST_LIMIT}");
+  });
+  it("the threat model names both opt-ins", () => {
+    const top = flat(README.split("\n").slice(0, 50).join("\n"));
+    expect(top).toMatch(/Two independent opt-ins, both off by default/);
+    expect(top).toMatch(/wider exposure than dismiss and\s+resolve/);
+  });
+  it.each(["OVERVIEW.md", "WHY.md", "INSTALL.md"])("%s says the feature needs a Meute build the pinned commit lacks", (name) => {
+    const text = flat(read(name));
+    expect(text).toMatch(/managed API/);
+    expect(text).toMatch(/not in Meute main yet/);
+    expect(text).toMatch(/bda9141/);
+  });
+  it("no document still claims the plugin is read-only without both switches", () => {
+    for (const name of ["README.md", "OVERVIEW.md", "WHY.md", "INSTALL.md"]) {
+      expect(flat(read(name)), name).not.toMatch(/read-only unless you turn on dismiss/i);
+    }
+    expect(flat(read("OVERVIEW.md"))).toMatch(/both off by default/);
+  });
+  it("the manifest says managed runs are opt-in", () => {
+    const manifest = JSON.parse(read("paseo-plugin.json")) as { description: string };
+    expect(manifest.description).toMatch(/opt-in managed run controls/);
+    expect(manifest.description).toMatch(/off by default/);
+  });
+});

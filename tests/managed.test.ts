@@ -3,6 +3,8 @@ import { createServer, type IncomingMessage, type RequestListener, type Server, 
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { listManaged, writeManaged } from "../server/managed";
+import contribute from "../index.server";
+import { fleetSettings } from "../shared/settings";
 import { makeSandbox } from "./helpers";
 
 const TOKEN = "A".repeat(43);
@@ -143,6 +145,32 @@ describe("daemon-local managed API", () => {
       expect(await listManaged({ meuteRoot: box.root, allowManagedRuns: false }))
         .toMatchObject({ error: { code: "disabled" } });
       expect(await listManaged(box.cfg)).toMatchObject({ error: { code: "unsafe_path" } });
+    });
+  });
+
+  describe("through the plugin entry", () => {
+    it.each([[false], [true]])("allowManagedRuns %s decides every managed RPC before the socket", async (allowed) => {
+      let hits = 0;
+      const box = await fixture((req, res) => {
+        hits++;
+        if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read", "start", "stop", "reconcile"] }));
+        res.end(JSON.stringify({ runs: [active] }));
+      });
+      box.configure();
+      chmodSync(box.connection, 0o644); // an unsafe file: reading it would answer unsafe_path, not disabled
+      const values = fleetSettings.schema.parse({ meuteRoot: box.root, meutePath: join(box.root, "bin", "meute"), allowManagedRuns: allowed });
+      const handlers = new Map<string, (input: unknown) => Promise<unknown>>();
+      contribute({
+        registerSettings: () => ({ read: async () => ({ status: "ready", values, revision: "1" }), subscribe: () => () => {} }),
+        handle: (contract: { name: string }, handler: (input: unknown) => Promise<unknown>) => handlers.set(contract.name, handler),
+      } as never);
+      const calls: Array<[string, unknown]> = [["fleet.managed.list", {}], ["fleet.managed.start", { selectionId: RUN }],
+        ["fleet.managed.stop", { runId: RUN }], ["fleet.managed.reconcile", { runId: RUN }]];
+      for (const [name, input] of calls) {
+        const answer = await handlers.get(name)!(input);
+        expect(answer, name).toMatchObject({ ok: false, error: { code: allowed ? "unsafe_path" : "disabled" } });
+      }
+      expect(hits).toBe(0);
     });
   });
 

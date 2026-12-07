@@ -70,7 +70,7 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
         ))}
         <SettingsSwitch
           label="Allow dismiss and resolve"
-          hint="Off: read-only. On: anyone who can manage this daemon can record decisions in Meute."
+          hint="Off: findings are read-only. On: anyone who can manage this daemon can record decisions in Meute."
           value={draft.allowDecisions === true}
           disabled={saving}
           onValueChange={(allowDecisions) => setDraft((current) => ({ ...current, allowDecisions }))}

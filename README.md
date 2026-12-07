@@ -2,7 +2,7 @@
 
 An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
 (`requirements.paseo: ">=0.17.0 <0.20.0"`). [Finding decisions](#dismiss-and-resolve-off-by-default)
-and [managed run controls](#managed-run-controls) are opt-in. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
+and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, both off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
 ## Threat model (read this before installing)
@@ -32,6 +32,11 @@ onto any machine. Why it exists: [WHY.md](WHY.md).
 - **Settings are writable by any client with `daemon.manage`**, so the binary path, MEUTE_ROOT, PATH and
   XDG_RUNTIME_DIR are a trust decision. They are re-checked on every call (see "Enforced before every spawn"),
   but a writer of the settings chooses which Meute tree runs.
+- **Two independent opt-ins, both off by default.** With both off the plugin only reads. "Allow dismiss and resolve"
+  lets a paired device record finding decisions in Meute. "Allow managed run controls" lets it start, stop and
+  reconcile Meute runs that spend the Claude subscription, using the Meute token in a connection file on the host.
+  On a daemon that other plugins or devices share, managed run controls are a wider exposure than dismiss and
+  resolve: any of them that can call this plugin's RPCs, or write its settings, gets the scopes of that token.
 
 ## Install
 
@@ -56,16 +61,42 @@ stale data loses every success colour. Old data is dropped at the first failure 
 error reads `UNKNOWN: treat as NOT READY`, a stale READY reads `Last answer READY, not current: treat as NOT READY`,
 and ready with zero checks is never READY.
 
-The Fleet RPCs cover findings, readiness, health, and run status. The managed run API adds a list and scoped start, stop, and reconciliation actions. The plugin keeps these actions distinct from the CLI commands used to read fleet state.
+The Fleet RPCs cover findings, readiness, health, and run status. Finding decisions and managed run controls are
+separate opt-ins (below). The plugin keeps those actions distinct from the CLI commands used to read fleet state.
 
-## Managed run controls
+| RPC | What it does | Setting |
+|---|---|---|
+| `fleet.findings.list`, `fleet.finding.get` | read findings | none |
+| `fleet.readiness.get`, `fleet.health.get`, `fleet.run.status` | read readiness, health, run status | none |
+| `fleet.finding.decide` | dismiss or resolve one finding | `allowDecisions` |
+| `fleet.managed.list` | list managed runs and the token's scopes | `allowManagedRuns` |
+| `fleet.managed.start`, `fleet.managed.stop`, `fleet.managed.reconcile` | start from a staged selection, stop one run, reconcile one unconfirmed run | `allowManagedRuns` |
+
+## Managed run controls (off by default)
+
+**This needs a Meute build that has the managed API. It is not in Meute's main branch yet (it lives on the unmerged
+`managed/hardening` branch of the local Meute repository), and the Meute commit this plugin is tested against,
+`bda9141`, does not have it.** Without it the section reports that managed controls are not available.
+
+Turn on "Allow managed run controls" in the settings. The setting is checked on every call, the list included. While
+it is off the four managed RPCs answer `disabled` before anything else happens: the connection file with the token is
+not read, the socket is not opened, and **Health & run shows nothing about managed runs**. Turning it on means that
+anyone who can manage this daemon, and every plugin or device sharing it, can start, stop and reconcile runs that
+spend the Claude subscription, with the scopes of the configured Meute token. This is a wider exposure than dismiss
+and resolve, and it is meant for the dedicated-user layout in the threat model. Each action is additionally limited by
+the scopes Meute reports for the token: `start`, `stop` and `reconcile` are independent, and the screen offers only what
+the token has.
 
 In **Health & run**, you can see manual and scheduled managed runs. Start takes a staged selection ID. Stop
 targets the run shown in the confirmation, and the view distinguishes a request from a verified stop.
-Active runs and fleet holds appear before the 25 most recent other runs. When an unconfirmed stop holds
+The plugin asks for at most 50 runs (`?limit=50`). Active, stopping, unconfirmed and held runs are always listed first,
+and when Meute says the list was cut off the screen says "Showing the N most recent runs". Rows are read one by one:
+a run in a phase this plugin does not know is shown as "Unknown state" with no actions, and a row that cannot be
+read is counted ("N runs from Meute could not be read") without hiding the others. A Meute without `truncated` or
+`api_version` in its answers works too; an `api_version` above 1 is refused. When an unconfirmed stop holds
 the fleet, a credential with the separate `reconcile` scope can ask Meute to verify that the run drained.
-Reconciliation releases the hold only after Meute verifies the evidence. The original stop remains
-unconfirmed in run history.
+Reconciliation releases the hold only after Meute verifies the evidence, and the plugin accepts the result only if it
+carries a well-formed reconciliation receipt. The original stop remains unconfirmed in run history.
 
 Start the Paseo API in the matching Meute installation with `meute web --paseo-managed-credentials FILE`.
 It listens on the private Unix socket at `<MEUTE_ROOT>/state/managed-api/meute.sock` as the Paseo daemon
@@ -76,6 +107,18 @@ Use different credentials if you also serve the Meute browser interface. The raw
 Meute attributes actions to that token's operator. Clients allowed to call this plugin's RPCs share that
 identity and its scopes. The browser startup token and the plugin's finding decision setting are independent
 of these controls.
+
+Meute's refusals are shown in plain words, never as the server's own text: writes disabled in Meute, a credential or
+scope Meute refuses, the fleet held by an unconfirmed stop (reconcile it first), a request key reused for another
+target, a selection already started, changed or expired, a selection that needs a container, a run that no longer
+needs reconciliation, evidence Meute cannot verify, and admission closed. A timeout or a 503 reads "try again"; that
+is safe because every action carries a request key.
+
+**Request keys.** The key is `paseo-` plus the SHA-256 of the operation and the target, the same for every attempt.
+Meute binds a key, per operator and operation, to one target and answers a repeat with the run's current state
+without acting twice. A refusal (evidence unavailable, run not unconfirmed) is raised before Meute stores the key, so
+trying a refused reconcile again later is a fresh attempt and not a replayed failure. A stop that was recorded and is
+still pending is re-driven by a repeat. Start is single use per selection. So a second click never needs a new key.
 
 ## Dismiss and resolve (off by default)
 

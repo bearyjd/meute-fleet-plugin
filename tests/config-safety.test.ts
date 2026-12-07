@@ -28,6 +28,15 @@ async function expectRefused(b: Sandbox, overrides: Record<string, string> = {},
   expect(existsSync(b.argsFile)).toBe(false);
 }
 
+describe("the managed-run switch reaches the resolved config", () => {
+  it.each([[false], [true]])("allowManagedRuns %s", async (allowed) => {
+    box = makeSandbox(RECORD_ARGS);
+    const resolved = await resolveConfig({ ...settingsFor(box), allowManagedRuns: allowed } as never);
+    expect(resolved.ok && resolved.data.allowManagedRuns === true).toBe(allowed);
+    expect(resolved.ok && resolved.data.allowDecisions === true).toBe(false);
+  });
+});
+
 describe("the meute executable is validated on every call", () => {
   it("accepts the plain sandbox (a sticky world-writable /tmp ancestor is allowed)", async () => {
     box = makeSandbox(RECORD_ARGS);
