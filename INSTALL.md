@@ -6,8 +6,8 @@ one unix user that runs Meute and its own Paseo daemon, and nothing else.
 **Status: steps 1 to 7 were run once, on 2026-12-06, in a throwaway Ubuntu 24.04 container** (systemd, Node 22.16, Paseo
 0.19.1, Meute at `bda9141`, this plugin at `4f5b451`). That run had no `claude` or `codex`, no VPN (the container's own
 address stood in for `<VPN_IP>`), no armed timers and no reports, so it did not cover real runs, `gh`, the VPN
-restrictions or the update and remove sections. The plugin has otherwise only been tried on Paseo 0.19.1 against sample
-data (see the README). Please report anything that does not work.
+restrictions or the update and remove sections. The plugin has otherwise been tried only against sample data: on Paseo 0.19.1,
+and a 0.19.3 load check; 0.18.1 only loaded (see the README). Please report anything that does not work.
 
 Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the full
 40-character ID of the commit of this repository you have reviewed.

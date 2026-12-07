@@ -64,7 +64,7 @@ These are expectations, not measurements.
 - **You can only dismiss or resolve,** one finding at a time, and only once turned on. Promoting, claiming and run
   control are done with Meute's own tools (the `meute` command line, or its `meute web` inbox).
 - **It shows one Meute checkout on one machine** per configured Paseo host.
-- **Nothing here is proven at scale.** The plugin has been checked against sample data only, on Paseo 0.19.1. Nobody
+- **Nothing here is proven at scale.** The plugin has been checked against sample data only, on Paseo 0.19.1 and 0.19.3 (0.18.1 only loaded). Nobody
   has measured whether findings get decided faster, how many are worth acting on, or how the inbox behaves with a
   large backlog. Phones have not been tried.
 - **It is not isolation.** Safety depends on the deployment in the [threat model](README.md#threat-model-read-this-before-installing).

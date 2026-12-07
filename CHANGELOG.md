@@ -1,0 +1,143 @@
+# Changelog
+
+Format after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+**There are no tagged releases and no GitHub releases, and versions are not yet assigned** (`package.json` is
+`0.0.0`). Until they are, entries are grouped by dated milestones, named after what each one made possible. Dates are
+the merge dates of pull requests (`#n`) on `main`, or commit dates for work that came before any pull request. This
+file was reconstructed from `git log` and the merged pull requests only.
+
+## [Unreleased]
+
+### Docs
+
+- Added this changelog and [docs/ROADMAP.md](docs/ROADMAP.md), linked from the README ("Project status"); the docs
+  tests fail if either is missing or the README stops linking them.
+- Brought the README, OVERVIEW, WHY and INSTALL up to date with `main`: tested versions, the "Allow dismiss and
+  resolve" setting in the configuration list, and the 0.19.3 load check in the install status and in WHY.
+
+## Milestone: dismiss and resolve, install run, 0.19.3 (2026-12-06 to 2026-12-07)
+
+### Added
+
+- **Dismiss and resolve one finding**, off by default (#33). Turn on "Allow dismiss and resolve" in the settings;
+  an undecided finding then offers both, one at a time, with a confirmation step. Dismiss takes one of Meute's
+  reasons and an optional note; resolve takes a note, a pull request URL, or both (notes are one line of at most 500
+  characters). One new RPC, `fleet.finding.decide`, and two allowlisted commands (`meute dismiss`, `meute resolve`)
+  that use only Meute's request-key and expected-revision interface. Lost or unclear answers are retried with the same
+  request key; a decision made on an out-of-date revision is refused. Meute has no undo command.
+
+### Changed
+
+- The Meute commit the plugin is tested against moved from `2840bdb` to `bda9141` (#32), as the first step of
+  the dismiss and resolve proposal. Captured `findings --all --json` output was refreshed (it now carries `revision`);
+  the other captured outputs were not recaptured.
+- The README, OVERVIEW, WHY and INSTALL no longer call the plugin read-only without qualification (#33).
+
+### Security
+
+- Every value that reaches the two decision commands from the app has its own validator and is passed as a single
+  argument with no shell; the setting is off by default, and it prevents accidents, not misuse: any client with
+  `daemon.manage` can decide and can turn it on (#33).
+
+### Fixed
+
+- Three tests that ran a bare `yes` to prove the output cap could grow without bound when the cap was removed by the
+  mutation check; they now print a fixed amount (#34).
+
+### Internal
+
+- The mutation check reports a crashed, timed-out or failed-setup run as inconclusive instead of killed (#35).
+- `@getpaseo/plugin` moved to 0.19.3 (#36) and `eslint`/`@eslint/js` to v10 (#20); `@tanstack/react-query` to 5.108.6 (#26).
+
+### Docs
+
+- INSTALL.md records the first run of its steps 1 to 7 (run on 2026-12-06, throwaway Ubuntu 24.04 container, Paseo 0.19.1,
+  Meute `bda9141`): what was and was not covered, `paseo daemon set-password` needing a real terminal, the
+  `meute doctor` mode 755 warning, the optional PATH setting, and Health & run reading `Unhealthy` until timers are
+  armed (#38).
+- The scan health known limit links to bearyjd/meute#92 (#37).
+- The README records a Paseo 0.19.3 load check (2026-12-07): plugin loaded, inbox, finding detail, one dismiss
+  recorded, health and readiness; the full screen check was not repeated (#39).
+
+## Milestone: docs, deployment model and install guide (2026-12-04 to 2026-12-06)
+
+### Added
+
+- INSTALL.md: step-by-step setup of the dedicated-user deployment (#29).
+- WHY.md: the problem, the approach and the expected benefits, stated as expectations, not measurements (#30).
+- A proposal for dismiss and resolve, `docs/proposals/dismiss-resolve.md` (#31), approved on 2026-12-05 per the
+  document itself.
+
+### Changed
+
+- The supported deployment is decided: Meute and the operator Paseo daemon run as one dedicated unix user, with the
+  relay off; an everyday daemon is not a supported place for a real Meute tree (#15).
+
+### Internal
+
+- `scripts/load-test.sh` loads the plugin into a throwaway Paseo daemon with fixture data; its failure paths were
+  fixed (#14, #15).
+- The mutation check requires a passing baseline run first (#25).
+- A read-only proof failure caused by another program's `/tmp` entry now lists the new entries and their owner (#28).
+
+## Milestone: Paseo 0.19.x, CI and Renovate (2026-12-04 to 2026-12-06)
+
+### Added
+
+- Support for Paseo 0.19.x: `requirements.paseo` is `>=0.17.0 <0.20.0`, `@getpaseo/plugin` 0.19.1 (#5).
+
+### Changed
+
+- The deployment rules forbid tunnel exposures (Tailscale Funnel, Cloudflare Tunnel) (#5).
+- Docs record the owner's 0.19.1 load and Fleet screen check (2026-12-04), the Node floor of the load test and tunnel
+  exposure (#24).
+
+### Internal
+
+- CI runs typecheck, lint and tests on pull requests and pushes to `main` (#7); also the real-Meute tests against a
+  pinned Meute commit (then `2840bdb`), and a check that the pinned `@getpaseo/plugin` is inside
+  `requirements.paseo`; the umask requirement is documented (#8, #9).
+- `react`, `react-test-renderer` and `react-native` are pinned to what the Paseo app ships, with Renovate limits (#21).
+- Renovate configured (#1). Dependency updates, collapsed: `@types/node` 22.20.7 (#4), `actions/checkout` v7 (#12),
+  `actions/setup-node` v7 (#13), `ubuntu` 26 in CI (#18), `vitest` v5 (#19), `typescript` v6 (#23),
+  `@getpaseo/plugin` 0.19.2 (#27).
+
+## Milestone: Paseo 0.18.x (2026-11-30)
+
+### Changed
+
+- Support for Paseo 0.18.x: the range became `>=0.17.0 <0.19.0`; `@getpaseo/plugin` moved to 0.18.1. Paseo 0.18.1
+  daemons had refused to load the plugin because it required `<0.18.0`. No plugin code changed. (#3)
+
+## Milestone: repo picker (2026-11-25)
+
+### Added
+
+- A multi-select repo picker in the inbox (#2). "All repos" by default; several repos select as a union; vanished
+  repos are ignored. The choice is kept in memory and in the host's localStorage when it has one, and never sent to
+  the daemon. Names that are not plain path segments are not offered or stored.
+
+### Fixed
+
+- Review fixes inside #2: toggling a chip keeps remembered repos that currently have no findings, and the
+  localStorage lookup is guarded.
+
+## Milestone: first read-only inbox (2026-11-25)
+
+Initial commit (`82b92dc`, "slice 0"), before any pull request.
+
+### Added
+
+- A Fleet screen with a findings inbox (filters for state and severity), a finding view showing the report excerpt
+  as plain text, a readiness view, and health and run status (lock holder, recent log lines, queue size), each with
+  the time of its last answer. Read-only. AGPL-3.0-only.
+
+### Security
+
+- Allowlisted `meute` commands run without a shell, with a scrubbed environment and a private HOME; guards on the
+  Meute tree and binary before every spawn; read-only proof tests and a mutation check of the guards.
+
+### Internal
+
+- `renovate.json` added (`79b38fa`).
