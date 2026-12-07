@@ -65,6 +65,19 @@ const deadBus = (dir: string) => {
   return runtime;
 };
 
+describe("project status documents exist and are linked", () => {
+  it("CHANGELOG.md and docs/ROADMAP.md exist, the changelog has an [Unreleased] heading", () => {
+    expect(existsSync(join(ROOT, "CHANGELOG.md"))).toBe(true);
+    expect(existsSync(join(ROOT, "docs", "ROADMAP.md"))).toBe(true);
+    expect(read("CHANGELOG.md")).toMatch(/^## \[Unreleased\]\s*$/m);
+  });
+
+  it("the README links both", () => {
+    expect(README).toMatch(/\]\(CHANGELOG\.md\)/);
+    expect(README).toMatch(/\]\(docs\/ROADMAP\.md\)/);
+  });
+});
+
 describe("deployment prerequisites are stated at the top (README and OVERVIEW)", () => {
   it.each([
     ["unsandboxed, as the daemon user", /unsandboxed, as the daemon user/i],
