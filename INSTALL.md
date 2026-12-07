@@ -3,9 +3,11 @@
 This sets up the supported deployment described in the [threat model](README.md#threat-model-read-this-before-installing):
 one unix user that runs Meute and its own Paseo daemon, and nothing else.
 
-**Status: these steps have not been run end to end.** They were written from the Paseo 0.19.1 packages, Meute at
-commit `bda9141` and this plugin's checks. The plugin itself has only been tried on Paseo 0.19.1 against sample data
-(see the README). Please report anything that does not work.
+**Status: steps 1 to 7 were run once, on 2026-12-06, in a throwaway Ubuntu 24.04 container** (systemd, Node 22.16, Paseo
+0.19.1, Meute at `bda9141`, this plugin at `4f5b451`). That run had no `claude` or `codex`, no VPN (the container's own
+address stood in for `<VPN_IP>`), no armed timers and no reports, so it did not cover real runs, `gh`, the VPN
+restrictions or the update and remove sections. The plugin has otherwise only been tried on Paseo 0.19.1 against sample
+data (see the README). Please report anything that does not work.
 
 Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the full
 40-character ID of the commit of this repository you have reviewed.
@@ -79,7 +81,10 @@ interactively, which a service user normally does not, and an old reading ends u
 Codex jobs also need `MEUTE_CODEX_QUOTA_CMD`, or they are declined. Timers do not see variables set in your shell;
 see Meute's README for `~/.config/environment.d/meute.conf`.
 
-Then run `./bin/meute doctor`. Fix every `FAIL` and read the warnings: a missing limit is only a warning.
+Then run `./bin/meute doctor`. Fix every `FAIL` and read the warnings: a missing limit is only a warning. With
+`umask 022` it also warns that `state/` and `reports/` are readable by group or others (mode 755) and suggests
+`chmod -R go-rwx state reports`. The plugin only refuses group- or other-**writable** files, so the warning does not
+block it. Tightening the mode is yours to decide; that was not tried with the plugin.
 
 When the dry run and `doctor` look right, arm the timers. Run this from a shell whose `PATH` finds `claude` or `codex`
 (and `node`, if you installed them with npm):
@@ -107,9 +112,12 @@ Configure the daemon **before** starting it for the first time:
 paseo daemon config set daemon.listen "<VPN_IP>:6768"
 paseo daemon config set daemon.relay.enabled false
 paseo daemon config set pluginsEnabled true
-paseo daemon set-password
+paseo daemon set-password   # needs a real terminal: it prompts for the password and fails when run from a script
 paseo daemon config get daemon.auth.password   # must show "set": true
 ```
+
+Without a terminal the command suggests setting `PASEO_PASSWORD` in the daemon's environment instead. That route was not
+tried here; whichever you use, do not continue until the daemon rejects a client that has no password.
 
 **Do not continue unless it shows `"set": true`.** `"value": "[redacted]"` appears even when no password is set. A daemon without one lets anyone who can reach the port control it.
 
@@ -177,12 +185,16 @@ tailnet or VPN. Then open Settings, Meute Fleet, for that host:
 | meute binary | `/home/meute/meute/bin/meute` |
 | XDG_RUNTIME_DIR | `/run/user/<uid of meute>` (from `id -u`); without it health reads `unknown` |
 | readiness record, owner policy | optional; without them readiness reads `NOT CONFIGURED` |
+| PATH for meute | optional; leave empty to use `/usr/local/bin:/usr/bin:/bin` |
 | Allow dismiss and resolve | off unless you want it; read [what it allows](README.md#dismiss-and-resolve-off-by-default) first |
 
 ## 7. Check it
 
 - Fleet, Inbox lists your findings (empty until Meute has produced reports).
-- Health & run shows a status, not `Unavailable`.
+- Health & run shows a status, not `Unavailable`. Until you arm the timers it reads `Unhealthy` and names the missing
+  `meute-*.timer` units; that is expected. After `./bin/run.sh daily --dry-run` it can also say `lock-info names pid
+  <n>, which is not running: possibly stale`: a dry run leaves its lock-info behind, so the plugin flags it as possibly
+  stale.
 - No section says `Unsafe configuration`. If one does, it names the problem. A common one is group-writable files:
   `chmod -R go-w "$HOME/meute"`.
 - `ss -ltn` shows port 6768 only on `<VPN_IP>`, never `0.0.0.0` or `[::]`. A separate internal port on `127.0.0.1` is
