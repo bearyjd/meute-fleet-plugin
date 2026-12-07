@@ -268,6 +268,60 @@ describe("Managed runs", () => {
       expect(labels()).not.toContain("Confirm stop");
     });
 
+    describe("Reconcile is offered only for an unreconciled unconfirmed run with the scope", () => {
+      const receipt = { operator: "o", evidence: "cgroup-drained", observed_at: 1 };
+      const proof = { result: "done", cgroup_empty: true };
+      const pending = { ...run, phase: "unconfirmed", can_stop: false, fleet_hold: true };
+      const press = async (label: string) => {
+        const node = root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0];
+        await act(async () => (node!.props["onPress"] as () => void)());
+      };
+      it("is offered for the unconfirmed run", async () => {
+        await mountList({ runs: [pending] });
+        expect(labels()).toContain("Reconcile run");
+      });
+      it.each([
+        ["launching", { phase: "launching" }], ["running", { phase: "running" }],
+        ["stopping", { phase: "stopping", can_stop: false }], ["finished", { phase: "finished", can_stop: false }],
+        ["stopped", { phase: "stopped", can_stop: false, proof }], ["unknown", { phase: "unknown", can_stop: false }],
+        ["already reconciled", { phase: "unconfirmed", can_stop: false, reconciliation: receipt }],
+      ])("is not offered for a %s run", async (_name, over) => {
+        await mountList({ runs: [{ ...run, ...over }] });
+        expect(labels()).not.toContain("Reconcile run");
+      });
+      it("is not offered when the token lacks the reconcile scope", async () => {
+        await mountList({ runs: [pending], canReconcile: false });
+        expect(labels()).not.toContain("Reconcile run");
+      });
+      it("a pending reconcile confirmation is dropped when the run stops being unconfirmed", async () => {
+        await mountList({ runs: [pending] });
+        await press("Reconcile run");
+        expect(labels()).toContain("Confirm reconciliation");
+        await act(async () => { vi.advanceTimersByTime(6_000); });
+        await answer("fleet.managed.list", ok({ canStart: false, canStop: true, canReconcile: true, truncated: false,
+          unreadable: 0, apiVersion: null, runs: [{ ...pending, fleet_hold: false, reconciliation: receipt }] }));
+        expect(labels()).not.toContain("Confirm reconciliation");
+        expect(labels()).not.toContain("Reconcile run");
+      });
+      it.each([["running", { phase: "running", can_stop: true }], ["finished", { phase: "finished" }]])(
+        "a pending reconcile confirmation is dropped when the run is %s with no receipt", async (_name, over) => {
+          await mountList({ runs: [pending] });
+          await press("Reconcile run");
+          await act(async () => { vi.advanceTimersByTime(6_000); });
+          await answer("fleet.managed.list", ok({ canStart: false, canStop: true, canReconcile: true, truncated: false,
+            unreadable: 0, apiVersion: null, runs: [{ ...pending, fleet_hold: false, ...over }] }));
+          expect(labels()).not.toContain("Confirm reconciliation");
+        });
+      it("a pending reconcile confirmation is dropped when the scope is lost", async () => {
+        await mountList({ runs: [pending] });
+        await press("Reconcile run");
+        await act(async () => { vi.advanceTimersByTime(6_000); });
+        await answer("fleet.managed.list", ok({ canStart: false, canStop: true, canReconcile: false, truncated: false,
+          unreadable: 0, apiVersion: null, runs: [pending] }));
+        expect(labels()).not.toContain("Confirm reconciliation");
+      });
+    });
+
     it("a finished row that claims can_stop gets no Stop button", async () => {
       await mountList({ runs: [{ ...run, phase: "finished", can_stop: true }] });
       expect(labels()).not.toContain("Stop run");
