@@ -16,6 +16,16 @@ const phaseLabels: Record<ManagedRun["phase"], string> = {
   stopped: "Stopped",
   finished: "Finished",
   unconfirmed: "Unconfirmed",
+  unknown: "Unknown state",
+};
+/** A short next step for the refusals where one helps; the message itself comes from the backend. */
+const hints: Partial<Record<string, string>> = {
+  fleet_held: "Find the unconfirmed run below and reconcile it.",
+  selection_changed: "Stage the selection again in Meute, then start it.",
+  selection_inactive: "Stage a new selection in Meute, then start it.",
+  evidence_unavailable: "The hold stays in place; try again later.",
+  unavailable: "You can press the same button again.",
+  timeout: "You can press the same button again.",
 };
 const outcome = (run: ManagedRun) =>
   run.reconciliation ? "Unconfirmed · reconciled"
@@ -34,7 +44,8 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
   const inFlight = useRef(false);
   const stale = freshness(state, now, POLL_MS).stale;
   const data = state.data;
-  if (!data && state.error?.code === "disabled") return null;
+  // Turned off in the settings (or switched off while open): show nothing, offer nothing, keep nothing.
+  if (state.error?.code === "disabled") return null;
   const needsAttention = (run: ManagedRun) => run.can_stop || run.phase === "stopping" || run.fleet_hold;
   const active = data?.runs.filter(needsAttention) ?? [];
   const recent = data?.runs.filter((run) => !needsAttention(run)).slice(0, 25) ?? [];
@@ -54,7 +65,8 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
         setIntent(null);
         if (next.kind === "start") setSelection("");
       } else {
-        setMessage(result.error.message);
+        const hint = hints[result.error.code];
+        setMessage(hint ? `${result.error.message} ${hint}` : result.error.message);
       }
     } catch {
       setMessage("Paseo did not receive a reply. Confirm again to retry the same request.");
@@ -110,7 +122,13 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
               : null}
         </View>
       ) : null}
-      {data?.runs.length === 0 ? <Text style={{ color: theme.colors.foregroundMuted }}>No managed runs yet</Text> : null}
+      {data?.truncated ? <Text style={{ color: theme.colors.foregroundMuted }}>
+        Showing the {data.runs.length} most recent runs. Active, stopping, unconfirmed and held runs are always listed.
+      </Text> : null}
+      {data && data.unreadable > 0 ? <Text style={{ color: theme.colors.statusWarning }}>
+        {data.unreadable} {data.unreadable === 1 ? "run" : "runs"} from Meute could not be read and {data.unreadable === 1 ? "is" : "are"} not shown.
+      </Text> : null}
+      {data?.runs.length === 0 && data.unreadable === 0 ? <Text style={{ color: theme.colors.foregroundMuted }}>No managed runs yet</Text> : null}
       {data ? [...active, ...recent].map((run) => {
         const name = `${run.origin === "scheduled" ? "Scheduled" : "Manual"} ${run.slot}`;
         const stopLabel = `Stop ${name.toLowerCase()} run ${run.id}`;

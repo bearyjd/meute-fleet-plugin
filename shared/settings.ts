@@ -30,6 +30,8 @@ export const fleetSettings = defineSettings({
     xdgRuntimeDir: optionalPath("Enter an absolute directory"),
     // Off unless the operator turns it on: the plugin is read-only until then.
     allowDecisions: z.boolean().default(false),
+    // Off unless the operator turns it on: no managed-run socket or token file is touched until then.
+    allowManagedRuns: z.boolean().default(false),
   }),
 });
 

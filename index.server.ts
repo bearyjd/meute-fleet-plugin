@@ -8,7 +8,7 @@ import {
 } from "./shared/contracts";
 import { fleetSettings } from "./shared/settings";
 
-const failed = (code: "invalid_config" | "internal", message: string): Envelope<never> => ({
+const failed = (code: "invalid_config" | "internal" | "disabled", message: string): Envelope<never> => ({
   ok: false,
   observedAt: new Date().toISOString(),
   error: { code, message },
@@ -20,11 +20,16 @@ export default function contribute(server: PluginServerContext) {
   // Reads the current settings on every call, so a saved change applies without a reload.
   // Nothing thrown here may reach the plugin process: every failure becomes an envelope.
   const guarded =
-    <Input, Output>(run: (config: FleetConfig, input: Input) => Promise<Envelope<Output>>) =>
+    <Input, Output>(run: (config: FleetConfig, input: Input) => Promise<Envelope<Output>>,
+      needs?: "allowManagedRuns") =>
     async (input: Input): Promise<Envelope<Output>> => {
       try {
         const state = await settings.read();
         if (state.status !== "ready") return failed("invalid_config", "The plugin settings are not valid");
+        // Managed runs are off unless switched on: refuse before anything is resolved or opened.
+        if (needs !== undefined && state.values[needs] !== true) {
+          return failed("disabled", "Managed run controls are turned off in the plugin settings");
+        }
         const config = await resolveConfig(state.values);
         if (!config.ok) return { ok: false, observedAt: new Date().toISOString(), error: config.error };
         return await run(config.data, input);
@@ -41,12 +46,12 @@ export default function contribute(server: PluginServerContext) {
   server.handle(healthRpc, guarded((config) => health(config)));
   server.handle(runStatusRpc, guarded(runStatus));
   server.handle(decideRpc, guarded(decide));
-  server.handle(managedListRpc, guarded((config) => listManaged(config.meuteRoot)));
+  server.handle(managedListRpc, guarded((config) => listManaged(config), "allowManagedRuns"));
   server.handle(managedStartRpc, guarded((config, { selectionId }) =>
-    writeManaged(config.meuteRoot, "start", selectionId)));
+    writeManaged(config, "start", selectionId), "allowManagedRuns"));
   server.handle(managedStopRpc, guarded((config, { runId }) =>
-    writeManaged(config.meuteRoot, "stop", runId)));
+    writeManaged(config, "stop", runId), "allowManagedRuns"));
   server.handle(managedReconcileRpc, guarded((config, { runId }) =>
-    writeManaged(config.meuteRoot, "reconcile", runId)));
+    writeManaged(config, "reconcile", runId), "allowManagedRuns"));
   return () => {};
 }

@@ -17,7 +17,7 @@ vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
 import { FleetSettings } from "../client/settings-screen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const base = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false };
+const base = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false };
 const common = {
   saving: false, saveError: null,
   // Like the host's PluginSettingsStore: a save against any revision but the stored one is a conflict.

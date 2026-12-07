@@ -1,5 +1,5 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { createServer, type RequestListener, type Server } from "node:http";
+import { createServer, type IncomingMessage, type RequestListener, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { listManaged, writeManaged } from "../server/managed";
@@ -34,7 +34,7 @@ describe("daemon-local managed API", () => {
       server.close((error) => error ? reject(error) : resolve())));
     const connection = join(box.root, "state", "paseo-managed.json");
     return {
-      root: box.root, connection, socket,
+      root: box.root, cfg: { meuteRoot: box.root, allowManagedRuns: true }, connection, socket,
       configure() { writeFileSync(connection, JSON.stringify({ token: TOKEN }), { mode: 0o600 }); },
     };
   }
@@ -42,16 +42,16 @@ describe("daemon-local managed API", () => {
   it("requires a private connection file before sending the operator credential", async () => {
     let hits = 0;
     const box = await fixture((_req, res) => { hits++; res.end(); });
-    expect(await listManaged(box.root)).toMatchObject({ ok: false, error: { code: "disabled" } });
+    expect(await listManaged(box.cfg)).toMatchObject({ ok: false, error: { code: "not_configured" } });
     box.configure();
     chmodSync(box.connection, 0o644);
-    expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "unsafe_path" } });
+    expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: false, error: { code: "unsafe_path" } });
     chmodSync(box.connection, 0o600);
     chmodSync(box.socket, 0o666);
-    expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "unsafe_path" } });
+    expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: false, error: { code: "unsafe_path" } });
     chmodSync(box.socket, 0o600);
     writeFileSync(box.connection, JSON.stringify({ port: 8642, token: TOKEN }));
-    expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "invalid_config" } });
+    expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: false, error: { code: "invalid_config" } });
     expect(hits).toBe(0);
   });
 
@@ -60,7 +60,7 @@ describe("daemon-local managed API", () => {
     const box = await fixture((req, res) => {
       expect(req.headers.authorization).toBe(`Bearer ${TOKEN}`);
       if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read", "stop"] }));
-      if (req.url?.endsWith("/runs")) return res.end(JSON.stringify({ runs: [active] }));
+      if (req.url?.includes("/runs")) return res.end(JSON.stringify({ runs: [active] }));
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
       req.on("end", () => {
@@ -70,11 +70,11 @@ describe("daemon-local managed API", () => {
       });
     });
     box.configure();
-    const listing = await listManaged(box.root);
+    const listing = await listManaged(box.cfg);
     expect(listing).toMatchObject({ ok: true, data: { canStart: false, canStop: true } });
     expect(JSON.stringify(listing)).not.toContain(TOKEN);
     for (let i = 0; i < 2; i++) {
-      expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: true, data: { phase: "stopping" } });
+      expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: true, data: { phase: "stopping" } });
     }
     expect(posts).toEqual([posts[0], posts[0]]);
     expect(posts[0]).toEqual({ run_id: RUN, request_key: expect.stringMatching(/^paseo-[a-f0-9]{64}$/) });
@@ -84,9 +84,9 @@ describe("daemon-local managed API", () => {
     let result = { ...active, phase: "stopped" };
     const box = await fixture((_req, res) => { res.end(JSON.stringify(result)); });
     box.configure();
-    expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
+    expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
     result = { ...active, id: "c".repeat(32) };
-    expect(await writeManaged(box.root, "stop", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
+    expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
   });
 
   it("shares the reconcile scope and requires an explicit reconciliation receipt", async () => {
@@ -97,7 +97,7 @@ describe("daemon-local managed API", () => {
     const posts: unknown[] = [];
     const box = await fixture((req, res) => {
       if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read", "reconcile"] }));
-      if (req.url?.endsWith("/runs")) return res.end(JSON.stringify({ runs: [pending] }));
+      if (req.url?.includes("/runs")) return res.end(JSON.stringify({ runs: [pending] }));
       expect(req.url).toBe("/api/v1/managed/reconcile");
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
@@ -107,17 +107,233 @@ describe("daemon-local managed API", () => {
       });
     });
     box.configure();
-    expect(await listManaged(box.root)).toMatchObject({
+    expect(await listManaged(box.cfg)).toMatchObject({
       ok: true, data: { canReconcile: true, canStop: false, runs: [{ fleet_hold: true }] },
     });
-    expect(await writeManaged(box.root, "reconcile", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
+    expect(await writeManaged(box.cfg, "reconcile", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
     reply = { ...pending, fleet_hold: false,
       reconciliation: { operator: "operator", evidence: "cgroup-drained", observed_at: 10 },
     };
-    expect(await writeManaged(box.root, "reconcile", RUN)).toMatchObject({
+    expect(await writeManaged(box.cfg, "reconcile", RUN)).toMatchObject({
       ok: true, data: { phase: "unconfirmed", proof: null, fleet_hold: false },
     });
     expect(posts[0]).toEqual(posts[1]);
   });
 
+  describe("the setting is what turns it on", () => {
+    it("off: no socket access and no token read, on every call", async () => {
+      let hits = 0;
+      const box = await fixture((_req, res) => { hits++; res.end("{}"); });
+      box.configure();
+      // A directory in place of the token file would error loudly if anything opened it.
+      const off = { meuteRoot: box.root };
+      for (const config of [off, { ...off, allowManagedRuns: false }]) {
+        expect(await listManaged(config)).toMatchObject({ ok: false, error: { code: "disabled" } });
+        for (const op of ["start", "stop", "reconcile"] as const) {
+          expect(await writeManaged(config, op, RUN)).toMatchObject({ ok: false, error: { code: "disabled" } });
+        }
+      }
+      expect(hits).toBe(0);
+    });
+
+    it("off: not even a missing or unsafe connection file is looked at", async () => {
+      const box = await fixture((_req, res) => res.end("{}"));
+      box.configure();
+      chmodSync(box.connection, 0o644); // would be unsafe_path if read
+      expect(await listManaged({ meuteRoot: box.root, allowManagedRuns: false }))
+        .toMatchObject({ error: { code: "disabled" } });
+      expect(await listManaged(box.cfg)).toMatchObject({ error: { code: "unsafe_path" } });
+    });
+  });
+
+  describe("Meute's refusals", () => {
+    const refuse = (status: number, error: string, extra: object = {}) => (_req: unknown, res: ServerResponse) => {
+      res.statusCode = status;
+      res.end(JSON.stringify({ ok: false, error, message: "RAW <b>server</b> text", ...extra }));
+    };
+    const cases: Array<[number, string, string, RegExp]> = [
+      [403, "writes-disabled", "writes_disabled", /writes disabled/i],
+      [409, "fleet-held", "fleet_held", /fleet is held.*reconcile/i],
+      [409, "key-conflict", "key_conflict", /request key/i],
+      [409, "selection-consumed", "selection_consumed", /already started/i],
+      [409, "selection-changed", "selection_changed", /configuration changed/i],
+      [409, "selection-inactive", "selection_inactive", /cancelled or has expired/i],
+      [409, "container-run", "container_run", /container/i],
+      [409, "run-not-unconfirmed", "run_not_unconfirmed", /not awaiting reconciliation/i],
+      [409, "reconciliation-evidence-unavailable", "evidence_unavailable", /could not verify/i],
+      [409, "admission-closed", "admission_closed", /admission is closed/i],
+      [404, "not-found", "not_found", /does not know/i],
+      [403, "forbidden", "credential_refused", /credential/i],
+      [401, "unauthorized", "credential_refused", /credential/i],
+      [409, "something-new", "invalid_input", /does not recognise/i],
+      [400, "bad-request", "invalid_input", /malformed/i],
+      [503, "unavailable", "unavailable", /try again/i],
+    ];
+    it.each(cases)("%i %s maps to %s with its own plain message", async (status, code, mapped, text) => {
+      const box = await fixture(refuse(status, code));
+      box.configure();
+      const result = await writeManaged(box.cfg, "stop", RUN);
+      expect(result).toMatchObject({ ok: false, error: { code: mapped } });
+      const message = result.ok ? "" : result.error.message;
+      expect(message).toMatch(text);
+      expect(message).not.toContain("RAW");
+      expect(message.length).toBeLessThan(300);
+    });
+
+    it("a 403 that is not writes-disabled is the credential, even with a known 409 code in the body", async () => {
+      const box = await fixture(refuse(403, "fleet-held"));
+      box.configure();
+      expect(await writeManaged(box.cfg, "start", RUN)).toMatchObject({ error: { code: "credential_refused" } });
+    });
+
+    it.each([["not json at all"], ['{"ok":true,"error":"fleet-held"}'], ['{"ok":false,"error":"Fleet-Held"}'],
+      [JSON.stringify({ ok: false, error: "x".repeat(70) })], ["x".repeat(9000)]])("an unusable body (%s) falls back by status", async (body) => {
+      const box = await fixture((_req, res) => { res.statusCode = 409; res.end(body); });
+      box.configure();
+      expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({
+        ok: false, error: { code: "invalid_input", message: expect.stringMatching(/does not recognise/) },
+      });
+    });
+
+    it("a refusal body over the cap is never buffered whole", async () => {
+      const box = await fixture((_req, res) => {
+        res.statusCode = 409;
+        res.end(JSON.stringify({ ok: false, error: "fleet-held", message: "x".repeat(100_000) }));
+      });
+      box.configure();
+      expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: false, error: { code: "invalid_input" } });
+    });
+
+    it("a dead socket and a 503 are try-again, never a success", async () => {
+      const box = await fixture((req, _res) => { req.socket.destroy(); });
+      box.configure();
+      expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({
+        ok: false, error: { code: "unavailable", message: expect.stringMatching(/try again/i) },
+      });
+    });
+  });
+
+  describe("the list", () => {
+    const listing = (body: unknown, scopes: unknown = ["read", "stop"], extra: object = {}) =>
+      (req: IncomingMessage, res: ServerResponse) => {
+        if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes, ...extra }));
+        return res.end(JSON.stringify(body));
+      };
+
+    it("asks for at most 50 runs", async () => {
+      const urls: string[] = [];
+      const box = await fixture((req, res) => {
+        urls.push(req.url ?? "");
+        listing({ runs: [] })(req, res);
+      });
+      box.configure();
+      await listManaged(box.cfg);
+      expect(urls.sort()).toEqual(["/api/v1/managed/runs?limit=50", "/api/v1/managed/session"]);
+    });
+
+    it("works with an older Meute: no api_version, no truncated", async () => {
+      const box = await fixture(listing({ runs: [active] }));
+      box.configure();
+      expect(await listManaged(box.cfg)).toMatchObject({
+        ok: true, data: { truncated: false, unreadable: 0, apiVersion: null, runs: [{ id: RUN }] },
+      });
+    });
+
+    it("accepts truncated and api_version 1, and ignores unknown fields and scopes", async () => {
+      const box = await fixture(listing({ runs: [{ ...active, future: { a: 1 } }], truncated: true, more: 1 },
+        ["read", "stop", "teleport"], { api_version: 1, extra: true }));
+      box.configure();
+      expect(await listManaged(box.cfg)).toMatchObject({
+        ok: true, data: { truncated: true, apiVersion: 1, canStop: true, canStart: false, runs: [{ id: RUN }] },
+      });
+    });
+
+    it("refuses an api_version this plugin does not understand", async () => {
+      const box = await fixture(listing({ runs: [] }, ["read"], { api_version: 2 }));
+      box.configure();
+      expect(await listManaged(box.cfg)).toMatchObject({ ok: false, error: { code: "unsupported_version" } });
+    });
+
+    it("shows an unknown phase as a neutral row with no actions, and keeps the others", async () => {
+      const odd = { ...active, id: "d".repeat(32), phase: "quarantined", can_stop: true, proof: { weird: 1 } };
+      const box = await fixture(listing({ runs: [odd, active] }, ["read", "stop", "reconcile"]));
+      box.configure();
+      const result = await listManaged(box.cfg);
+      expect(result).toMatchObject({ ok: true, data: { unreadable: 0 } });
+      const runs = result.ok ? result.data.runs : [];
+      expect(runs.map((run) => [run.phase, run.can_stop])).toEqual([["unknown", false], ["running", true]]);
+      expect(runs[0]).toMatchObject({ proof: null, reconciliation: null });
+    });
+
+    it("one bad row is counted and does not hide the others", async () => {
+      const bad = [
+        "text", null, { ...active, id: "short" }, { ...active, id: "e".repeat(32), origin: "alien" },
+        { ...active, id: "f".repeat(32), phase: "stopped", proof: null },
+        { ...active, id: "a".repeat(32), phase: "unconfirmed", reconciliation: { operator: "o", evidence: "vibes", observed_at: 1 } },
+      ];
+      const box = await fixture(listing({ runs: [bad[0], active, ...bad.slice(1)] }));
+      box.configure();
+      expect(await listManaged(box.cfg)).toMatchObject({
+        ok: true, data: { unreadable: 6, runs: [{ id: RUN }] },
+      });
+    });
+
+    it("a list that is not a list is malformed", async () => {
+      const box = await fixture(listing({ runs: "nope" }));
+      box.configure();
+      expect(await listManaged(box.cfg)).toMatchObject({ ok: false, error: { code: "malformed" } });
+    });
+
+    it("write results keep the strict shapes: an unknown phase is not accepted as a stop result", async () => {
+      const box = await fixture((_req, res) => { res.end(JSON.stringify({ ...active, phase: "quarantined" })); });
+      box.configure();
+      expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({ ok: false, error: { code: "malformed" } });
+    });
+  });
+
+  describe("the request key", () => {
+    it("is stable per operation and target, and distinct across both", async () => {
+      const keys: string[] = [];
+      const box = await fixture((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          keys.push(req.url + " " + (JSON.parse(Buffer.concat(chunks).toString("utf8")) as { request_key: string }).request_key);
+          res.statusCode = 400;
+          res.end("{}");
+        });
+      });
+      box.configure();
+      const other = "c".repeat(32);
+      for (const [op, id] of [["stop", RUN], ["stop", RUN], ["stop", other], ["reconcile", RUN], ["start", RUN]] as const) {
+        await writeManaged(box.cfg, op, id);
+      }
+      expect(keys[0]).toBe(keys[1]);
+      expect(new Set(keys).size).toBe(4);
+    });
+
+    it("a reconcile Meute refused, then succeeded, is sent with the same key and the success is accepted", async () => {
+      // Meute stores a key only when the action took effect: a refusal leaves nothing to replay.
+      const pending = { ...active, phase: "unconfirmed", can_stop: false, fleet_hold: true };
+      const seen: string[] = [];
+      let answer = 0;
+      const box = await fixture((req, res) => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", () => {
+          seen.push((JSON.parse(Buffer.concat(chunks).toString("utf8")) as { request_key: string }).request_key);
+          if (answer++ === 0) {
+            res.statusCode = 409;
+            return res.end(JSON.stringify({ ok: false, error: "reconciliation-evidence-unavailable" }));
+          }
+          res.end(JSON.stringify({ ...pending, fleet_hold: false,
+            reconciliation: { operator: "op", evidence: "cgroup-drained", observed_at: 5 } }));
+        });
+      });
+      box.configure();
+      expect(await writeManaged(box.cfg, "reconcile", RUN)).toMatchObject({ error: { code: "evidence_unavailable" } });
+      expect(await writeManaged(box.cfg, "reconcile", RUN)).toMatchObject({ ok: true });
+      expect(seen[0]).toBe(seen[1]);
+    });
+  });
 });

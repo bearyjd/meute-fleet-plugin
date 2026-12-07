@@ -17,6 +17,18 @@ export const ERROR_CODES = [
   "unsupported_version",
   "disabled",
   "internal",
+  // Managed run controls: Meute's stable refusal codes, each with its own plain message.
+  "writes_disabled",
+  "credential_refused",
+  "fleet_held",
+  "key_conflict",
+  "selection_consumed",
+  "selection_changed",
+  "selection_inactive",
+  "container_run",
+  "run_not_unconfirmed",
+  "evidence_unavailable",
+  "admission_closed",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -197,28 +209,47 @@ export const decideRpc = defineRpc({
 });
 
 export const ManagedIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
+export const MANAGED_PHASES = ["launching", "running", "stopping", "stopped", "finished", "unconfirmed"] as const;
 const ManagedProofSchema = z.object({ result: z.literal("done"), cgroup_empty: z.literal(true) });
-export const ManagedRunSchema = z.object({
+const ManagedReconciliationSchema = z.object({
+  operator: z.string().max(64),
+  evidence: z.enum(["admission-closed", "cgroup-drained", "same-host-reboot"]),
+  observed_at: z.number().int(),
+});
+const managedRunShape = {
   id: ManagedIdSchema,
   origin: z.enum(["manual", "scheduled"]),
   slot: z.enum(["daily", "weekly"]),
-  phase: z.enum(["launching", "running", "stopping", "stopped", "finished", "unconfirmed"]),
   can_stop: z.boolean(),
   exit_code: z.number().int().nullable(),
   reason: z.string().max(500).nullable(),
   scratch_cleanup_pending: z.boolean(),
-  proof: ManagedProofSchema.nullable(),
   fleet_hold: z.boolean().default(false),
-  reconciliation: z.object({
-    operator: z.string().max(64),
-    evidence: z.enum(["admission-closed", "cgroup-drained", "same-host-reboot"]),
-    observed_at: z.number().int(),
-  }).nullable().default(null),
+};
+/** A run as the plugin acts on it. Write results must carry one of the known phases. */
+export const ManagedRunSchema = z.object({
+  ...managedRunShape,
+  phase: z.enum([...MANAGED_PHASES, "unknown"]),
+  proof: ManagedProofSchema.nullable(),
+  reconciliation: ManagedReconciliationSchema.nullable().default(null),
 }).refine((run) => run.phase !== "stopped" || run.proof !== null);
 export type ManagedRun = z.infer<typeof ManagedRunSchema>;
 
+/** Rows of the list are read one by one: a phase this plugin does not know is shown, never acted on. */
+export const ManagedListRowSchema = z.object({
+  ...managedRunShape,
+  phase: z.string().max(64),
+  proof: z.unknown().optional(),
+  reconciliation: z.unknown().optional(),
+});
+export const ManagedKnownRowSchema = ManagedRunSchema.refine((run) => run.phase !== "unknown");
+
 export const ManagedRunsSchema = z.object({
   runs: z.array(ManagedRunSchema),
+  // Present only when Meute reports it; an older Meute sends neither.
+  truncated: z.boolean().default(false),
+  unreadable: z.number().int().min(0).default(0),
+  apiVersion: z.number().int().nullable().default(null),
   canStart: z.boolean(),
   canStop: z.boolean(),
   canReconcile: z.boolean().default(false),
