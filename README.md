@@ -233,6 +233,9 @@ Tried on 2026-12-04, against the fixture data:
 - 0.19.1: the plugin loaded and the owner checked the Fleet screen in a browser. Settings were saved, the inbox
   listed findings, a finding showed its report text, readiness (no record configured) read `NOT CONFIGURED`, and
   health and run status showed `Unhealthy` (the fixture log is old), the lock, the queue size and log lines.
+- 0.19.3 (2026-12-07, with the SDK at 0.19.3): the plugin loaded, the inbox listed the fixture findings, a finding
+  showed its report text, one finding was dismissed through the form (`Recorded.`, one row and one receipt in the
+  throwaway root), and health and readiness read as above. The full screen check was not repeated.
 - 0.18.1: the plugin loaded (`running`, `Plugin ready`); the screen was not opened.
 - Not checked on any version: a configured readiness record, a healthy fleet, real Meute data, a phone.
   0.17.x has not been loaded.
