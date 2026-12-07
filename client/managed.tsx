@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { ManagedIdSchema, managedListRpc, managedReconcileRpc, managedStartRpc, managedStopRpc, type ManagedRun } from "../shared/contracts";
 import { ActionButton, Card, FreshnessBanner } from "./common";
@@ -44,9 +44,23 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
   const inFlight = useRef(false);
   const stale = freshness(state, now, POLL_MS).stale;
   const data = state.data;
+  const disabled = state.error?.code === "disabled";
+  const canStopRun = (run: ManagedRun) => run.can_stop && (run.phase === "launching" || run.phase === "running");
+  // A pending confirmation must not outlive its reason: clear it when the card is switched off or
+  // when the list no longer offers that action, so it cannot reappear after an off-then-on toggle.
+  useEffect(() => {
+    if (submitting) return;
+    const stillOffered = !disabled && data !== undefined && intent !== null && (
+      intent.kind === "start" ? data.canStart
+        : data.runs.some((run) => run.id === intent.id && (intent.kind === "stop"
+          ? data.canStop && canStopRun(run)
+          : data.canReconcile && run.phase === "unconfirmed" && !run.reconciliation)));
+    if (intent !== null && !stillOffered) setIntent(null);
+    if (disabled) { setMessage(""); setSelection(""); }
+  });
   // Turned off in the settings (or switched off while open): show nothing, offer nothing, keep nothing.
-  if (state.error?.code === "disabled") return null;
-  const needsAttention = (run: ManagedRun) => run.can_stop || run.phase === "stopping" || run.fleet_hold;
+  if (disabled) return null;
+  const needsAttention = (run: ManagedRun) => canStopRun(run) || run.phase === "stopping" || run.fleet_hold;
   const active = data?.runs.filter(needsAttention) ?? [];
   const recent = data?.runs.filter((run) => !needsAttention(run)).slice(0, 25) ?? [];
   const fleetHeld = active.some((run) => run.fleet_hold);
@@ -125,6 +139,9 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
       {data?.truncated ? <Text style={{ color: theme.colors.foregroundMuted }}>
         Showing the {data.runs.length} most recent runs. Active, stopping, unconfirmed and held runs are always listed.
       </Text> : null}
+      {data?.liveOverCap ? <Text style={{ color: theme.colors.foregroundMuted }}>
+        There are more live runs than the usual list limit; all of them are shown.
+      </Text> : null}
       {data && data.unreadable > 0 ? <Text style={{ color: theme.colors.statusWarning }}>
         {data.unreadable} {data.unreadable === 1 ? "run" : "runs"} from Meute could not be read and {data.unreadable === 1 ? "is" : "are"} not shown.
       </Text> : null}
@@ -139,9 +156,10 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
             <Text style={{ color: theme.colors.foreground }}>{name} · {outcome(run)}</Text>
             <Text selectable style={{ color: theme.colors.foregroundMuted }}>{run.id}</Text>
             {run.reason ? <Text style={{ color: theme.colors.foregroundMuted }}>{run.reason}</Text> : null}
+            {run.phase === "stopped" && run.retire_pending ? <Text style={{ color: theme.colors.foregroundMuted }}>Unit not yet retired</Text> : null}
             {run.scratch_cleanup_pending ? <Text style={{ color: theme.colors.foregroundMuted }}>Scratch cleanup pending</Text> : null}
             {!stale && selected ? confirmation(intent) : null}
-            {!stale && !selected && !submitting && data.canStop && run.can_stop ?
+            {!stale && !selected && !submitting && data.canStop && canStopRun(run) ?
               <ActionButton theme={theme} label="Stop run"
                 onPress={() => setIntent({ kind: "stop", id: run.id, label: `${stopLabel}?` })} /> : null}
             {!stale && !selected && !submitting && canReconcile ?

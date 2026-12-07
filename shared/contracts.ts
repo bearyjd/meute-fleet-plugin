@@ -234,6 +234,8 @@ const managedRunShape = {
   reason: z.string().max(500).nullable(),
   scratch_cleanup_pending: z.boolean(),
   fleet_hold: z.boolean().default(false),
+  // Additive in newer Meute: the stopped run's unit is not retired yet. Absent or odd reads as false.
+  retire_pending: z.boolean().catch(false),
 };
 /** A run as the plugin acts on it. Write results must carry one of the known phases. */
 export const ManagedRunSchema = z.object({
@@ -258,6 +260,8 @@ export const ManagedRunsSchema = z.object({
   // Present only when Meute reports it; an older Meute sends neither.
   truncated: z.boolean().default(false),
   unreadable: z.number().int().min(0).default(0),
+  // More live runs than the history cap: all of them are still listed.
+  liveOverCap: z.boolean().default(false),
   apiVersion: z.number().int().nullable().default(null),
   canStart: z.boolean(),
   canStop: z.boolean(),

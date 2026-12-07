@@ -110,7 +110,7 @@ Meute attributes actions to that token's operator. Clients allowed to call this 
 identity and its scopes. The browser startup token and the plugin's finding decision setting are independent
 of these controls.
 
-Meute's refusals are shown in plain words, never as the server's own text: writes disabled in Meute, a credential or
+Meute's refusals are shown in plain words, never as the server's own text: starting runs disabled in Meute (it gates only start; stop and reconcile may still work), a credential or
 scope Meute refuses, the fleet held by an unconfirmed stop (reconcile it first), a request key reused for another
 target, a selection already started, changed or expired, a selection that needs a container, a run that no longer
 needs reconciliation, and evidence Meute cannot verify. A timeout or a 503 reads "try again"; that

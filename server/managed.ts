@@ -42,7 +42,7 @@ const RefusalBody = z.object({
 const TRY_AGAIN = "Repeating the request is safe: it carries the same request key.";
 // Meute's stable codes, each with its own plain-language message. Anything else falls back by status.
 const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
-  "writes-disabled": ["writes_disabled", "Meute has writes disabled, so it will not start, stop or reconcile runs. Enable writes in Meute first."],
+  "writes-disabled": ["writes_disabled", "Starting runs is disabled on this Meute (writes are off). Stop and reconcile may still work. Enable writes in Meute to start runs."],
   "fleet-held": ["fleet_held", "The fleet is held: an earlier stop is unconfirmed. Reconcile it before starting another run."],
   "key-conflict": ["key_conflict", "Meute saw this request key used for a different target. Refresh the list and try again."],
   "selection-consumed": ["selection_consumed", "That staged selection was already started."],
@@ -157,17 +157,25 @@ function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
   });
 }
 
+const isLive = (run: ManagedRun): boolean =>
+  run.phase === "launching" || run.phase === "running" || run.phase === "stopping" || run.fleet_hold ||
+  (run.phase === "unconfirmed" && run.reconciliation === null);
+
 /** One list row, read on its own. A phase this plugin does not know becomes a neutral row with no actions. */
 function readRow(raw: unknown): ManagedRun | null {
   const known = ManagedKnownRowSchema.safeParse(raw);
-  if (known.success) return known.data;
+  // Stop is only ever offered while a run is launching or running, whatever can_stop says.
+  if (known.success) {
+    const stoppable = known.data.phase === "launching" || known.data.phase === "running";
+    return known.data.can_stop && !stoppable ? { ...known.data, can_stop: false } : known.data;
+  }
   const loose = ManagedListRowSchema.safeParse(raw);
   if (!loose.success || (MANAGED_PHASES as readonly string[]).includes(loose.data.phase)) return null;
   return {
     id: loose.data.id, origin: loose.data.origin, slot: loose.data.slot, phase: "unknown",
     can_stop: false, exit_code: loose.data.exit_code, reason: loose.data.reason,
     scratch_cleanup_pending: loose.data.scratch_cleanup_pending,
-    fleet_hold: loose.data.fleet_hold, proof: null, reconciliation: null,
+    fleet_hold: loose.data.fleet_hold, retire_pending: false, proof: null, reconciliation: null,
   };
 }
 
@@ -186,13 +194,19 @@ export async function listManaged(config: Managed): Promise<Envelope<z.infer<typ
   if (version !== null && version > API_VERSION) {
     return failed("unsupported_version", "Meute's managed API is newer than this plugin understands");
   }
-  const rows = result.data.runs.slice(0, MAX_ROWS).map(readRow);
-  const runs = rows.filter((row): row is ManagedRun => row !== null);
+  // Live runs (and anything holding the fleet) are never dropped by the cap, whatever their age.
+  // Only the older history is capped, newest first as Meute sent it.
+  const rows = result.data.runs.map(readRow);
+  const readable = rows.filter((row): row is ManagedRun => row !== null);
+  const live = readable.filter(isLive);
+  const history = readable.filter((row) => !isLive(row));
+  const runs = [...live, ...history.slice(0, MAX_ROWS)];
   const scopes = session.data.scopes;
   return success({
     runs,
-    truncated: result.data.truncated === true || result.data.runs.length > MAX_ROWS,
-    unreadable: rows.length - runs.length,
+    truncated: result.data.truncated === true || history.length > MAX_ROWS,
+    liveOverCap: live.length > MAX_ROWS,
+    unreadable: rows.length - readable.length,
     apiVersion: version,
     canStart: scopes.includes("start"),
     canStop: scopes.includes("stop"),

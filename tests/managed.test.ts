@@ -182,7 +182,7 @@ describe("daemon-local managed API", () => {
       res.end(JSON.stringify({ ok: false, error, message: "RAW <b>server</b> text", ...extra }));
     };
     const cases: Array<[number, string, string, RegExp]> = [
-      [403, "writes-disabled", "writes_disabled", /writes disabled/i],
+      [403, "writes-disabled", "writes_disabled", /Starting runs is disabled.*Stop and reconcile may still work/i],
       [409, "fleet-held", "fleet_held", /fleet is held.*reconcile/i],
       [409, "key-conflict", "key_conflict", /request key/i],
       [409, "selection-consumed", "selection_consumed", /already started/i],
@@ -292,7 +292,7 @@ describe("daemon-local managed API", () => {
       const result = await listManaged(box.cfg);
       expect(result).toMatchObject({ ok: true, data: { unreadable: 0 } });
       const runs = result.ok ? result.data.runs : [];
-      expect(runs.map((run) => [run.phase, run.can_stop])).toEqual([["unknown", false], ["running", true]]);
+      expect(runs.map((run) => [run.phase, run.can_stop])).toEqual([["running", true], ["unknown", false]]);
       expect(runs[0]).toMatchObject({ proof: null, reconciliation: null });
     });
 
@@ -356,6 +356,65 @@ describe("daemon-local managed API", () => {
       });
       box.configure();
       expect(await listManaged(box.cfg)).toMatchObject({ ok: true, data: { unreadable: 1, runs: [{ id: RUN, phase: "stopped" }] } });
+    });
+  });
+
+  describe("live runs are never dropped by the cap", () => {
+    const done = (i: number) => ({ ...active, id: i.toString(16).padStart(32, "0"), phase: "finished",
+      can_stop: false, exit_code: 0 });
+    const serve = (runs: unknown[]) => (req: IncomingMessage, res: ServerResponse) => {
+      res.end(JSON.stringify(req.url?.endsWith("/session") ? { scopes: ["read", "stop", "reconcile"] } : { runs }));
+    };
+    it("an old running row behind 700 newer finished rows still offers Stop", async () => {
+      const box = await fixture(serve([...Array.from({ length: 700 }, (_, i) => done(i + 1)), active]));
+      box.configure();
+      const result = await listManaged(box.cfg);
+      const runs = result.ok ? result.data.runs : [];
+      expect(runs[0]).toMatchObject({ id: RUN, can_stop: true });
+      expect(runs).toHaveLength(201);
+      expect(result).toMatchObject({ ok: true, data: { truncated: true, liveOverCap: false } });
+    });
+    it("a held unconfirmed row and a stopping row survive, an already reconciled one is history", async () => {
+      const held = { ...active, id: "d".repeat(32), phase: "unconfirmed", can_stop: false, fleet_hold: true };
+      const stopping = { ...active, id: "e".repeat(32), phase: "stopping", can_stop: false };
+      const reconciled = { ...held, id: "f".repeat(32), fleet_hold: false,
+        reconciliation: { operator: "o", evidence: "cgroup-drained", observed_at: 1 } };
+      const box = await fixture(serve([reconciled, ...Array.from({ length: 300 }, (_, i) => done(i + 1)), held, stopping]));
+      box.configure();
+      const result = await listManaged(box.cfg);
+      const runs = result.ok ? result.data.runs : [];
+      expect(runs.slice(0, 2).map((run) => run.id).sort()).toEqual(["d".repeat(32), "e".repeat(32)]);
+      expect(runs.some((run) => run.id === "f".repeat(32))).toBe(true);
+      expect(runs).toHaveLength(202);
+    });
+    it("more live runs than the cap are all kept and flagged", async () => {
+      const live = Array.from({ length: 230 }, (_, i) => ({ ...active, id: (i + 1).toString(16).padStart(32, "0") }));
+      const box = await fixture(serve(live));
+      box.configure();
+      const result = await listManaged(box.cfg);
+      expect(result).toMatchObject({ ok: true, data: { liveOverCap: true } });
+      expect(result.ok && result.data.runs.length).toBe(230);
+    });
+    it("can_stop counts only for launching and running rows", async () => {
+      const rows = [
+        { ...active, id: "1".repeat(32), phase: "finished", exit_code: 0 },
+        { ...active, id: "2".repeat(32), phase: "stopped", proof: { result: "done", cgroup_empty: true } },
+        { ...active, id: "3".repeat(32), phase: "launching" },
+        active,
+      ];
+      const box = await fixture(serve(rows));
+      box.configure();
+      const result = await listManaged(box.cfg);
+      const flags = new Map((result.ok ? result.data.runs : []).map((run) => [run.phase, run.can_stop]));
+      expect(flags).toEqual(new Map([["launching", true], ["running", true], ["finished", false], ["stopped", false]]));
+    });
+    it("retire_pending is optional and read as a boolean", async () => {
+      const stopped = { ...active, phase: "stopped", can_stop: false, proof: { evidence: "admission-closed" } };
+      const box = await fixture(serve([{ ...stopped, retire_pending: true }, { ...stopped, id: "c".repeat(32) },
+        { ...stopped, id: "d".repeat(32), retire_pending: "yes" }]));
+      box.configure();
+      const result = await listManaged(box.cfg);
+      expect((result.ok ? result.data.runs : []).map((run) => run.retire_pending)).toEqual([true, false, false]);
     });
   });
 

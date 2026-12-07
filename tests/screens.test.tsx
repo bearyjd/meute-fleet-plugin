@@ -235,6 +235,50 @@ describe("Managed runs", () => {
       expect(labels().filter((label) => /Stop run|Reconcile run/.test(label))).toEqual([]);
     });
 
+    it("a pending confirmation does not come back after an off-then-on toggle", async () => {
+      const press = async (label: string) => {
+        const node = root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0];
+        await act(async () => (node!.props["onPress"] as () => void)());
+      };
+      const data = { canStart: false, canStop: true, canReconcile: true, truncated: false, unreadable: 0, apiVersion: null, runs: [run] };
+      await mountList({ runs: [run] });
+      await press("Stop run");
+      expect(labels()).toContain("Confirm stop");
+      await act(async () => { vi.advanceTimersByTime(6_000); });
+      await answer("fleet.managed.list", { ok: false, observedAt: "", error: { code: "disabled", message: "off" } });
+      await act(async () => { vi.advanceTimersByTime(60_000); });
+      await answer("fleet.managed.list", ok(data));
+      expect(labels()).toContain("Stop run");
+      expect(labels()).not.toContain("Confirm stop");
+    });
+
+    it("a confirmation is dropped when the run is no longer stoppable", async () => {
+      const press = async (label: string) => {
+        const node = root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0];
+        await act(async () => (node!.props["onPress"] as () => void)());
+      };
+      await mountList({ runs: [run] });
+      await press("Stop run");
+      await act(async () => { vi.advanceTimersByTime(6_000); });
+      await answer("fleet.managed.list", ok({ canStart: false, canStop: true, canReconcile: true, truncated: false,
+        unreadable: 0, apiVersion: null, runs: [{ ...run, phase: "finished", can_stop: false }] }));
+      await act(async () => { vi.advanceTimersByTime(6_000); });
+      await answer("fleet.managed.list", ok({ canStart: false, canStop: true, canReconcile: true, truncated: false,
+        unreadable: 0, apiVersion: null, runs: [run] }));
+      expect(labels()).not.toContain("Confirm stop");
+    });
+
+    it("a finished row that claims can_stop gets no Stop button", async () => {
+      await mountList({ runs: [{ ...run, phase: "finished", can_stop: true }] });
+      expect(labels()).not.toContain("Stop run");
+    });
+
+    it("shows a note for a stopped run whose unit is not retired, with no action", async () => {
+      await mountList({ runs: [{ ...run, phase: "stopped", can_stop: false, proof: { evidence: "admission-closed" }, retire_pending: true }] });
+      expect(texts(root!).some(({ text }) => text === "Unit not yet retired")).toBe(true);
+      expect(labels().filter((l) => /Stop run|Reconcile/.test(l))).toEqual([]);
+    });
+
     it("a fleet hold refusal names the next step", async () => {
       await mountList({ runs: [run] });
       const press = async (label: string) => {
