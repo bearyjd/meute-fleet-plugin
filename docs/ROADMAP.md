@@ -7,17 +7,18 @@ There are no tagged releases and versions are not assigned (see [CHANGELOG.md](.
 
 Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a findings inbox
 with state, severity and repo filters; a finding view; readiness; health and run status; and optional, off-by-default
-dismiss and resolve. It supports Paseo `>=0.17.0 <0.20.0` and is tested against Meute `bda9141`.
+dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
+2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.20.0` and is tested against Meute `bda9141`.
 
 ## In progress / in review (not released)
 
-- **Optional managed run controls (Start, Stop, Reconcile)** behind an off-by-default `allowManagedRuns` setting.
-  Pull request #42 in this repository (`managed/plugin-controls`), merged once its CI is green and the owner agrees. It
-  needs Meute's managed API, which Meute pull request #94 put in Meute `main` from `1efd82c` (private Unix-socket
-  managed API, failed-unit retirement, bounded run list, token tool). The plugin's CI pin stays `bda9141`. Checked with
-  tests, mutation checks, an independent review and a real-systemd container run of the Meute side. Known limit: after a user-manager restart a dead
-  run can read `running` for up to 30 seconds, until Meute's recovery loop runs.
-- Other open pull requests: none (checked on 2026-12-08). The Renovate dependency dashboard, issue #6, is open.
+- Managed run controls are merged (#42) but have not been run against a live fleet: the plugin side has tests and a
+  mutation check, and Meute's side a real-systemd container run. Not yet exercised: the Meute listener dying together
+  with the user manager and restarting, and a stop issued during the up-to-30-second window after a user-manager restart
+  in which a dead run still reads `running`.
+- Open pull requests (checked on 2026-12-08): two Renovate dependency updates, #41 (`@getpaseo/plugin` 0.20.1, which
+  is outside the supported range `<0.20.0`) and #43 (`typescript-eslint` 8.75.0). The Renovate dependency dashboard,
+  issue #6, is open.
 
 ## Planned / open
 
