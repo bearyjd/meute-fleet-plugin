@@ -17,6 +17,17 @@ export const ERROR_CODES = [
   "unsupported_version",
   "disabled",
   "internal",
+  // Managed run controls: Meute's stable refusal codes, each with its own plain message.
+  "writes_disabled",
+  "credential_refused",
+  "fleet_held",
+  "key_conflict",
+  "selection_consumed",
+  "selection_changed",
+  "selection_inactive",
+  "container_run",
+  "run_not_unconfirmed",
+  "evidence_unavailable",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -181,7 +192,7 @@ export const DecisionResultSchema = z.object({
 });
 export type DecisionResult = z.infer<typeof DecisionResultSchema>;
 
-/** The one RPC that writes. Disabled unless the settings turn actions on. */
+/** Finding decisions are disabled unless the settings turn actions on. */
 export const decideRpc = defineRpc({
   name: "fleet.finding.decide",
   input: z.object({
@@ -196,4 +207,90 @@ export const decideRpc = defineRpc({
   output: envelope(DecisionResultSchema),
 });
 
-export const ALL_RPCS = [listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc];
+export const ManagedIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
+export const MANAGED_PHASES = ["launching", "running", "stopping", "stopped", "finished", "unconfirmed"] as const;
+// A stopped run carries one of two proofs: the unit was stopped and its cgroup drained, or it was
+// never admitted (a launching run closed directly: evidence "admission-closed", no unit at all).
+// Unknown extra fields (invocation, job, boot...) are ignored; anything else is not a proof.
+const ManagedProofSchema = z.union([
+  z.object({ result: z.literal("done"), cgroup_empty: z.literal(true) }),
+  z.object({
+    evidence: z.literal("admission-closed"),
+    operator: z.string().max(64).optional(),
+    observed_at: z.number().int().optional(),
+  }),
+]);
+const ManagedReconciliationSchema = z.object({
+  operator: z.string().max(64),
+  evidence: z.enum(["admission-closed", "cgroup-drained", "same-host-reboot"]),
+  observed_at: z.number().int(),
+});
+const managedRunShape = {
+  id: ManagedIdSchema,
+  origin: z.enum(["manual", "scheduled"]),
+  slot: z.enum(["daily", "weekly"]),
+  can_stop: z.boolean(),
+  exit_code: z.number().int().nullable(),
+  reason: z.string().max(500).nullable(),
+  scratch_cleanup_pending: z.boolean(),
+  fleet_hold: z.boolean().default(false),
+  // Additive in newer Meute: the stopped run's unit is not retired yet. Absent or odd reads as false.
+  retire_pending: z.boolean().catch(false),
+};
+/** A run as the plugin acts on it. Write results must carry one of the known phases. */
+export const ManagedRunSchema = z.object({
+  ...managedRunShape,
+  phase: z.enum([...MANAGED_PHASES, "unknown"]),
+  proof: ManagedProofSchema.nullable(),
+  reconciliation: ManagedReconciliationSchema.nullable().default(null),
+}).refine((run) => run.phase !== "stopped" || run.proof !== null);
+export type ManagedRun = z.infer<typeof ManagedRunSchema>;
+
+/** Rows of the list are read one by one: a phase this plugin does not know is shown, never acted on. */
+export const ManagedListRowSchema = z.object({
+  ...managedRunShape,
+  phase: z.string().max(64),
+  proof: z.unknown().optional(),
+  reconciliation: z.unknown().optional(),
+});
+export const ManagedKnownRowSchema = ManagedRunSchema.refine((run) => run.phase !== "unknown");
+
+export const ManagedRunsSchema = z.object({
+  runs: z.array(ManagedRunSchema),
+  // Present only when Meute reports it; an older Meute sends neither.
+  truncated: z.boolean().default(false),
+  unreadable: z.number().int().min(0).default(0),
+  // More live runs than the history cap: all of them are still listed.
+  liveOverCap: z.boolean().default(false),
+  apiVersion: z.number().int().nullable().default(null),
+  canStart: z.boolean(),
+  canStop: z.boolean(),
+  canReconcile: z.boolean().default(false),
+});
+
+export const managedListRpc = defineRpc({
+  name: "fleet.managed.list",
+  input: empty,
+  output: envelope(ManagedRunsSchema),
+});
+export const managedStartRpc = defineRpc({
+  name: "fleet.managed.start",
+  input: z.object({ selectionId: ManagedIdSchema }).strict(),
+  output: envelope(ManagedRunSchema),
+});
+export const managedStopRpc = defineRpc({
+  name: "fleet.managed.stop",
+  input: z.object({ runId: ManagedIdSchema }).strict(),
+  output: envelope(ManagedRunSchema),
+});
+
+export const managedReconcileRpc = defineRpc({
+  name: "fleet.managed.reconcile",
+  input: z.object({ runId: ManagedIdSchema }).strict(),
+  output: envelope(ManagedRunSchema),
+});
+
+export const ALL_RPCS = [
+  listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc,
+  managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc,
+];

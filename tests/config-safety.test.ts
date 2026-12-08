@@ -15,7 +15,7 @@ afterEach(() => {
 
 const settingsFor = (b: Sandbox, extra: Record<string, string> = {}) => ({
   meutePath: b.config.meutePath, meuteRoot: b.config.meuteRoot, readinessRecordPath: "", readinessPolicyPath: "",
-  runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, ...extra,
+  runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, ...extra,
 });
 
 async function expectRefused(b: Sandbox, overrides: Record<string, string> = {}, reason: RegExp = /./) {
@@ -27,6 +27,15 @@ async function expectRefused(b: Sandbox, overrides: Record<string, string> = {},
   expect(await resolveConfig(settingsFor(b, overrides))).toMatchObject({ ok: false, error: { code: "invalid_config" } });
   expect(existsSync(b.argsFile)).toBe(false);
 }
+
+describe("the managed-run switch reaches the resolved config", () => {
+  it.each([[false], [true]])("allowManagedRuns %s", async (allowed) => {
+    box = makeSandbox(RECORD_ARGS);
+    const resolved = await resolveConfig({ ...settingsFor(box), allowManagedRuns: allowed } as never);
+    expect(resolved.ok && resolved.data.allowManagedRuns === true).toBe(allowed);
+    expect(resolved.ok && resolved.data.allowDecisions === true).toBe(false);
+  });
+});
 
 describe("the meute executable is validated on every call", () => {
   it("accepts the plain sandbox (a sticky world-writable /tmp ancestor is allowed)", async () => {

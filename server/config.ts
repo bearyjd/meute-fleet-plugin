@@ -11,6 +11,7 @@ export interface FleetConfig extends RunnerConfig {
   readonly readinessPolicyPath?: string;
   /** The operator turned dismiss and resolve on. */
   readonly allowDecisions?: boolean;
+  readonly allowManagedRuns?: boolean;
 }
 
 const refuse = (code: "not_configured" | "invalid_config", message: string): Result<FleetConfig> => ({
@@ -137,6 +138,7 @@ export async function resolveConfig(values: FleetSettingsValues): Promise<Result
       ...(values.readinessRecordPath !== "" ? { readinessRecordPath: values.readinessRecordPath } : {}),
       ...(values.readinessPolicyPath !== "" ? { readinessPolicyPath: values.readinessPolicyPath } : {}),
       ...(values.allowDecisions === true ? { allowDecisions: true } : {}),
+      ...(values.allowManagedRuns === true ? { allowManagedRuns: true } : {}),
     },
   };
 }

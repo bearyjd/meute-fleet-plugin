@@ -32,7 +32,7 @@ repositories, runs it in a separate Git worktree, and exits. Your cron or system
 - `meute health` reports the ways a fleet stops silently.
 
 **This plugin shows findings, health and run status in Paseo**, so checking those does not need a shell on that
-machine. You can also let it dismiss or resolve a finding. Scratch branches and drafts are not shown.
+machine. You can also let it dismiss or resolve a finding, and, with a separate setting and a Meute build that has the managed API (in Meute main from `1efd82c`; the commit above lacks it), start, stop and reconcile managed host runs. Scratch branches and drafts are not shown.
 
 | Question | Where the plugin answers it |
 |---|---|
@@ -56,13 +56,15 @@ These are expectations, not measurements.
 - **A stopped fleet may be seen sooner**, because health sits next to the findings you came for. The plugin only checks
   while it is open; for alerts, set Meute's `policy.alert_cmd`.
 - **A decision can be made where the finding is read**, if you turn that on. Out of the box the plugin changes
-  nothing, and it never promotes or starts anything. Reaching it still means running a Paseo daemon that its clients
+  nothing, and it never promotes anything. Managed runs are a second, separate switch (off by default); with it on, a
+  paired device can start and stop runs that spend the subscription. Reaching it still means running a Paseo daemon that its clients
   fully control.
 
 ## What it does not do yet
 
-- **You can only dismiss or resolve,** one finding at a time, and only once turned on. Promoting, claiming and run
-  control are done with Meute's own tools (the `meute` command line, or its `meute web` inbox).
+- **For findings you can only dismiss or resolve,** one at a time, and only once turned on. Promoting and claiming
+  are done with Meute's own tools (the `meute` command line, or its `meute web` inbox). Run control (start, stop,
+  reconcile) exists only behind its own setting and only against a Meute build with the managed API.
 - **It shows one Meute checkout on one machine** per configured Paseo host.
 - **Nothing here is proven at scale.** The plugin has been checked against sample data only, on Paseo 0.19.1 and 0.19.3 (0.18.1 only loaded). Nobody
   has measured whether findings get decided faster, how many are worth acting on, or how the inbox behaves with a

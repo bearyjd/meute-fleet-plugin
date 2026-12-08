@@ -1,0 +1,239 @@
+import { createHash } from "node:crypto";
+import { request } from "node:http";
+import { z } from "zod";
+import {
+  MANAGED_PHASES, ManagedIdSchema, ManagedKnownRowSchema, ManagedListRowSchema,
+  type Envelope, type ErrorCode, type ManagedRun, type ManagedRunsSchema,
+} from "../shared/contracts";
+import { managedSocket, readManagedConnection } from "./safefs";
+
+const Connection = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_-]{43,128}$/),
+}).strict();
+type Connection = z.infer<typeof Connection> & { socketPath: string };
+// Unknown scopes and extra fields are tolerated; only the three action scopes mean anything here.
+const Session = z.object({
+  scopes: z.array(z.string().max(32)).max(32),
+  api_version: z.number().int().positive().optional(),
+});
+const RunList = z.object({ runs: z.array(z.unknown()), truncated: z.boolean().optional() });
+/** Highest managed API version this plugin understands. Absent (older Meute) is accepted. */
+const API_VERSION = 1;
+const LIST_LIMIT = 50;
+const MAX_ROWS = 200;
+const MAX_RESPONSE = 512 * 1024;
+const MAX_ERROR_BODY = 4096;
+type ManagedAction = "start" | "stop" | "reconcile";
+type Managed = { readonly meuteRoot: string; readonly allowManagedRuns?: boolean };
+
+const failed = (code: ErrorCode, message: string): Envelope<never> => ({
+  ok: false, observedAt: new Date().toISOString(), error: { code, message },
+});
+const success = <T>(data: T): Envelope<T> => ({ ok: true, observedAt: new Date().toISOString(), data });
+
+const disabled = () => failed("disabled", "Managed run controls are turned off in the plugin settings");
+
+/** A refusal in Meute's body: {"ok":false,"error":"<code>","message":"..."}. The message is never shown. */
+const RefusalBody = z.object({
+  ok: z.literal(false),
+  error: z.string().regex(/^[a-z][a-z-]{0,63}$/),
+  message: z.string().max(500).optional(),
+});
+const TRY_AGAIN = "Repeating the request is safe: it carries the same request key.";
+// Meute's stable codes, each with its own plain-language message. Anything else falls back by status.
+const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
+  "writes-disabled": ["writes_disabled", "Starting runs is disabled on this Meute (writes are off). Stop and reconcile may still work. Enable writes in Meute to start runs."],
+  "fleet-held": ["fleet_held", "The fleet is held: an earlier stop is unconfirmed. Reconcile it before starting another run."],
+  "key-conflict": ["key_conflict", "Meute saw this request key used for a different target. Refresh the list and try again."],
+  "selection-consumed": ["selection_consumed", "That staged selection was already started."],
+  "selection-changed": ["selection_changed", "The configuration changed after this selection was staged. Stage it again."],
+  "selection-inactive": ["selection_inactive", "That staged selection was cancelled or has expired. Stage it again."],
+  "container-run": ["container_run", "That selection needs a container run, which managed host runs cannot do."],
+  "run-not-unconfirmed": ["run_not_unconfirmed", "That run is not awaiting reconciliation any more. Refresh the list."],
+  "reconciliation-evidence-unavailable": ["evidence_unavailable", "Meute could not verify that the run has drained, so its hold stays. Try again later."],
+  // Meute's 403 "permission-denied" and "forbidden" are credential problems and fall through below.
+  "not-found": ["not_found", "Meute does not know that run or selection."],
+  "selection-not-found": ["not_found", "Meute does not know that run or selection."],
+};
+
+function refusal(status: number, body: string): Envelope<never> {
+  let code = "";
+  try {
+    const parsed = RefusalBody.safeParse(JSON.parse(body));
+    if (parsed.success) code = parsed.data.error;
+  } catch {
+    // Not JSON: fall back by status below.
+  }
+  const known = Object.hasOwn(REFUSALS, code) ? REFUSALS[code] : undefined;
+  // writes-disabled is the one 403 that is not about the credential.
+  if (known && (status === 403 ? code === "writes-disabled" : status === 404 || status === 409)) {
+    return failed(known[0], known[1]);
+  }
+  if (status === 401 || status === 403) {
+    return failed("credential_refused",
+      "Meute refused the plugin's credential, or the token lacks the scope for this action. Check the token in the connection file.");
+  }
+  if (status === 404) return failed("not_found", "Meute does not know that run or selection.");
+  if (status === 409) return failed("invalid_input", "Meute refused the request for a reason this plugin does not recognise.");
+  if (status === 400) return failed("invalid_input", "Meute rejected the request as malformed.");
+  return failed("unavailable", `Meute's managed service is unavailable. Try again. ${TRY_AGAIN}`);
+}
+
+async function connection(root: string): Promise<Envelope<Connection>> {
+  const file = await readManagedConnection(root);
+  if (!file.ok) {
+    return file.code === "not_found"
+      ? failed("not_configured", "Managed run controls are on, but this host has no Meute managed connection file")
+      : failed(file.code, file.message);
+  }
+  try {
+    const credential = Connection.parse(JSON.parse(file.text));
+    const socket = await managedSocket(root);
+    return socket.ok ? success({ ...credential, socketPath: socket.path }) : failed(socket.code, socket.message);
+  } catch {
+    return failed("invalid_config", "Managed connection file is invalid");
+  }
+}
+
+function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
+  data?: Record<string, string>): Promise<Envelope<T>> {
+  return new Promise((resolve) => {
+    const body = data === undefined ? undefined : JSON.stringify(data);
+    const req = request({
+      socketPath: config.socketPath, path: "/api/v1/managed/" + path,
+      method: body === undefined ? "GET" : "POST", agent: false,
+      headers: {
+        Host: "localhost",
+        Authorization: "Bearer " + config.token,
+        ...(body === undefined ? {} : {
+          "Content-Type": "application/json", "Content-Length": Buffer.byteLength(body),
+        }),
+      },
+    });
+    const deadline = setTimeout(() => {
+      resolve(failed("timeout", `Meute did not answer in time. Try again. ${TRY_AGAIN}`));
+      req.destroy();
+    }, 22_000);
+    const settle = (outcome: Envelope<T>) => {
+      clearTimeout(deadline);
+      resolve(outcome);
+    };
+    const unavailable = () => settle(failed("unavailable", `Meute's managed service did not answer. Try again. ${TRY_AGAIN}`));
+    req.once("error", unavailable);
+    req.once("response", (response) => {
+      response.on("error", unavailable);
+      response.once("aborted", unavailable);
+      const status = response.statusCode ?? 0;
+      const ok = status === 200 || status === 202;
+      const cap = ok ? MAX_RESPONSE : MAX_ERROR_BODY;
+      let size = 0;
+      const chunks: Buffer[] = [];
+      let over = false;
+      response.on("data", (chunk: Buffer) => {
+        if (over) return;
+        size += chunk.length;
+        if (size > cap) {
+          over = true;
+          // A refusal with an oversized body is still a refusal: map it by status alone.
+          settle(ok ? failed("too_large", "Meute managed response is too large") : refusal(status, ""));
+          response.destroy();
+          return;
+        }
+        chunks.push(chunk);
+      });
+      response.once("end", () => {
+        if (over) return;
+        const text = Buffer.concat(chunks).toString("utf8");
+        if (!ok) return settle(refusal(status, text));
+        try {
+          const result = schema.safeParse(JSON.parse(text));
+          settle(result.success ? success(result.data) : failed("malformed", "Invalid managed run response"));
+        } catch {
+          settle(failed("malformed", "Invalid managed run response"));
+        }
+      });
+    });
+    req.end(body);
+  });
+}
+
+const isLive = (run: ManagedRun): boolean =>
+  run.phase === "launching" || run.phase === "running" || run.phase === "stopping" || run.fleet_hold ||
+  (run.phase === "unconfirmed" && run.reconciliation === null);
+
+/** One list row, read on its own. A phase this plugin does not know becomes a neutral row with no actions. */
+function readRow(raw: unknown): ManagedRun | null {
+  const known = ManagedKnownRowSchema.safeParse(raw);
+  // Stop is only ever offered while a run is launching or running, whatever can_stop says.
+  if (known.success) {
+    const stoppable = known.data.phase === "launching" || known.data.phase === "running";
+    return known.data.can_stop && !stoppable ? { ...known.data, can_stop: false } : known.data;
+  }
+  const loose = ManagedListRowSchema.safeParse(raw);
+  if (!loose.success || (MANAGED_PHASES as readonly string[]).includes(loose.data.phase)) return null;
+  return {
+    id: loose.data.id, origin: loose.data.origin, slot: loose.data.slot, phase: "unknown",
+    can_stop: false, exit_code: loose.data.exit_code, reason: loose.data.reason,
+    scratch_cleanup_pending: loose.data.scratch_cleanup_pending,
+    fleet_hold: loose.data.fleet_hold, retire_pending: false, proof: null, reconciliation: null,
+  };
+}
+
+export async function listManaged(config: Managed): Promise<Envelope<z.infer<typeof ManagedRunsSchema>>> {
+  // Checked first, on every call: when off, neither the token file nor the socket is touched.
+  if (config.allowManagedRuns !== true) return disabled();
+  const connected = await connection(config.meuteRoot);
+  if (!connected.ok) return connected;
+  const [session, result] = await Promise.all([
+    api(connected.data, "session", Session),
+    api(connected.data, `runs?limit=${LIST_LIMIT}`, RunList),
+  ]);
+  if (!session.ok) return session;
+  if (!result.ok) return result;
+  const version = session.data.api_version ?? null;
+  if (version !== null && version > API_VERSION) {
+    return failed("unsupported_version", "Meute's managed API is newer than this plugin understands");
+  }
+  // Live runs (and anything holding the fleet) are never dropped by the cap, whatever their age.
+  // Only the older history is capped, newest first as Meute sent it.
+  const rows = result.data.runs.map(readRow);
+  const readable = rows.filter((row): row is ManagedRun => row !== null);
+  const live = readable.filter(isLive);
+  const history = readable.filter((row) => !isLive(row));
+  const runs = [...live, ...history.slice(0, MAX_ROWS)];
+  const scopes = session.data.scopes;
+  return success({
+    runs,
+    truncated: result.data.truncated === true || history.length > MAX_ROWS,
+    liveOverCap: live.length > MAX_ROWS,
+    unreadable: rows.length - readable.length,
+    apiVersion: version,
+    canStart: scopes.includes("start"),
+    canStop: scopes.includes("stop"),
+    canReconcile: scopes.includes("reconcile"),
+  });
+}
+
+export async function writeManaged(config: Managed, operation: ManagedAction, target: string) {
+  if (config.allowManagedRuns !== true) return disabled();
+  if (!ManagedIdSchema.safeParse(target).success) return failed("invalid_input", "Invalid run or selection ID");
+  const connected = await connection(config.meuteRoot);
+  if (!connected.ok) return connected;
+  // Why the key is stable per (operation, target), checked against Meute's lib/managed_runs.py on
+  // managed/hardening: Meute binds a key to (operator, operation, key) -> target and a replay returns
+  // the run's CURRENT view, so a repeated click can never act twice. A stop that is recorded and
+  // still "stopping" re-kicks recovery on replay. A reconcile that Meute refuses (evidence
+  // unavailable, not unconfirmed) raises before its key is stored, so the next attempt with the
+  // same key is a fresh attempt, not a replayed failure. A start is single-use per selection.
+  const key = "paseo-" + createHash("sha256").update(operation + "\0" + target).digest("hex");
+  const field = operation === "start" ? "selection_id" : "run_id";
+  const result = await api(connected.data, operation, ManagedKnownRowSchema, { [field]: target, request_key: key });
+  if (result.ok && operation !== "start" && result.data.id !== target) {
+    return failed("malformed", "Meute returned a different run identity");
+  }
+  if (result.ok && operation === "reconcile" &&
+      (result.data.phase !== "unconfirmed" || !result.data.reconciliation || result.data.fleet_hold)) {
+    return failed("malformed", "Meute did not return a reconciliation receipt");
+  }
+  return result;
+}

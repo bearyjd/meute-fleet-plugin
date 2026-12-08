@@ -6,11 +6,13 @@ import { fleetSettings, type FleetSettingsValues } from "../shared/settings";
 import { FIELD_LABELS, FIELD_ORDER, validateDraft } from "./settings-form";
 
 const trimmed = (values: FleetSettingsValues): FleetSettingsValues => ({
-  ...(Object.fromEntries(FIELD_ORDER.map((field) => [field, values[field].trim()])) as Omit<FleetSettingsValues, "allowDecisions">),
+  ...(Object.fromEntries(FIELD_ORDER.map((field) => [field, values[field].trim()])) as Omit<FleetSettingsValues, "allowDecisions" | "allowManagedRuns">),
   allowDecisions: values.allowDecisions === true,
+  allowManagedRuns: values.allowManagedRuns === true,
 });
 const sameValues = (a: FleetSettingsValues, b: FleetSettingsValues): boolean =>
-  FIELD_ORDER.every((field) => a[field] === b[field]) && a.allowDecisions === b.allowDecisions;
+  FIELD_ORDER.every((field) => a[field] === b[field]) && a.allowDecisions === b.allowDecisions
+  && a.allowManagedRuns === b.allowManagedRuns;
 
 function Form({ values, revision, save, saving, saveError, onReload, warningColor }: {
   values: FleetSettingsValues; revision: string; saving: boolean; saveError: string | null; warningColor: string;
@@ -68,10 +70,17 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
         ))}
         <SettingsSwitch
           label="Allow dismiss and resolve"
-          hint="Off: read-only. On: anyone who can manage this daemon can record decisions in Meute."
+          hint="Off: findings are read-only. On: anyone who can manage this daemon can record decisions in Meute."
           value={draft.allowDecisions === true}
           disabled={saving}
           onValueChange={(allowDecisions) => setDraft((current) => ({ ...current, allowDecisions }))}
+        />
+        <SettingsSwitch
+          label="Allow managed run controls"
+          hint="Off: no run controls. On: anyone who can manage this daemon, and every plugin or device sharing it, can start, stop and reconcile runs that spend the Claude subscription, with the scopes of the Meute token in the connection file. Needs a Meute build with the managed API."
+          value={draft.allowManagedRuns === true}
+          disabled={saving}
+          onValueChange={(allowManagedRuns) => setDraft((current) => ({ ...current, allowManagedRuns }))}
         />
         <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid} onPress={() => void onSave()} error={saveError} />
       </SettingsCard>

@@ -187,6 +187,7 @@ tailnet or VPN. Then open Settings, Meute Fleet, for that host:
 | readiness record, owner policy | optional; without them readiness reads `NOT CONFIGURED` |
 | PATH for meute | optional; leave empty to use `/usr/local/bin:/usr/bin:/bin` |
 | Allow dismiss and resolve | off unless you want it; read [what it allows](README.md#dismiss-and-resolve-off-by-default) first |
+| Allow managed run controls | off unless you want it; needs a Meute build with the managed API (in Meute main from `1efd82c`; commit `bda9141` lacks it) and a private token file. Read [what it allows](README.md#managed-run-controls-off-by-default) first |
 
 ## 7. Check it
 

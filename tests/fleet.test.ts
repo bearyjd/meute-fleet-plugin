@@ -146,7 +146,7 @@ describe("runStatus", () => {
 });
 
 describe("resolveConfig", () => {
-  const base = { meutePath: "", meuteRoot: "", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false };
+  const base = { meutePath: "", meuteRoot: "", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false };
 
   it("has no defaults: empty settings are not_configured", async () => {
     expect(await resolveConfig(base)).toMatchObject({ ok: false, error: { code: "not_configured" } });

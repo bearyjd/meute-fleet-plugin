@@ -1,5 +1,6 @@
 // Read-only file access. Only these files can be read, all under MEUTE_ROOT:
-//   reports/<repo>/<name>.md, state/lock-info, state/log (tail), state/plan-queue.json
+//   reports/<repo>/<name>.md, state/lock-info, state/log (tail), state/plan-queue.json,
+//   and state/paseo-managed.json (daemon-owned and private)
 // Every read walks the path one component at a time from a descriptor of the (realpath'd) root,
 // openat-style through /proc/self/fd/<dir>/<name>, each component opened with O_NOFOLLOW (and
 // O_DIRECTORY for directories), so no symlink is followed anywhere below the root, even if a
@@ -7,7 +8,7 @@
 // exactly the expected path, and fstat on the descriptor must show a regular, single-link file
 // within the size cap. The root itself is trusted as configured (see config.ts checks).
 import { constants } from "node:fs";
-import { open, readlink, realpath, type FileHandle } from "node:fs/promises";
+import { lstat, open, readlink, realpath, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
 import type { ErrorCode } from "../shared/contracts";
 import { isSafeAbsolutePath, isSafeName } from "../shared/validate";
@@ -74,6 +75,7 @@ async function readRegular(
   segments: readonly string[],
   maxBytes: number,
   tailBytes?: number,
+  privateOwner = false,
 ): Promise<{ ok: true; buffer: Buffer; size: number; start: number } | FsError> {
   if (!isSafeAbsolutePath(root)) return fsFail("invalid_config", "Meute root is not configured");
   let rootReal: string;
@@ -89,6 +91,9 @@ async function readRegular(
     const info = await handle.stat();
     if (!info.isFile() || info.nlink !== 1) {
       return fsFail("unsafe_path", "Refusing anything but a plain single-link file");
+    }
+    if (privateOwner && (info.uid !== process.getuid?.() || (info.mode & 0o077) !== 0)) {
+      return fsFail("unsafe_path", "Managed connection file must be private and owned by the daemon user");
     }
     if (tailBytes === undefined && info.size > maxBytes) return fsFail("too_large", "File is too large");
     const length = tailBytes === undefined ? info.size : Math.min(info.size, tailBytes);
@@ -134,6 +139,38 @@ export const readLockInfo = (root: string): Promise<TextRead> =>
 
 export const readPlanQueue = (root: string): Promise<TextRead> =>
   readText(root, ["state", "plan-queue.json"], MAX_QUEUE_BYTES);
+
+export async function readManagedConnection(root: string): Promise<TextRead> {
+  const result = await readRegular(root, ["state", "paseo-managed.json"], 4096, undefined, true);
+  if (!result.ok) return result;
+  return { ok: true, text: result.buffer.toString("utf8"), size: result.size };
+}
+
+export async function managedSocket(root: string): Promise<{ ok: true; path: string } | FsError> {
+  if (!isSafeAbsolutePath(root)) return fsFail("invalid_config", "Meute root is not configured");
+  try {
+    const uid = process.getuid?.();
+    const rootReal = await realpath(root);
+    const state = join(rootReal, "state");
+    const directory = join(state, "managed-api");
+    const path = join(directory, "meute.sock");
+    const [stateInfo, directoryInfo, socketInfo] = await Promise.all([
+      lstat(state), lstat(directory), lstat(path),
+    ]);
+    // The ancestors above state were checked by resolveConfig. No one except the
+    // owner may substitute the socket or a directory below the Meute root.
+    if (!stateInfo.isDirectory() || stateInfo.uid !== uid || (stateInfo.mode & 0o022) !== 0 ||
+        !directoryInfo.isDirectory() || directoryInfo.uid !== uid || (directoryInfo.mode & 0o077) !== 0 ||
+        !socketInfo.isSocket() || socketInfo.uid !== uid || (socketInfo.mode & 0o077) !== 0 ||
+        (await realpath(path)) !== path) {
+      return fsFail("unsafe_path", "Meute's managed socket is not private and daemon-owned");
+    }
+    return { ok: true, path };
+  } catch (error) {
+    const result = openError(error);
+    return result.code === "not_found" ? fsFail("unavailable", "Meute's managed socket is not available") : result;
+  }
+}
 
 /** Last `lines` lines of state/log, read from a byte offset near the end. */
 export async function tailLog(

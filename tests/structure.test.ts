@@ -75,7 +75,7 @@ describe("the client never renders report content as markup", () => {
 });
 
 describe("plugin registration", () => {
-  it("registers settings, the five read RPCs and the one decision RPC, nothing else", () => {
+  it("registers only the Fleet RPCs", () => {
     const handled: string[] = [];
     const calls: string[] = [];
     const server = new Proxy({}, {
@@ -88,13 +88,19 @@ describe("plugin registration", () => {
     });
     const cleanup = contribute(server as never);
     expect(typeof cleanup).toBe("function");
-    expect(handled.sort()).toEqual(["fleet.finding.decide", "fleet.finding.get", "fleet.findings.list", "fleet.health.get", "fleet.readiness.get", "fleet.run.status"]);
+    expect(handled.sort()).toEqual([
+      "fleet.finding.decide", "fleet.finding.get", "fleet.findings.list", "fleet.health.get",
+      "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.start", "fleet.managed.stop", "fleet.readiness.get", "fleet.run.status",
+    ]);
     expect(handled.sort()).toEqual(ALL_RPCS.map((rpc) => rpc.name).sort());
     expect(new Set(calls)).toEqual(new Set(["registerSettings", "handle"]));
   });
 
-  it("only the decision RPC has a name that suggests a write", () => {
-    for (const rpc of ALL_RPCS.filter((entry) => entry.name !== "fleet.finding.decide")) expect(rpc.name).not.toMatch(/resolve|dismiss|promote|claim|run\.(start|stop)|enqueue|receipt|decision|write|set\b/);
+  it("only finding decisions and explicit managed actions have write RPCs", () => {
+    const writes = new Set(["fleet.finding.decide", "fleet.managed.start", "fleet.managed.stop", "fleet.managed.reconcile"]);
+    for (const rpc of ALL_RPCS.filter((entry) => !writes.has(entry.name))) {
+      expect(rpc.name).not.toMatch(/resolve|dismiss|promote|claim|\.(start|stop|reconcile)|enqueue|receipt|decision|write|set\b/);
+    }
   });
 
   it("every handler answers with an envelope instead of throwing when settings are invalid", async () => {

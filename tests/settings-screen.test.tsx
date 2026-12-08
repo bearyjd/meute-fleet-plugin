@@ -17,7 +17,7 @@ vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
 import { FleetSettings } from "../client/settings-screen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const base = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false };
+const base = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false };
 const common = {
   saving: false, saveError: null,
   // Like the host's PluginSettingsStore: a save against any revision but the stored one is a conflict.
@@ -54,6 +54,48 @@ describe("settings screen", () => {
     await act(async () => (toggle().props["onValueChange"] as (v: boolean) => void)(true));
     await press(action(r, "Save"));
     expect(h.saves[0]?.values).toMatchObject({ allowDecisions: true });
+  });
+
+  it("managed run controls are a separate switch, off until turned on and saved", async () => {
+    h.saves = [];
+    h.state = ready(base, "rev1");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    const switches = find(r, "Switch");
+    expect(switches.map((n) => n.props["label"])).toEqual(["Allow dismiss and resolve", "Allow managed run controls"]);
+    expect(switches.map((n) => n.props["value"])).toEqual([false, false]);
+    expect(String(switches[1]!.props["hint"])).toMatch(/Claude subscription/);
+    expect(String(switches[1]!.props["hint"])).toMatch(/every plugin or device sharing it/);
+    await act(async () => (switches[1]!.props["onValueChange"] as (v: boolean) => void)(true));
+    await press(action(r, "Save"));
+    expect(h.saves[0]?.values).toMatchObject({ allowDecisions: false, allowManagedRuns: true });
+    r.unmount();
+  });
+
+  it("a later document that differs only in the managed switch is another client's change", async () => {
+    h.saves = [];
+    h.state = ready(base, "rev1");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    await act(async () => (find(r, "Switch")[1]!.props["onValueChange"] as (v: boolean) => void)(true));
+    await press(action(r, "Save"));
+    h.state = ready({ ...base, allowManagedRuns: false }, "rev2"); // someone else switched it back
+    await act(async () => r.update(screen()));
+    expect(find(r, "Text").some((n) => /changed on another client/i.test([n.props["children"]].flat().join("")))).toBe(true);
+    r.unmount();
+  });
+
+  it("saving only the managed switch is not a self-conflict when the host pushes it back", async () => {
+    h.saves = [];
+    h.state = ready(base, "rev1");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    await act(async () => (find(r, "Switch")[1]!.props["onValueChange"] as (v: boolean) => void)(true));
+    await press(action(r, "Save"));
+    h.state = ready({ ...base, allowManagedRuns: true }, "rev2"); // the push for our own save
+    await act(async () => r.update(screen()));
+    expect(find(r, "Text").some((n) => /changed on another client/i.test([n.props["children"]].flat().join("")))).toBe(false);
+    r.unmount();
   });
 
   it("saves against the revision the draft started from, so another client's change is a conflict", async () => {
