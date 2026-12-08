@@ -83,9 +83,8 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 
 ## Managed run controls (off by default)
 
-**This needs a Meute build that has the managed API. It is not in Meute's main branch yet (it lives on the unmerged
-`managed/hardening` branch of the local Meute repository), and the Meute commit this plugin is tested against,
-`bda9141`, does not have it.** Without it the section reports that managed controls are not available.
+**This needs a Meute build that has the managed API. It is in Meute's main branch from `1efd82c` (Meute pull request
+#94), and the Meute commit this plugin's other tests run against, `bda9141`, does not have it.** Without it the section reports that managed controls are not available.
 
 Turn on "Allow managed run controls" in the settings. The setting is checked on every call, the list included. While
 it is off the four managed RPCs answer `disabled` before anything else happens: the connection file with the token is

@@ -32,7 +32,7 @@ repositories, runs it in a separate Git worktree, and exits. Your cron or system
 - `meute health` reports the ways a fleet stops silently.
 
 **This plugin shows findings, health and run status in Paseo**, so checking those does not need a shell on that
-machine. You can also let it dismiss or resolve a finding, and, with a separate setting and a Meute build that has the managed API (not in Meute main yet; the commit above lacks it), start, stop and reconcile managed host runs. Scratch branches and drafts are not shown.
+machine. You can also let it dismiss or resolve a finding, and, with a separate setting and a Meute build that has the managed API (in Meute main from `1efd82c`; the commit above lacks it), start, stop and reconcile managed host runs. Scratch branches and drafts are not shown.
 
 | Question | Where the plugin answers it |
 |---|---|

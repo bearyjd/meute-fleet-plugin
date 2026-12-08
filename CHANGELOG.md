@@ -9,6 +9,13 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
 
+### Added
+
+- Optional managed run controls (#42): list managed runs, and start from a staged selection, stop and reconcile,
+  behind a new `allowManagedRuns` setting that is off by default and checked on every call. Needs Meute from `1efd82c`
+  (Meute #94). Live rows are never dropped by the 200-row cap, and an unknown run phase becomes a neutral row with no
+  actions. Known limit: after a user-manager restart a dead run can read `running` for up to 30 seconds.
+
 ### Docs
 
 - Added this changelog and [docs/ROADMAP.md](docs/ROADMAP.md), linked from the README ("Project status"); the docs

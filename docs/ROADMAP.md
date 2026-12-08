@@ -12,10 +12,10 @@ dismiss and resolve. It supports Paseo `>=0.17.0 <0.20.0` and is tested against 
 ## In progress / in review (not released)
 
 - **Optional managed run controls (Start, Stop, Reconcile)** behind an off-by-default `allowManagedRuns` setting.
-  Draft pull request #42 in this repository (`managed/plugin-controls`). It depends on Meute's pull request #94
-  (`managed/hardening`: private Unix-socket managed API, failed-unit retirement, bounded run list, token tool), which is
-  not merged, so Meute `main` does not have the managed API yet. Not released. Checked with tests, mutation checks, an
-  independent review and a real-systemd container run of the Meute side. Known limit: after a user-manager restart a dead
+  Pull request #42 in this repository (`managed/plugin-controls`), merged once its CI is green and the owner agrees. It
+  needs Meute's managed API, which Meute pull request #94 put in Meute `main` from `1efd82c` (private Unix-socket
+  managed API, failed-unit retirement, bounded run list, token tool). The plugin's CI pin stays `bda9141`. Checked with
+  tests, mutation checks, an independent review and a real-systemd container run of the Meute side. Known limit: after a user-manager restart a dead
   run can read `running` for up to 30 seconds, until Meute's recovery loop runs.
 - Other open pull requests: none (checked on 2026-12-08). The Renovate dependency dashboard, issue #6, is open.
 

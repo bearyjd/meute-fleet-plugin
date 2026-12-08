@@ -70,7 +70,7 @@ describe("managed run controls are documented as what they are", () => {
     ["the token file is not read while off", /connection file with the token is not read, the socket is not opened/],
     ["asks for 50 runs", /\?limit=50/],
     ["needs the managed API Meute build", /needs a Meute build that has the managed API/],
-    ["not in Meute main yet", /not in Meute's main branch yet/],
+    ["in Meute main from the merge commit", /in Meute's main branch from `1efd82c`/],
     ["pinned commit lacks it", /`bda9141`, does not have it/],
   ])("states: %s", (_label, pattern) => expect(managed).toMatch(pattern));
   it("the limit in the README is the one the code sends", () => {
@@ -85,7 +85,7 @@ describe("managed run controls are documented as what they are", () => {
   it.each(["OVERVIEW.md", "WHY.md", "INSTALL.md"])("%s says the feature needs a Meute build the pinned commit lacks", (name) => {
     const text = flat(read(name));
     expect(text).toMatch(/managed API/);
-    expect(text).toMatch(/not in Meute main yet/);
+    expect(text).toMatch(/in Meute main from `1efd82c`/);
     expect(text).toMatch(/bda9141/);
   });
   it("no document still claims the plugin is read-only without both switches", () => {
