@@ -42,5 +42,4 @@ jobs:
       - run: npm test
         env:
           FLEET_TEST_TMPDIR: ${{ runner.temp }}/ft
-        env:
           MEUTE_SOURCE_DIR: ${{ runner.temp }}/meute
