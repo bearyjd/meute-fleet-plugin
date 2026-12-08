@@ -1,9 +1,13 @@
-# meute-fleet: Paseo plugin, slice 1
+# meute-fleet: Paseo plugin for Meute
 
 An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x, 0.18.x and 0.19.x
 (`requirements.paseo: ">=0.17.0 <0.20.0"`). [Finding decisions](#dismiss-and-resolve-off-by-default)
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, both off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
+
+Tested against Meute commit `bda9141` (the pin in CI and in `scripts/load-test.sh`; other commits are untested here).
+Paseo: loaded and used on 0.19.1 and 0.19.3, loaded only on 0.18.1, never loaded on 0.17.x; details under
+[Load into a LOCAL dev Paseo](#load-into-a-local-dev-paseo).
 
 ## Threat model (read this before installing)
 
@@ -41,6 +45,11 @@ onto any machine. Why it exists: [WHY.md](WHY.md).
 ## Install
 
 Step-by-step setup of the supported deployment: [INSTALL.md](INSTALL.md).
+
+## Project status
+
+No tagged releases yet; `package.json` is `0.0.0`. What changed so far: [CHANGELOG.md](CHANGELOG.md). What is done,
+in review and open: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
 
@@ -231,13 +240,15 @@ Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md
 
 ## Configure
 
-Settings, Meute Fleet (host scope). There are no defaults and nothing is searched for.
+Settings, Meute Fleet (host scope). Nothing is searched for, and every path is empty until you enter it (the one default is the decision switch, off).
 
 - `MEUTE_ROOT`: absolute path of the Meute checkout. `meute binary`: must be exactly `<MEUTE_ROOT>/bin/meute`
   (meute derives its root from its own location, so the CLI and the file reads cannot diverge). The checkout and
   every directory above it must pass the checks above: owned by the daemon user (or root) and not group/other
   writable (above MEUTE_ROOT, a sticky directory such as `/tmp` may be world-writable).
 - Readiness record and owner policy JSON paths (optional; without them readiness says `NOT CONFIGURED`).
+- "Allow dismiss and resolve" (`allowDecisions`): off by default; see
+  [Dismiss and resolve](#dismiss-and-resolve-off-by-default).
 - Optional PATH and XDG_RUNTIME_DIR for meute. `meute health` calls `systemctl --user`, which needs the daemon
   user's own runtime dir (for example `/run/user/<uid>`, with `loginctl enable-linger` for a user without a login
   session). Without it health reads `unknown`. There is no HOME setting (see above); a stored `homeDir` from an
@@ -299,7 +310,10 @@ Tried on 2026-12-04, against the fixture data:
   showed its report text, one finding was dismissed through the form (`Recorded.`, one row and one receipt in the
   throwaway root), and health and readiness read as above. The full screen check was not repeated.
 - 0.18.1: the plugin loaded (`running`, `Plugin ready`); the screen was not opened.
-- Not checked on any version: a configured readiness record, a healthy fleet, real Meute data, a phone.
+- 0.19.1, install run (2026-12-06): INSTALL.md steps 1 to 7 in a throwaway Ubuntu 24.04 container with Meute at
+  `bda9141`; no `claude` or `codex`, VPN, timers or reports (see INSTALL.md).
+- Not checked on any version: a configured readiness record, a healthy fleet, real Meute data, a phone, a dedicated-user
+  deployment with real fleet data.
   0.17.x has not been loaded.
 
 To do it by hand instead, on a dev machine with Paseo 0.17.x, 0.18.x or 0.19.x, using a throwaway home and a fixture root, never your real state:
