@@ -27,6 +27,10 @@ describe("daemon-local managed API", () => {
     const directory = join(box.root, "state", "managed-api");
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     const socket = join(directory, "meute.sock");
+    // A Unix socket path is limited to about 107 bytes. Say so, instead of failing with a bare ENOENT.
+    if (Buffer.byteLength(socket) > 100) {
+      throw new Error(`socket path is too long (${Buffer.byteLength(socket)} bytes): set FLEET_TEST_TMPDIR to a short directory, e.g. /home/<you>/ft`);
+    }
     await new Promise<void>((resolve, reject) => {
       server.once("error", reject);
       server.listen(socket, resolve);

@@ -285,8 +285,9 @@ tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are r
 and a set but unusable value fails.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute bda9141.
-It does not run the mutation check. For that check, set `FLEET_TEST_TMPDIR` to a short directory such as
-`~/m`: under the default, socket paths can get too long. The check runs the unmutated suite first and stops if
+It does not run the mutation check. The managed tests bind a real Unix socket, whose path is limited to about
+107 bytes, so CI sets `FLEET_TEST_TMPDIR` to a short directory, and so should you when the checkout path is long. The
+mutation check needs the same: set it to a short directory such as `~/m`. The check runs the unmutated suite first and stops if
 that fails. A mutant counts as killed when a completed run reports a failed test. Crashes, timeouts,
 and suite setup failures are inconclusive and make the command exit nonzero. Run the tests with
 `umask 022`. The plugin and meute checkouts, and the

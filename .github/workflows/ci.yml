@@ -37,6 +37,10 @@ jobs:
           git init -q "$RUNNER_TEMP/meute"
           git -C "$RUNNER_TEMP/meute" fetch -q --depth 1 https://github.com/bearyjd/meute "$MEUTE_SHA"
           git -C "$RUNNER_TEMP/meute" checkout -q FETCH_HEAD
+      # The managed tests bind a real Unix socket, whose path cannot be longer than about 107 bytes,
+      # so the test root must sit under a short directory, not under the checkout.
       - run: npm test
+        env:
+          FLEET_TEST_TMPDIR: ${{ runner.temp }}/ft
         env:
           MEUTE_SOURCE_DIR: ${{ runner.temp }}/meute
