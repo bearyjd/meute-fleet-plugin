@@ -24,7 +24,6 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Docs
 
-
 - Added this changelog and [docs/ROADMAP.md](docs/ROADMAP.md), linked from the README ("Project status"); the docs
   tests fail if either is missing or the README stops linking them.
 - Brought the README, OVERVIEW, WHY and INSTALL up to date with `main`: tested versions, the "Allow dismiss and

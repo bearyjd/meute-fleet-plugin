@@ -10,6 +10,10 @@ set -euo pipefail
 umask 022
 
 PASEO_VERSION="${PASEO_VERSION:-0.20.2}"
+if ! [[ "$PASEO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+  echo "PASEO_VERSION must be a plain version such as 0.20.2" >&2
+  exit 1
+fi
 MEUTE_SHA=bda914173f82c08d977ea8e86979e5c26b647eb8
 PORT="${LOAD_TEST_PORT:-16767}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
