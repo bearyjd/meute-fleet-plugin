@@ -320,6 +320,11 @@ Tried on 2026-12-04, against the fixture data:
 - 0.18.1: the plugin loaded (`running`, `Plugin ready`); the screen was not opened.
 - 0.19.1, install run (2026-12-06): INSTALL.md steps 1 to 7 in a throwaway Ubuntu 24.04 container with Meute at
   `bda9141`; no `claude` or `codex`, VPN, timers or reports (see INSTALL.md).
+- 0.20.2, install run (2026-12-11): INSTALL.md steps 1 to 7 plus update and remove in a throwaway Ubuntu 24.04
+  container, plugin `45cf4a9`, Meute at `bda9141`; the plugin loaded and the inbox, readiness, health and settings
+  screens worked. The run found nine problems in INSTALL.md, now corrected. Same limits as before (no `claude`,
+  `codex`, VPN, timers, reports or `gh`); managed controls on, dismiss and resolve, and updating to a different commit
+  were not tried.
 - Not checked on any version: a configured readiness record, a healthy fleet, real Meute data, a phone, a dedicated-user
   deployment with real fleet data.
   0.17.x has not been loaded.

@@ -24,6 +24,11 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Docs
 
+- INSTALL.md corrected after a second clean-container run on Paseo 0.20.2 (2026-12-11): where the plugin settings are,
+  the `Allow plugin in this app?` prompt and first-run wizard, `set-password` needing a real interactive terminal, the
+  `PASEO_PASSWORD` route (works, but `config get` still shows `"set": false`), how to check that a client with no
+  password is refused, the dry run failing without `claude` or `codex`, and that `plugin remove` deletes saved settings.
+
 - Added this changelog and [docs/ROADMAP.md](docs/ROADMAP.md), linked from the README ("Project status"); the docs
   tests fail if either is missing or the README stops linking them.
 - Brought the README, OVERVIEW, WHY and INSTALL up to date with `main`: tested versions, the "Allow dismiss and
