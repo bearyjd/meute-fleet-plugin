@@ -16,6 +16,12 @@ file was reconstructed from `git log` and the merged pull requests only.
   (Meute #94). Live rows are never dropped by the 200-row cap, and an unknown run phase becomes a neutral row with no
   actions. Known limit: after a user-manager restart a dead run can read `running` for up to 30 seconds.
 
+### Changed
+
+- Support for Paseo 0.20.x: `requirements.paseo` is `>=0.17.0 <0.21.0` and `@getpaseo/plugin` is 0.20.2 (the daemon
+  that refused the plugin was 0.20.2). Loaded and screen-checked on a throwaway 0.20.2 daemon; no code change was
+  needed. `scripts/load-test.sh` takes `PASEO_VERSION` from the environment (default 0.20.2).
+
 ### Docs
 
 - Added this changelog and [docs/ROADMAP.md](docs/ROADMAP.md), linked from the README ("Project status"); the docs

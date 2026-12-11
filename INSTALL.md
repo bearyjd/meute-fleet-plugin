@@ -7,7 +7,7 @@ one unix user that runs Meute and its own Paseo daemon, and nothing else.
 0.19.1, Meute at `bda9141`, this plugin at `4f5b451`). That run had no `claude` or `codex`, no VPN (the container's own
 address stood in for `<VPN_IP>`), no armed timers and no reports, so it did not cover real runs, `gh`, the VPN
 restrictions or the update and remove sections. The plugin has otherwise been tried only against sample data: on Paseo 0.19.1,
-and a 0.19.3 load check; 0.18.1 only loaded (see the README). Please report anything that does not work.
+a 0.19.3 load check and a 0.20.2 load check (the install steps themselves were run on 0.19.1 only); 0.18.1 only loaded (see the README). Please report anything that does not work.
 
 Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the full
 40-character ID of the commit of this repository you have reviewed.
@@ -101,7 +101,7 @@ Do not run `meute tui` in this checkout: it creates `tui/.venv`, and the plugin 
 ## 3. Install Paseo for this user
 
 ```sh
-npm install --prefix "$HOME/paseo-cli" @getpaseo/cli@0.19.1
+npm install --prefix "$HOME/paseo-cli" @getpaseo/cli@0.20.2
 export PATH="$HOME/paseo-cli/node_modules/.bin:$PATH"
 paseo --version
 ```

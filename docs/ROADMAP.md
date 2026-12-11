@@ -8,7 +8,7 @@ There are no tagged releases and versions are not assigned (see [CHANGELOG.md](.
 Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a findings inbox
 with state, severity and repo filters; a finding view; readiness; health and run status; and optional, off-by-default
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
-2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.20.0` and is tested against Meute `bda9141`.
+2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.21.0` (loaded and screen-checked on 0.20.2 on 2026-12-10) and is tested against Meute `bda9141`.
 
 ## In progress / in review (not released)
 
@@ -16,9 +16,9 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   mutation check, and Meute's side a real-systemd container run. Not yet exercised: the Meute listener dying together
   with the user manager and restarting, and a stop issued during the up-to-30-second window after a user-manager restart
   in which a dead run still reads `running`.
-- Open pull requests (checked on 2026-12-08): two Renovate dependency updates, #41 (`@getpaseo/plugin` 0.20.1, which
-  is outside the supported range `<0.20.0`) and #43 (`typescript-eslint` 8.75.0). The Renovate dependency dashboard,
-  issue #6, is open.
+- Open pull requests (checked on 2026-12-08): two Renovate dependency updates, #41 (`@getpaseo/plugin` 0.20.1, which the
+  Paseo 0.20 support change supersedes with 0.20.2, so #41 is to be closed) and #43 (`typescript-eslint` 8.75.0). The
+  Renovate dependency dashboard, issue #6, is open.
 
 ## Planned / open
 
