@@ -1,12 +1,12 @@
 # meute-fleet: Paseo plugin for Meute
 
-An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x to 0.20.x
-(`requirements.paseo: ">=0.17.0 <0.21.0"`). [Finding decisions](#dismiss-and-resolve-off-by-default)
+An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x to 0.21.x
+(`requirements.paseo: ">=0.17.0 <0.22.0"`). [Finding decisions](#dismiss-and-resolve-off-by-default)
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, both off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
 Tested against Meute commit `bda9141` (the pin in CI and in `scripts/load-test.sh`; other commits are untested here).
-Paseo: loaded and used on 0.19.1, 0.19.3 and 0.20.2, loaded only on 0.18.1, never loaded on 0.17.x; details under
+Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18.1, never loaded on 0.17.x; details under
 [Load into a LOCAL dev Paseo](#load-into-a-local-dev-paseo).
 
 ## Threat model (read this before installing)
@@ -294,11 +294,11 @@ directories above them, must not be group-writable; otherwise tests fail.
 
 ## Load into a LOCAL dev Paseo
 
-`scripts/load-test.sh` installs Paseo 0.20.2 (or `PASEO_VERSION`) into a new directory under `$HOME`, starts a separate daemon on
+`scripts/load-test.sh` installs Paseo 0.21.1 (or `PASEO_VERSION`) into a new directory under `$HOME`, starts a separate daemon on
 `127.0.0.1:16767` (`LOAD_TEST_PORT`) with its own HOME and the relay off, installs this checkout's committed HEAD,
 prints the plugin's state and logs, and removes its directory when you press Enter (`KEEP=1` keeps it; browser
 site data stays). It needs git, Node 22.16 or newer with npm, `setsid` (util-linux), and access to the npm registry and GitHub. It is not a sandbox: plugins
-and npm install scripts run as your user, and the test daemon has no password while it is up. Paseo 0.19 and later build in tunnel features (not re-checked on 0.20), so whoever can control
+and npm install scripts run as your user, and the test daemon has no password while it is up. Paseo 0.19 and later build in tunnel features (not re-checked on 0.20 or 0.21), so whoever can control
 that daemon could also expose it to the internet.
 
 Tried on 2026-12-04, against the fixture data:
@@ -317,6 +317,18 @@ Tried on 2026-12-04, against the fixture data:
   read `Unhealthy` with the lock, queue and log lines. Not repeated on 0.20: dismiss and resolve, managed run
   controls, the install run, a browser other than the Paseo built-in one. The daemon log had two `ws_slow_request`
   warnings and no plugin errors. 0.20.3 was not tried.
+- 0.21.1 (2026-12-12, with the SDK `@getpaseo/plugin` at 0.21.1, run by `scripts/load-test.sh` with `PASEO_VERSION=0.21.1`;
+  the plugin code is unchanged from 0.20): with the manifest still at `<0.21.0` the daemon refused the install ("requires
+  Paseo >=0.17.0 <0.21.0. Your daemon is 0.21.1"); with it at `<0.22.0` the plugin loaded (`running`, `Loading plugin`,
+  `Plugin ready`). In the web UI served by that daemon (the plugin source path shown was the throwaway directory): after
+  the plugin trust prompt, the "Meute Fleet" sidebar row opened the screen; the plugin settings page rendered and saved
+  MEUTE_ROOT and the meute binary path (still set after a reload); the inbox listed the 4 fixture findings; a finding
+  showed its report text as plain text; readiness read `NOT CONFIGURED` (no record set); health and run status read
+  `Unhealthy` with the lock, queue and log lines. The daemon log had one `ws_slow_request` warning and no plugin
+  errors; the daemon stopped on request and its port closed. Not checked on 0.21: dismiss and resolve, managed run
+  controls, a configured readiness record, real Meute data, a phone, the install run, a browser other than the Paseo
+  built-in one. The `@getpaseo/plugin` type surface 0.20.3 to 0.21.1 was diffed: additions only for what this plugin
+  imports.
 - 0.18.1: the plugin loaded (`running`, `Plugin ready`); the screen was not opened.
 - 0.19.1, install run (2026-12-06): INSTALL.md steps 1 to 7 in a throwaway Ubuntu 24.04 container with Meute at
   `bda9141`; no `claude` or `codex`, VPN, timers or reports (see INSTALL.md).
@@ -329,7 +341,7 @@ Tried on 2026-12-04, against the fixture data:
   deployment with real fleet data.
   0.17.x has not been loaded.
 
-To do it by hand instead, on a dev machine with Paseo 0.17.x to 0.20.x, using a throwaway home and a fixture root, never your real state:
+To do it by hand instead, on a dev machine with Paseo 0.17.x to 0.21.x, using a throwaway home and a fixture root, never your real state:
 
 ```
 export PASEO_HOME=$(mktemp -d)           # temp daemon state; every paseo command below must run in this shell
@@ -397,7 +409,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 13. **Client staleness (low)**: on iOS the `inactive` app state (control centre, app switcher) keeps polling; an
     open finding detail never ages (it shows "as of" only, it is not marked stale); on resume, one frame of old
     data is drawn before it is marked stale.
-14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 app) (19.2.3
+14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
     and 0.86.3), and `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
     The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).

@@ -9,7 +9,8 @@ ran the update and remove commands (updating to the same commit only; not to a d
 first run used Paseo 0.19.1 and plugin `4f5b451`. Neither run had `claude` or `codex`, a VPN (the container's own address
 stood in for `<VPN_IP>`), armed timers, reports or `gh`, so they did not cover real runs, the VPN restrictions, the
 check from outside your network, managed run controls switched on, or dismiss and resolve. Beyond these runs the plugin has
-been tried only against sample data (see the README). Please report anything that does not work.
+been tried only against sample data (see the README). The `@getpaseo/cli` pin in step 3 is 0.21.1, which got a load check
+only, not these install steps (they ran on 0.19.1 and 0.20.2). Please report anything that does not work.
 
 Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the full
 40-character ID of the commit of this repository you have reviewed.
@@ -106,7 +107,7 @@ Do not run `meute tui` in this checkout: it creates `tui/.venv`, and the plugin 
 ## 3. Install Paseo for this user
 
 ```sh
-npm install --prefix "$HOME/paseo-cli" @getpaseo/cli@0.20.2
+npm install --prefix "$HOME/paseo-cli" @getpaseo/cli@0.21.1
 export PATH="$HOME/paseo-cli/node_modules/.bin:$PATH"
 paseo --version
 ```
