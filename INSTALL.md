@@ -3,11 +3,13 @@
 This sets up the supported deployment described in the [threat model](README.md#threat-model-read-this-before-installing):
 one unix user that runs Meute and its own Paseo daemon, and nothing else.
 
-**Status: steps 1 to 7 were run once, on 2026-12-06, in a throwaway Ubuntu 24.04 container** (systemd, Node 22.16, Paseo
-0.19.1, Meute at `bda9141`, this plugin at `4f5b451`). That run had no `claude` or `codex`, no VPN (the container's own
-address stood in for `<VPN_IP>`), no armed timers and no reports, so it did not cover real runs, `gh`, the VPN
-restrictions or the update and remove sections. The plugin has otherwise been tried only against sample data: on Paseo 0.19.1,
-a 0.19.3 load check and a 0.20.2 load check (the install steps themselves were run on 0.19.1 only); 0.18.1 only loaded (see the README). Please report anything that does not work.
+**Status: steps 1 to 7 were run on 2026-12-06 and again on 2026-12-11, each in a throwaway Ubuntu 24.04 container.** The
+second run used systemd, Node 22.24, Paseo 0.20.2 (app 0.20.3), Meute at `bda9141` and this plugin at `45cf4a9`, and also
+ran the update and remove commands (updating to the same commit only; not to a different one, and not a reinstall). The
+first run used Paseo 0.19.1 and plugin `4f5b451`. Neither run had `claude` or `codex`, a VPN (the container's own address
+stood in for `<VPN_IP>`), armed timers, reports or `gh`, so they did not cover real runs, the VPN restrictions, the
+check from outside your network, managed run controls switched on, or dismiss and resolve. Beyond these runs the plugin has
+been tried only against sample data (see the README). Please report anything that does not work.
 
 Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the full
 40-character ID of the commit of this repository you have reviewed.
@@ -72,6 +74,9 @@ cp repos.yaml repos.local.yaml
 ./bin/run.sh daily --dry-run
 ```
 
+Until `claude` or `codex` is installed and signed in, the dry run stops with `preflight: the 'claude' CLI is not on PATH`
+(exit 1), so there is nothing to look over yet. It still leaves a lock-info file behind (see step 7).
+
 **Set a limit before arming anything.** In `repos.local.yaml`, under `policy:`, set `weekly_runs` or
 `weekly_cost_usd` (one, not both). Prefer `weekly_runs`: the cost limit does not count Codex runs.
 
@@ -112,12 +117,18 @@ Configure the daemon **before** starting it for the first time:
 paseo daemon config set daemon.listen "<VPN_IP>:6768"
 paseo daemon config set daemon.relay.enabled false
 paseo daemon config set pluginsEnabled true
-paseo daemon set-password   # needs a real terminal: it prompts for the password and fails when run from a script
+paseo daemon set-password   # needs an interactive terminal: it prompts for the password
 paseo daemon config get daemon.auth.password   # must show "set": true
 ```
 
-Without a terminal the command suggests setting `PASEO_PASSWORD` in the daemon's environment instead. That route was not
-tried here; whichever you use, do not continue until the daemon rejects a client that has no password.
+Type it in a real interactive terminal. Run from a script or a pipe it fails (`needs a terminal`), and wrapped in
+`script` with piped input it printed an error screen, exited 0 and left no password set, so always check the next line.
+The command also suggests setting `PASEO_PASSWORD` in the daemon's environment instead. That route worked in a test (a
+client with no password got `Password required`, a wrong one `Incorrect password`), but `daemon config get
+daemon.auth.password` then still shows `"set": false`, so the check below cannot pass on that route, and the unit in
+step 4 has no `Environment=` line for it. If you use it, add the variable to the service yourself and check by trying to
+connect with a different `PASEO_HOME` (see step 7). Whichever you use, do not continue until the daemon rejects a client
+that has no password.
 
 **Do not continue unless it shows `"set": true`.** `"value": "[redacted]"` appears even when no password is set. A daemon without one lets anyone who can reach the port control it.
 
@@ -177,7 +188,8 @@ The plugin should show `running` with no error. Install no other plugins on this
 ## 6. Connect and configure
 
 In the Paseo app, add this daemon as a host using its direct address `<VPN_IP>:6768` and the password, over the
-tailnet or VPN. Then open Settings, Meute Fleet, for that host:
+tailnet or VPN. The app then asks `Allow plugin in this app?` for Meute Fleet: choose Allow. A first-run setup wizard may
+also appear; Escape dismisses it. Then open Settings, choose that host, open Plugins, and click the Meute Fleet card:
 
 | Setting | Value |
 |---|---|
@@ -187,7 +199,10 @@ tailnet or VPN. Then open Settings, Meute Fleet, for that host:
 | readiness record, owner policy | optional; without them readiness reads `NOT CONFIGURED` |
 | PATH for meute | optional; leave empty to use `/usr/local/bin:/usr/bin:/bin` |
 | Allow dismiss and resolve | off unless you want it; read [what it allows](README.md#dismiss-and-resolve-off-by-default) first |
-| Allow managed run controls | off unless you want it; needs a Meute build with the managed API (in Meute main from `1efd82c`; commit `bda9141` lacks it) and a private token file. Read [what it allows](README.md#managed-run-controls-off-by-default) first |
+| Allow managed run controls | off unless you want it (while off, Health & run shows no managed section at all); needs a Meute build with the managed API (in Meute main from `1efd82c`; commit `bda9141` lacks it) and a private token file. Read [what it allows](README.md#managed-run-controls-off-by-default) first |
+
+The Meute Fleet row in the sidebar only opened the screen after a project had been added on that host; on an empty
+"open project" page, clicking it did nothing.
 
 ## 7. Check it
 
@@ -200,7 +215,9 @@ tailnet or VPN. Then open Settings, Meute Fleet, for that host:
   `chmod -R go-w "$HOME/meute"`.
 - `ss -ltn` shows port 6768 only on `<VPN_IP>`, never `0.0.0.0` or `[::]`. A separate internal port on `127.0.0.1` is
   expected.
-- Adding the host without the password is refused.
+- Adding the host without the password is refused: the app says `Password required`. Do not use `paseo --host <VPN_IP>:6768 ls`
+  as the check: run as this user on the same machine it succeeds without a password, because it uses the credential file
+  in `~/.paseo`. Try it with a different `PASEO_HOME` instead, which gives `Password required`.
 - From a machine outside your tailnet or VPN, the port does not answer. Every device your VPN's rules allow can reach
   it, so restrict those rules.
 
@@ -221,7 +238,8 @@ Update the plugin only to a commit you have reviewed. With `--ref` it applies **
 paseo plugin update meute-fleet --ref <PLUGIN_COMMIT> --home "$HOME/.paseo"
 ```
 
-To uninstall it: `paseo plugin remove meute-fleet --home "$HOME/.paseo"`.
+To uninstall it: `paseo plugin remove meute-fleet --home "$HOME/.paseo"`. This also deletes the plugin's saved settings,
+so a later reinstall needs them entered again.
 
 To move to a newer Meute commit you have reviewed (the checkout is not on a branch, so `git pull` does not work):
 
