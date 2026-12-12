@@ -16,8 +16,9 @@ file was reconstructed from `git log` and the merged pull requests only.
   `bin/meute` moved from 108 to 117 (the statement is unchanged; `bin/run.sh:54` and `lib/health.sh:61-62` did not move).
   The captured `findings --all --json` fixture, re-captured from the fixture root at `c75bb4a`, is byte-identical;
   the readiness and health fixtures were not recaptured. The managed API is now in the pinned commit, so the docs say
-  so. At the new pin the real-Meute tests passed; managed controls were exercised against the real API only read-only,
-  and the real-systemd container check covered Meute `8932353`. The INSTALL.md steps were not re-run at `c75bb4a`.
+  so. At the new pin the real-Meute tests passed. Separately, the managed API was read only (session and run list, read-only
+  token) on one real host running Meute `ba66c38`, and the real-systemd container check covered Meute `8932353`; neither
+  was run at `c75bb4a`. The INSTALL.md steps were not re-run at `c75bb4a`.
 
 ### Added
 

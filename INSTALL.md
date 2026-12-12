@@ -57,7 +57,7 @@ The `umask 022` matters: the plugin refuses a Meute tree that its group or other
 ```sh
 git clone https://github.com/bearyjd/meute "$HOME/meute"
 cd "$HOME/meute"
-git checkout c75bb4a   # the commit this plugin is tested against; others are untested here
+git checkout c75bb4a   # the commit this plugin's tests run against; the install steps below were not run at it, and other commits are untested here
 ```
 
 Install `claude` and/or `codex` for this user following their own instructions, and sign in.

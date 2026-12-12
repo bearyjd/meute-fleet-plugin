@@ -86,7 +86,7 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 ## Managed run controls (off by default)
 
 **This needs a Meute build that has the managed API. It is in Meute's main branch from `1efd82c` (Meute pull request
-#94), and the Meute commit this plugin's tests run against, `c75bb4a`, includes it.** On an older Meute the section reports that managed controls are not available. What was observed: the plugin's real-Meute tests passed at `c75bb4a`; the managed controls were exercised against the real API only read-only (listing), on one real host; the real-systemd container check covered Meute `8932353`, not `c75bb4a`. Start, stop and reconcile against a real Meute have not been run at `c75bb4a`.
+#94), and the Meute commit this plugin's tests run against, `c75bb4a`, includes it.** On an older Meute the section reports that managed controls are not available. What was observed: the plugin's real-Meute tests passed at `c75bb4a`; the managed API was read only through its session and run-list calls, with a read-only token, on one real host running Meute `ba66c38` (not `c75bb4a`); the real-systemd container check covered Meute `8932353`, not `c75bb4a`. Start, stop and reconcile against a real Meute have not been run at `c75bb4a`.
 
 Turn on "Allow managed run controls" in the settings. The setting is checked on every call, the list included. While
 it is off the four managed RPCs answer `disabled` before anything else happens: the connection file with the token is
@@ -267,7 +267,7 @@ python3 scripts/mutation-check.py   # mutants of the guards, each run against th
 ```
 
 `tests/fixtures/captured/` holds real Meute output: `findings --all --json` (captured at bda9141, re-captured at c75bb4a from the fixture root and byte-identical); `readiness validate`
-ready/pending/invalid and `health` from 2840bdb, not recaptured (the files behind them did not change between bda9141 and c75bb4a). `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
+ready/pending/invalid and `health` from 2840bdb, not recaptured (the readiness and health files did not change between bda9141 and c75bb4a; files health sources changed only in functions it does not call, and `meute health` gave the same output at both commits on the fixture root). `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
 a temp dir, run every read RPC against, and hash (path, mode, size, mtime in ns, content, link count) before and after. The
 proof also hashes ctime and inode (so xattr, chmod round trips and restored-mtime rewrites show), the root's parent
 and a sibling directory, flags top-level entries added to the temp dirs (`os.tmpdir()` and `/tmp`) and any file in
