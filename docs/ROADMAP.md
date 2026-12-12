@@ -16,9 +16,9 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   mutation check, and Meute's side a real-systemd container run. Not yet exercised: the Meute listener dying together
   with the user manager and restarting, and a stop issued during the up-to-30-second window after a user-manager restart
   in which a dead run still reads `running`.
-- Open pull requests (checked on 2026-12-08): two Renovate dependency updates, #41 (`@getpaseo/plugin` 0.20.1, which the
-  Paseo 0.20 support change supersedes with 0.20.2, so #41 is to be closed) and #43 (`typescript-eslint` 8.75.0). The
-  Renovate dependency dashboard, issue #6, is open.
+- Open pull requests (checked on 2026-12-12): two Renovate dependency updates, #48 (`@getpaseo/plugin` 0.21.1, which
+  the Paseo 0.21 support change makes redundant, so #48 is to be closed) and #50 (`eslint` 10.17.0). The Renovate
+  dependency dashboard, issue #6, is open.
 
 ## Planned / open
 

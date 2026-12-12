@@ -409,7 +409,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 13. **Client staleness (low)**: on iOS the `inactive` app state (control centre, app switcher) keeps polling; an
     open finding detail never ages (it shows "as of" only, it is not marked stale); on resume, one frame of old
     data is drawn before it is marked stale.
-14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 app) (19.2.3
+14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
     and 0.86.3), and `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
     The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).
