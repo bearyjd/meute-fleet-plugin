@@ -18,6 +18,10 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- Support for Paseo 0.21.x: `requirements.paseo` is `>=0.17.0 <0.22.0` and `@getpaseo/plugin` is 0.21.1. Loaded and
+  screen-checked on a throwaway 0.21.1 daemon (settings, inbox, finding view, readiness, health and run); no code change
+  was needed. Dismiss and resolve, managed run controls, a configured readiness record, real data and a phone were not
+  checked. `scripts/load-test.sh` now defaults to 0.21.1.
 - Support for Paseo 0.20.x: `requirements.paseo` is `>=0.17.0 <0.21.0` and `@getpaseo/plugin` is 0.20.2 (the daemon
   that refused the plugin was 0.20.2). Loaded and screen-checked on a throwaway 0.20.2 daemon; no code change was
   needed. `scripts/load-test.sh` takes `PASEO_VERSION` from the environment (default 0.20.2).

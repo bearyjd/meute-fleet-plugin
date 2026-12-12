@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Loads this plugin into a throwaway Paseo daemon (PASEO_VERSION, default 0.20.2), against fixture data only.
+# Loads this plugin into a throwaway Paseo daemon (PASEO_VERSION, default 0.21.1), against fixture data only.
 # Its files, npm cache included, live in one new directory under $HOME, removed on exit
 # (KEEP=1 keeps it). The daemon gets its own HOME, paseo home and port, listens on
 # 127.0.0.1 only, relay off.
@@ -9,7 +9,7 @@
 set -euo pipefail
 umask 022
 
-PASEO_VERSION="${PASEO_VERSION:-0.20.2}"
+PASEO_VERSION="${PASEO_VERSION:-0.21.1}"
 if ! [[ "$PASEO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "PASEO_VERSION must be a plain version such as 0.20.2" >&2
   exit 1
