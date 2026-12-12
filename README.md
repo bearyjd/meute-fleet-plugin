@@ -53,7 +53,7 @@ in review and open: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
 
-A **Fleet** screen (sidebar item plus screen) with four sections:
+A **Fleet** screen (sidebar item plus screen) with four read sections and a Settings section:
 
 | Section | Source | Poll |
 |---|---|---|
@@ -61,6 +61,8 @@ A **Fleet** screen (sidebar item plus screen) with four sections:
 | Finding: the report excerpt as escaped plain text | `reports/<repo>/<name>.md` read directly, never `meute show` (which marks the report read) | on open |
 | Readiness: per-check status, pending vs ready, fail-closed wording | `meute readiness validate` JSON | 60 s |
 | Health & run: healthy/unhealthy, lock holder, recent log lines, queue size | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json` | 60 s / 10 s |
+
+The fifth chip, **Settings**, embeds the same form and the same settings store as Settings > Plugins > Meute Fleet (saving in one is saving in the other; both opt-ins stay off by default). It exists because a plugin screen has no way to navigate to a settings page; the Command Center item "Meute Fleet: open settings" is meant to open the settings screen itself (tested against the SDK types; not yet opened on a host).
 
 Polling runs only while the section is mounted and the app is in the foreground, one loop per section (a Refresh
 during a call queues one re-run), and backs off exponentially (cap 120 s) after failures. Every section shows

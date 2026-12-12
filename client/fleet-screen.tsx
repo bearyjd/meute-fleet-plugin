@@ -1,4 +1,5 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
+import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { Chip } from "./common";
@@ -6,16 +7,19 @@ import { FindingDetail } from "./finding-detail";
 import { Inbox } from "./inbox";
 import { Readiness } from "./readiness";
 import { HealthAndRun } from "./run";
+import { FleetSettings } from "./settings-screen";
 
-type Section = "inbox" | "finding" | "readiness" | "run";
+type Section = "inbox" | "finding" | "readiness" | "run" | "settings";
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "inbox", label: "Inbox" },
   { id: "finding", label: "Finding" },
   { id: "readiness", label: "Readiness" },
   { id: "run", label: "Health & run" },
+  { id: "settings", label: "Settings" },
 ];
 
-export function FleetScreen({ theme, layout }: PluginScreenProps) {
+export function FleetScreen(props: PluginScreenProps) {
+  const { theme, layout } = props;
   const [section, setSection] = useState<Section>("inbox");
   const [selected, setSelected] = useState<string | null>(null);
   const compact = layout.compact;
@@ -41,6 +45,14 @@ export function FleetScreen({ theme, layout }: PluginScreenProps) {
         ) : null}
         {section === "readiness" ? <Readiness theme={theme} compact={compact} /> : null}
         {section === "run" ? <HealthAndRun theme={theme} compact={compact} /> : null}
+        {section === "settings" ? (
+          <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
+            <Text style={{ color: theme.colors.foregroundMuted }}>
+              These are the same settings as Settings &gt; Plugins &gt; Meute Fleet.
+            </Text>
+            <FleetSettings {...props} />
+          </ScrollView>
+        ) : null}
       </View>
     </View>
   );
