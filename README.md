@@ -5,7 +5,7 @@ An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https:
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, both off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
-Tested against Meute commit `bda9141` (the pin in CI and in `scripts/load-test.sh`; other commits are untested here).
+Tested against Meute commit `c75bb4a` (the pin in CI and in `scripts/load-test.sh`; other commits are untested here).
 Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18.1, never loaded on 0.17.x; details under
 [Load into a LOCAL dev Paseo](#load-into-a-local-dev-paseo).
 
@@ -29,7 +29,7 @@ Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18
   daemon can use it, and triage and community tasks feed other people's issue and pull request text into reports.
 - **No separate-user or group layout.** An earlier draft proposed a separate operator user reading the fleet's
   data through a group (`state/`, `reports/` group-readable). That cannot work: meute sets `umask 077`
-  (`bin/meute:108`, `bin/run.sh:54`) and adds no group bits, so every report and state file it writes is 0600 and a
+  (`bin/meute:117`, `bin/run.sh:54`) and adds no group bits, so every report and state file it writes is 0600 and a
   second uid sees every section as `unavailable`.
 - **A paired device is the operator.** Paseo gives plugins no caller identity: every client with
   `daemon.manage` can call these RPCs and can already install plugins (arbitrary code as the daemon user).
@@ -86,7 +86,7 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 ## Managed run controls (off by default)
 
 **This needs a Meute build that has the managed API. It is in Meute's main branch from `1efd82c` (Meute pull request
-#94), and the Meute commit this plugin's other tests run against, `bda9141`, does not have it.** Without it the section reports that managed controls are not available.
+#94), and the Meute commit this plugin's tests run against, `c75bb4a`, includes it.** On an older Meute the section reports that managed controls are not available. What was observed: the plugin's real-Meute tests passed at `c75bb4a`; the managed API was read only through its session and run-list calls, with a read-only token, on one real host running Meute `ba66c38` (not `c75bb4a`); the real-systemd container check covered Meute `8932353`, not `c75bb4a`. Start, stop and reconcile against a real Meute have not been run at `c75bb4a`.
 
 Turn on "Allow managed run controls" in the settings. The setting is checked on every call, the list included. While
 it is off the four managed RPCs answer `disabled` before anything else happens: the connection file with the token is
@@ -266,8 +266,8 @@ MEUTE_SOURCE_DIR=/path/to/meute npm test   # also runs the real-meute tests (cop
 python3 scripts/mutation-check.py   # mutants of the guards, each run against the full suite in a throwaway copy
 ```
 
-`tests/fixtures/captured/` holds real Meute output: `findings --all --json` from bda9141; `readiness validate`
-ready/pending/invalid and `health` from 2840bdb, not recaptured. `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
+`tests/fixtures/captured/` holds real Meute output: `findings --all --json` (captured at bda9141, re-captured at c75bb4a from the fixture root and byte-identical); `readiness validate`
+ready/pending/invalid and `health` from 2840bdb, not recaptured (the readiness and health files did not change between bda9141 and c75bb4a; files health sources changed only in functions it does not call, and `meute health` gave the same output at both commits on the fixture root). `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
 a temp dir, run every read RPC against, and hash (path, mode, size, mtime in ns, content, link count) before and after. The
 proof also hashes ctime and inode (so xattr, chmod round trips and restored-mtime rewrites show), the root's parent
 and a sibling directory, flags top-level entries added to the temp dirs (`os.tmpdir()` and `/tmp`) and any file in
@@ -285,7 +285,7 @@ under `FLEET_TEST_TMPDIR` and gives each mutant a throwaway HOME outside the tes
 tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are reported as skipped with the reason,
 and a set but unusable value fails.
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute bda9141.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute c75bb4a.
 It does not run the mutation check. The managed tests bind a real Unix socket, whose path is limited to about
 107 bytes, so CI sets `FLEET_TEST_TMPDIR` to a short directory, and so should you when the checkout path is long. The
 mutation check needs the same: set it to a short directory such as `~/m`. The check runs the unmutated suite first and stops if

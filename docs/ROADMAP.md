@@ -8,7 +8,7 @@ There are no tagged releases and versions are not assigned (see [CHANGELOG.md](.
 Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a findings inbox
 with state, severity and repo filters; a finding view; readiness; health and run status; a Settings chip on the Fleet screen (the same form as Settings > Plugins > Meute Fleet) and a "Meute Fleet: open settings" Command Center item; and optional, off-by-default
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
-2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.22.0` (loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12) and is tested against Meute `bda9141`.
+2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.22.0` (loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12) and is tested against Meute `c75bb4a`.
 
 ## In progress / in review (not released)
 
@@ -34,7 +34,7 @@ Known limits to fix or accept (source: README, Known limits):
 - The plugin shows one Meute checkout per configured host, and decides one finding at a time. Promote, claim and run
   control are not in the plugin (a later decision, none made). Source: WHY.md "What it does not do yet",
   docs/proposals/dismiss-resolve.md.
-- Meute commits other than `bda9141` are untested; moving the pin has been its own pull request each time (#32).
+- Meute commits other than `c75bb4a` are untested; moving the pin has been its own pull request each time (#32). The install steps were last run at `bda9141` and not at `c75bb4a`.
   Source: INSTALL.md, README.
 
 Not yet verified anywhere (source: owner's status; README and INSTALL say the same where noted):

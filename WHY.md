@@ -17,7 +17,7 @@ new problems:
 
 ## How it is addressed
 
-Two pieces, with separate jobs. This describes Meute at commit `bda9141`, which the plugin is tested against.
+Two pieces, with separate jobs. This describes Meute at commit `c75bb4a`, which the plugin is tested against. A run is refused when a managed run holds the fleet (`bin/run.sh` exits 18) in fleets that use managed mode.
 
 **[Meute](https://github.com/bearyjd/meute) does the work.** It takes one unit of work from a queue across your
 repositories, runs it in a separate Git worktree, and exits. Your cron or systemd timers schedule it.
@@ -32,7 +32,7 @@ repositories, runs it in a separate Git worktree, and exits. Your cron or system
 - `meute health` reports the ways a fleet stops silently.
 
 **This plugin shows findings, health and run status in Paseo**, so checking those does not need a shell on that
-machine. You can also let it dismiss or resolve a finding, and, with a separate setting and a Meute build that has the managed API (in Meute main from `1efd82c`; the commit above lacks it), start, stop and reconcile managed host runs. Scratch branches and drafts are not shown.
+machine. You can also let it dismiss or resolve a finding, and, with a separate setting and a Meute build that has the managed API (in Meute main from `1efd82c`; the commit above has it), start, stop and reconcile managed host runs. Scratch branches and drafts are not shown.
 
 | Question | Where the plugin answers it |
 |---|---|

@@ -3,7 +3,7 @@
 This sets up the supported deployment described in the [threat model](README.md#threat-model-read-this-before-installing):
 one unix user that runs Meute and its own Paseo daemon, and nothing else.
 
-**Status: steps 1 to 7 were run on 2026-12-06 and again on 2026-12-11, each in a throwaway Ubuntu 24.04 container.** The
+**Status: steps 1 to 7 were run on 2026-12-06 and again on 2026-12-11, each in a throwaway Ubuntu 24.04 container, with Meute at `bda9141`, not at the `c75bb4a` that step 2 now checks out. They have not been re-run at `c75bb4a`.** The
 second run used systemd, Node 22.24, Paseo 0.20.2 (app 0.20.3), Meute at `bda9141` and this plugin at `45cf4a9`, and also
 ran the update and remove commands (updating to the same commit only; not to a different one, and not a reinstall). The
 first run used Paseo 0.19.1 and plugin `4f5b451`. Neither run had `claude` or `codex`, a VPN (the container's own address
@@ -57,7 +57,7 @@ The `umask 022` matters: the plugin refuses a Meute tree that its group or other
 ```sh
 git clone https://github.com/bearyjd/meute "$HOME/meute"
 cd "$HOME/meute"
-git checkout bda9141   # the commit this plugin is tested against; newer ones are untested here
+git checkout c75bb4a   # the commit this plugin's tests run against; the install steps below were not run at it, and other commits are untested here
 ```
 
 Install `claude` and/or `codex` for this user following their own instructions, and sign in.
@@ -200,7 +200,7 @@ also appear; Escape dismisses it. Then open Settings, choose that host, open Plu
 | readiness record, owner policy | optional; without them readiness reads `NOT CONFIGURED` |
 | PATH for meute | optional; leave empty to use `/usr/local/bin:/usr/bin:/bin` |
 | Allow dismiss and resolve | off unless you want it; read [what it allows](README.md#dismiss-and-resolve-off-by-default) first |
-| Allow managed run controls | off unless you want it (while off, Health & run shows no managed section at all); needs a Meute build with the managed API (in Meute main from `1efd82c`; commit `bda9141` lacks it) and a private token file. Read [what it allows](README.md#managed-run-controls-off-by-default) first |
+| Allow managed run controls | off unless you want it (while off, Health & run shows no managed section at all); needs a Meute build with the managed API (in Meute main from `1efd82c`; commit `c75bb4a` has it) and a private token file. Read [what it allows](README.md#managed-run-controls-off-by-default) first |
 
 The Meute Fleet row in the sidebar only opened the screen after a project had been added on that host; on an empty
 "open project" page, clicking it did nothing.
@@ -255,7 +255,7 @@ Then check your manifest against the new version, and fix what it rejects:
 cd "$HOME/meute" && ./bin/run.sh --validate
 ```
 
-A newer Meute can refuse an older manifest (bda9141 refuses some tool rules that the `repos.yaml` of 2840bdb allowed),
+A newer Meute can refuse an older manifest (bda9141 refuses some tool rules that the `repos.yaml` of 2840bdb allowed; whether `c75bb4a` refuses anything more was not checked),
 and `meute health` can stay quiet about it for days.
 
 Run any Git command in that checkout under `umask 022`, or the checks may refuse the files it writes.
