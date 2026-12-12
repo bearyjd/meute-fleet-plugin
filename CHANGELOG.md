@@ -11,6 +11,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Added
 
+- A Settings chip on the Fleet screen that embeds the same settings form and store as Settings > Plugins > Meute Fleet,
+  and a Command Center item "Meute Fleet: open settings". Screens cannot navigate to a settings page, so this is the
+  closest supported link. Settings semantics and defaults are unchanged.
 - Optional managed run controls (#42): list managed runs, and start from a staged selection, stop and reconcile,
   behind a new `allowManagedRuns` setting that is off by default and checked on every call. Needs Meute from `1efd82c`
   (Meute #94). Live rows are never dropped by the 200-row cap, and an unknown run phase becomes a neutral row with no
