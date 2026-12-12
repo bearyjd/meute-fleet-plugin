@@ -72,7 +72,8 @@ describe("managed run controls are documented as what they are", () => {
     ["needs the managed API Meute build", /needs a Meute build that has the managed API/],
     ["in Meute main from the merge commit", /in Meute's main branch from `1efd82c`/],
     ["pinned commit has it", /`c75bb4a`, includes it/],
-    ["says what was and was not exercised", /exercised against the real API only read-only/],
+    ["says what was and was not exercised", /read only through its session and run-list calls, with a read-only token, on one real host running Meute `ba66c38` \(not `c75bb4a`\)/],
+    ["says start, stop and reconcile were not run at the pin", /Start, stop and reconcile against a real Meute have not been run at `c75bb4a`/],
   ])("states: %s", (_label, pattern) => expect(managed).toMatch(pattern));
   it("the limit in the README is the one the code sends", () => {
     expect(read("server/managed.ts")).toContain("const LIST_LIMIT = 50;");
