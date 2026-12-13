@@ -88,6 +88,25 @@ describe("weekly budget over the managed API", () => {
     }
   });
 
+  it("never relays free-form text from a successful answer", async () => {
+    const box = await fixture((req, res) => {
+      if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read"] }));
+      res.end(JSON.stringify({ ...view, week: "/home/private", manifest: { kind: "cost", value: null } }));
+    });
+    expect(await readBudget(box.cfg)).toMatchObject({ ok: false, error: { code: "malformed" } });
+    const second = await fixture((_req, res) => res.end(JSON.stringify({
+      ok: true, changed: true, old: cost("5.00"), new: { kind: "cost", value: "/home/private/x" } })));
+    expect(await setBudget(second.cfg, { kind: "cost", amount: "1", expect: "none" }))
+      .toMatchObject({ ok: false, error: { code: "malformed" } });
+  });
+
+  it("never tells the operator to repeat a lost write", async () => {
+    const box = await fixture((_req, res) => { res.statusCode = 503; res.end("{}"); });
+    const result = await setBudget(box.cfg, { kind: "cost", amount: "1", expect: "none" });
+    expect(result).toMatchObject({ ok: false, error: { code: "unavailable" } });
+    expect(JSON.stringify(result)).not.toMatch(/safe|same request key/i);
+  });
+
   it("is off, touching nothing, unless managed controls are switched on", async () => {
     const box = await fixture((_req, res) => res.end("{}"));
     const off = { ...box.cfg, allowManagedRuns: false };
@@ -103,6 +122,8 @@ describe("weekly budget over the managed API", () => {
       { kind: "cost", amount: "-1", expect: "none" }, { kind: "cost", amount: "1.234", expect: "none" },
       { kind: "gold", amount: "1", expect: "none" }, { kind: "cost", amount: "1", expect: "" },
       { kind: "cost", amount: "1", expect: "cost:5" }, { kind: "cost", amount: "1", expect: "none", operator: "root" },
+      { kind: "cost", amount: "0", expect: "none" }, { kind: "runs", amount: "1.5", expect: "none" },
+      { kind: "runs", amount: "0", expect: "none" }, { kind: "cost", amount: "1", expect: "cost:" + "9".repeat(40) + ".00" },
     ]) expect(parse(bad)).toBe(false);
   });
 });

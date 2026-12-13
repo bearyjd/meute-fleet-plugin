@@ -52,7 +52,7 @@ const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
   "run-not-unconfirmed": ["run_not_unconfirmed", "That run is not awaiting reconciliation any more. Refresh the list."],
   "reconciliation-evidence-unavailable": ["evidence_unavailable", "Meute could not verify that the run has drained, so its hold stays. Try again later."],
   // Meute's 403 "permission-denied" and "forbidden" are credential problems and fall through below.
-  "budget-changed": ["budget_changed", "The weekly cap was changed by someone else since you read it. It has been reloaded; check it and try again."],
+  "budget-changed": ["budget_changed", "The weekly cap was changed by someone else after you read it. Nothing was changed; check the current cap and try again."],
   "budget-unwritable": ["budget_unwritable", "This Meute has no repos.local.yaml, so its weekly cap cannot be changed from here."],
   "budget-refused": ["budget_refused", "Meute refused that cap. Use a positive amount (dollars with at most two decimals, or a whole number of runs)."],
   "not-found": ["not_found", "Meute does not know that run or selection."],
@@ -270,5 +270,10 @@ export async function setBudget(config: Managed,
   if (config.allowManagedRuns !== true) return disabled();
   const connected = await connection(config.meuteRoot);
   if (!connected.ok) return connected;
-  return api(connected.data, "budget", BudgetSetSchema, input);
+  const result = await api(connected.data, "budget", BudgetSetSchema, input);
+  // A lost reply is an unknown outcome, and this POST carries no replay key: never say "repeat".
+  if (!result.ok && (result.error.code === "timeout" || result.error.code === "unavailable")) {
+    return failed(result.error.code, "Meute did not confirm the change. Check the current cap before trying again.");
+  }
+  return result;
 }

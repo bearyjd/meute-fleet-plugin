@@ -1,6 +1,6 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, TextInput, View } from "react-native";
 import { budgetRpc, budgetSetRpc } from "../shared/contracts";
 import { ActionButton, Card, FreshnessBanner } from "./common";
@@ -23,22 +23,33 @@ export function BudgetCard({ theme }: { theme: PluginTheme }) {
   const { state, now, refresh } = usePolled(read, {}, POLL_MS);
   const [kind, setKind] = useState<"cost" | "runs">("cost");
   const [amount, setAmount] = useState("");
-  const [confirming, setConfirming] = useState(false);
+  // What the operator agreed to: the cap as read when the confirmation opened, and the proposal.
+  const [pending, setPending] = useState<{ kind: "cost" | "runs"; amount: string; expect: string; from: Ceiling } | null>(null);
+  // After a write attempt the form stays shut until a newer read has arrived.
+  const [lockedOn, setLockedOn] = useState<unknown>(null);
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const inFlight = useRef(false);
   const stale = freshness(state, now, POLL_MS).stale;
   const data = state.data;
+  const valid = AMOUNT.test(amount.trim()) && Number(amount) > 0 && (kind === "cost" || /^[0-9]+$/.test(amount.trim()));
+  const settled = data !== undefined && data !== lockedOn;
+  // The confirmation dies with the view it was made on: another change, a stale read or a lost permission.
+  useEffect(() => {
+    if (pending !== null && !submitting && (!data || stale || !data.canSet || expectOf(data.manifest) !== pending.expect)) {
+      setPending(null);
+    }
+  });
   if (state.error?.code === "disabled") return null;
-  const valid = AMOUNT.test(amount.trim()) && Number(amount) > 0;
 
   const submit = async () => {
-    if (!data || inFlight.current || stale || !valid) return;
+    if (!pending || !data || !data.canSet || inFlight.current || stale) return;
     inFlight.current = true;
     setSubmitting(true);
     setMessage("");
+    setLockedOn(data);
     try {
-      const result = await write({ kind, amount: amount.trim(), expect: expectOf(data.manifest) });
+      const result = await write({ kind: pending.kind, amount: pending.amount, expect: pending.expect });
       if (result.ok) {
         setMessage(result.data.changed
           ? `Weekly cap: ${phrase(result.data.old)} → ${phrase(result.data.new)}. Takes effect at the next run.`
@@ -51,7 +62,7 @@ export function BudgetCard({ theme }: { theme: PluginTheme }) {
       setMessage("Paseo did not receive a reply. Check the cap before trying again.");
     } finally {
       inFlight.current = false;
-      setConfirming(false);
+      setPending(null);
       setSubmitting(false);
       refresh();
     }
@@ -76,13 +87,13 @@ export function BudgetCard({ theme }: { theme: PluginTheme }) {
       {data && !data.canSet ? <Text style={muted}>
         This connection can read the cap but not change it: its token has no budget permission.
       </Text> : null}
-      {data?.canSet && !stale ? (
+      {data?.canSet && !stale && settled ? (
         <View style={{ gap: 8 }}>
           <View style={{ flexDirection: "row", gap: 8 }}>
             <ActionButton theme={theme} label={kind === "cost" ? "Dollars ✓" : "Dollars"}
-              onPress={() => { setKind("cost"); setConfirming(false); }} />
+              onPress={() => { setKind("cost"); setPending(null); }} />
             <ActionButton theme={theme} label={kind === "runs" ? "Runs ✓" : "Runs"}
-              onPress={() => { setKind("runs"); setConfirming(false); }} />
+              onPress={() => { setKind("runs"); setPending(null); }} />
           </View>
           <TextInput
             accessibilityLabel={kind === "cost" ? "New weekly cap in dollars" : "New weekly cap in runs"}
@@ -92,25 +103,25 @@ export function BudgetCard({ theme }: { theme: PluginTheme }) {
             autoCapitalize="none"
             autoCorrect={false}
             value={amount}
-            onChangeText={(value) => { setAmount(value); setConfirming(false); }}
+            onChangeText={(value) => { setAmount(value); setPending(null); }}
             editable={!submitting}
             style={{ color: theme.colors.foreground, borderColor: theme.colors.border,
               borderWidth: 1, borderRadius: 8, padding: 10 }}
           />
-          {confirming && valid ? (
+          {pending ? (
             <View style={{ gap: 8 }}>
               <Text style={{ color: theme.colors.foreground }}>
-                Change the permanent weekly cap from {phrase(data.manifest)} to {phrase({ kind, value: amount.trim() })}?
+                Change the permanent weekly cap from {phrase(pending.from)} to {phrase({ kind: pending.kind, value: pending.amount })}?
               </Text>
               {!submitting ? (
                 <View style={{ flexDirection: "row", gap: 8 }}>
                   <ActionButton theme={theme} label="Confirm new cap" onPress={() => void submit()} />
-                  <ActionButton theme={theme} label="Cancel" onPress={() => setConfirming(false)} />
+                  <ActionButton theme={theme} label="Cancel" onPress={() => setPending(null)} />
                 </View>
               ) : null}
             </View>
           ) : valid && !submitting ? (
-            <ActionButton theme={theme} label="Change weekly cap" onPress={() => setConfirming(true)} />
+            <ActionButton theme={theme} label="Change weekly cap" onPress={() => setPending({ kind, amount: amount.trim(), expect: expectOf(data.manifest), from: data.manifest })} />
           ) : null}
         </View>
       ) : null}
