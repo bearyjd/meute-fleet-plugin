@@ -71,9 +71,9 @@ describe("managed run controls are documented as what they are", () => {
     ["asks for 50 runs", /\?limit=50/],
     ["needs the managed API Meute build", /needs a Meute build that has the managed API/],
     ["in Meute main from the merge commit", /in Meute's main branch from `1efd82c`/],
-    ["pinned commit has it", /`c75bb4a`, includes it/],
-    ["says what was and was not exercised", /read only through its session and run-list calls, with a read-only token, on one real host running Meute `ba66c38` \(not `c75bb4a`\)/],
-    ["says start, stop and reconcile were not run at the pin", /Start, stop and reconcile against a real Meute have not been run at `c75bb4a`/],
+    ["pinned commit has it", /`7c49d37`, includes it/],
+    ["says what was and was not exercised", /read only through its session and run-list calls, with a read-only token, on one real host running Meute `7c49d37`/],
+    ["says start, stop and reconcile were not run at the pin", /Start, stop and reconcile against a real Meute have not been run at `7c49d37`/],
   ])("states: %s", (_label, pattern) => expect(managed).toMatch(pattern));
   it("the limit in the README is the one the code sends", () => {
     expect(read("server/managed.ts")).toContain("const LIST_LIMIT = 50;");
@@ -88,7 +88,7 @@ describe("managed run controls are documented as what they are", () => {
     const text = flat(read(name));
     expect(text).toMatch(/managed API/);
     expect(text).toMatch(/in Meute main from `1efd82c`/);
-    expect(text).toMatch(/c75bb4a/);
+    expect(text).toMatch(/7c49d37/);
   });
   it("no document still claims the plugin is read-only without both switches", () => {
     for (const name of ["README.md", "OVERVIEW.md", "WHY.md", "INSTALL.md"]) {

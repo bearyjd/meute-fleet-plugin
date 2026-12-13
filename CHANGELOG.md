@@ -11,6 +11,15 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- The Meute commit the plugin is tested against moved from `c75bb4a` to `7c49d37` (Meute main at the time, with the
+  project selector, Meute #98), in CI and `scripts/load-test.sh`, and in the README, OVERVIEW, WHY, INSTALL and ROADMAP.
+  The diff between the two touches no managed-API file and no health or readiness file; `bin/meute` gains only the
+  optional `--gh-account` flag, which the live managed service does not pass. `bin/meute:117` (`umask 077`) did not move.
+  At the new pin the plugin's real-Meute tests (682) and Meute's own suites passed. The captured `findings --all --json`
+  fixture, re-captured from the fixture root at `7c49d37`, is byte-identical. The managed API was read only (session
+  and run list, read-only token) on the live host after it moved to `7c49d37`. Start, stop and reconcile were not run
+  at `7c49d37`, and the INSTALL.md steps were not re-run at it.
+
 - The Meute commit the plugin is tested against moved from `bda9141` to `c75bb4a` (Meute main at the time), in CI and
   `scripts/load-test.sh`, and in the README, OVERVIEW, WHY, INSTALL and ROADMAP. The README's cited line for `umask 077` in
   `bin/meute` moved from 108 to 117 (the statement is unchanged; `bin/run.sh:54` and `lib/health.sh:61-62` did not move).

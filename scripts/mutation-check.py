@@ -230,7 +230,7 @@ MUTANTS = [
     ("managed: retire note dropped", "client/managed.tsx", 'run.phase === "stopped" && run.retire_pending ?', "false ?"),
     ("managed: card survives the switch going off", "client/managed.tsx", "if (disabled) return null;", ""),
     ("managed: README says on by default", "README.md", "## Managed run controls (off by default)", "## Managed run controls"),
-    ("managed: README drops the pinned-commit statement", "README.md", "`c75bb4a`, includes it", "`c75bb4a`, lacks it"),
+    ("managed: README drops the pinned-commit statement", "README.md", "`7c49d37`, includes it", "`7c49d37`, lacks it"),
     ("managed: README drops the shared-daemon warning", "README.md", "wider exposure than dismiss and\n  resolve", "similar exposure to dismiss and\n  resolve"),
     ("managed: README RPC table loses reconcile", "README.md", "`fleet.managed.stop`, `fleet.managed.reconcile` |", "`fleet.managed.stop` |"),
     ("managed: manifest drops the opt-in", "paseo-plugin.json", "opt-in managed run controls (off by default;", "managed run controls ("),
