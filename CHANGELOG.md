@@ -11,6 +11,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- The Settings chip and the Command Center item "Meute Fleet: open settings" were opened on a real host (alto, Paseo 0.21.1)
+  on 2026-12-13 and worked as intended, by the owner's report; the earlier note that the Command Center item had not
+  been opened on a host no longer applies.
 - The Meute commit the plugin is tested against moved from `c75bb4a` to `7c49d37` (Meute main at the time, with the
   project selector, Meute #98), in CI and `scripts/load-test.sh`, and in the README, OVERVIEW, WHY, INSTALL and ROADMAP.
   The diff between the two touches no managed-API module (`tui/managed_web.py`, `lib/managed_runs.py`, `tui/managed_token.py`, `tui/web/managed.js`) and no health or readiness file; `tui/webserver.py` and `tui/runctl.py` change only for the project selector and the `--gh-account` plumbing; `bin/meute` gains only the
