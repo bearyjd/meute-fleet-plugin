@@ -17,7 +17,7 @@ new problems:
 
 ## How it is addressed
 
-Two pieces, with separate jobs. This describes Meute at commit `c75bb4a`, which the plugin is tested against. A run is refused when a managed run holds the fleet (`bin/run.sh` exits 18) in fleets that use managed mode.
+Two pieces, with separate jobs. This describes Meute at commit `7c49d37`, which the plugin is tested against. A run is refused when a managed run holds the fleet (`bin/run.sh` exits 18) in fleets that use managed mode.
 
 **[Meute](https://github.com/bearyjd/meute) does the work.** It takes one unit of work from a queue across your
 repositories, runs it in a separate Git worktree, and exits. Your cron or systemd timers schedule it.
