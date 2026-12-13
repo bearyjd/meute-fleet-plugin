@@ -248,7 +248,7 @@ def run(mutant):
     work = tempfile.mkdtemp(prefix="fleet-mut-")
     try:
         for entry in os.listdir(REPO):
-            if entry in ("node_modules", ".git", ".test-tmp", "mutation-result.json"):
+            if entry in ("node_modules", ".git", ".test-tmp", ".worktrees", "mutation-result.json"):
                 continue
             src = os.path.join(REPO, entry)
             (shutil.copytree if os.path.isdir(src) else shutil.copy2)(src, os.path.join(work, entry))

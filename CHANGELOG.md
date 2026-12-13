@@ -19,6 +19,16 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- Managed start, stop and reconcile were run against a real Meute at `7c49d37` for the first time, in a throwaway
+  rootless-podman systemd container (Ubuntu 24.04, systemd 255) with a stub in place of the agent, by direct calls to
+  Meute's socket: not through this plugin's code, and not on the live fleet. Observed as documented: start (202), a
+  repeated request key returning the same run, a reused selection refused (`selection-consumed`, `key-conflict`),
+  `writes-disabled` without burning the key, stop ending `stopped` with proof, reconcile after a killed unit
+  (`cgroup-drained`, hold released), read-only and stop-only tokens refused where expected, the listener coming back with a
+  restarted user manager, and a stop requested in the recovery window settling to `unconfirmed` (it took over 30 s after
+  the lock was released). One difference from Meute's docs: a start while another run is running is accepted and the new
+  run ends `finished` with exit code 11 (the fleet lock) instead of being refused with `fleet-held`. The README says so.
+
 - The Settings chip and the Command Center item "Meute Fleet: open settings" were opened on a real host (alto, Paseo 0.21.1)
   on 2026-12-13 and worked as intended, by the owner's report; the earlier note that the Command Center item had not
   been opened on a host no longer applies.
