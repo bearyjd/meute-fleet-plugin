@@ -71,7 +71,7 @@ describe("managed run controls are documented as what they are", () => {
     ["asks for 50 runs", /\?limit=50/],
     ["needs the managed API Meute build", /needs a Meute build that has the managed API/],
     ["in Meute main from the merge commit", /in Meute's main branch from `1efd82c`/],
-    ["pinned commit has it", /`7c49d37`, includes it/],
+    ["pinned commit has it", /`8b676fa`, includes it/],
     ["says what was and was not exercised", /read only through its session and run-list calls, with a read-only token, on one real host running Meute `7c49d37`/],
     ["says start, stop and reconcile were run in a sandbox, not on the live fleet", /Start, stop and reconcile were run against a real Meute at `7c49d37` in a throwaway systemd container, by direct calls to its socket with a stub in place of the agent: not through this plugin's code and never on the live fleet/],
     ["says fleet-held was seen only for an unconfirmed stop", /`fleet-held` refusal was seen only for an unconfirmed stop, never for a run that was still running/],
@@ -90,7 +90,7 @@ describe("managed run controls are documented as what they are", () => {
     const text = flat(read(name));
     expect(text).toMatch(/managed API/);
     expect(text).toMatch(/in Meute main from `1efd82c`/);
-    expect(text).toMatch(/7c49d37/);
+    expect(text).toMatch(/8b676fa/);
   });
   it("no document still claims the plugin is read-only without both switches", () => {
     for (const name of ["README.md", "OVERVIEW.md", "WHY.md", "INSTALL.md"]) {

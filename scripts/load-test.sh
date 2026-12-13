@@ -14,7 +14,7 @@ if ! [[ "$PASEO_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
   echo "PASEO_VERSION must be a plain version such as 0.21.1" >&2
   exit 1
 fi
-MEUTE_SHA=7c49d3721076008c722cf4a463e246cb7406a3b7
+MEUTE_SHA=8b676fa7b8945dc176de187f664069e047ff22c7
 PORT="${LOAD_TEST_PORT:-16767}"
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 # A GIT_DIR from the caller would point the git steps below at a real repository.
