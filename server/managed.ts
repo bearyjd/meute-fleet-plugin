@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { request } from "node:http";
 import { z } from "zod";
 import {
-  MANAGED_PHASES, ManagedIdSchema, ManagedKnownRowSchema, ManagedListRowSchema,
+  BudgetSchema, BudgetSetSchema, MANAGED_PHASES, ManagedIdSchema, ManagedKnownRowSchema, ManagedListRowSchema,
   type Envelope, type ErrorCode, type ManagedRun, type ManagedRunsSchema,
 } from "../shared/contracts";
 import { managedSocket, readManagedConnection } from "./safefs";
@@ -52,6 +52,9 @@ const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
   "run-not-unconfirmed": ["run_not_unconfirmed", "That run is not awaiting reconciliation any more. Refresh the list."],
   "reconciliation-evidence-unavailable": ["evidence_unavailable", "Meute could not verify that the run has drained, so its hold stays. Try again later."],
   // Meute's 403 "permission-denied" and "forbidden" are credential problems and fall through below.
+  "budget-changed": ["budget_changed", "The weekly cap was changed by someone else since you read it. It has been reloaded; check it and try again."],
+  "budget-unwritable": ["budget_unwritable", "This Meute has no repos.local.yaml, so its weekly cap cannot be changed from here."],
+  "budget-refused": ["budget_refused", "Meute refused that cap. Use a positive amount (dollars with at most two decimals, or a whole number of runs)."],
   "not-found": ["not_found", "Meute does not know that run or selection."],
   "selection-not-found": ["not_found", "Meute does not know that run or selection."],
 };
@@ -66,7 +69,8 @@ function refusal(status: number, body: string): Envelope<never> {
   }
   const known = Object.hasOwn(REFUSALS, code) ? REFUSALS[code] : undefined;
   // writes-disabled is the one 403 that is not about the credential.
-  if (known && (status === 403 ? code === "writes-disabled" : status === 404 || status === 409)) {
+  if (known && (status === 403 ? code === "writes-disabled"
+    : status === 404 || status === 409 || (status === 400 && code === "budget-refused"))) {
     return failed(known[0], known[1]);
   }
   if (status === 401 || status === 403) {
@@ -96,7 +100,7 @@ async function connection(root: string): Promise<Envelope<Connection>> {
 }
 
 function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
-  data?: Record<string, string>): Promise<Envelope<T>> {
+  data?: Record<string, string>, ): Promise<Envelope<T>> {
   return new Promise((resolve) => {
     const body = data === undefined ? undefined : JSON.stringify(data);
     const req = request({
@@ -236,4 +240,35 @@ export async function writeManaged(config: Managed, operation: ManagedAction, ta
     return failed("malformed", "Meute did not return a reconciliation receipt");
   }
   return result;
+}
+
+const ScopesOnly = z.object({ scopes: z.array(z.string().max(32)).max(32) });
+const BudgetRead = z.object({
+  manifest: z.unknown(), effective: z.unknown(), override: z.array(z.string()).optional(),
+  week: z.string(), spent: z.string(), remaining: z.string().optional(),
+});
+
+/** The weekly cap, read with the `read` scope; `canSet` says whether the token also has `budget`. */
+export async function readBudget(config: Managed): Promise<Envelope<z.infer<typeof BudgetSchema>>> {
+  if (config.allowManagedRuns !== true) return disabled();
+  const connected = await connection(config.meuteRoot);
+  if (!connected.ok) return connected;
+  const [session, budget] = await Promise.all([
+    api(connected.data, "session", ScopesOnly),
+    api(connected.data, "budget", BudgetRead),
+  ]);
+  if (!session.ok) return session;
+  if (!budget.ok) return budget;
+  const parsed = BudgetSchema.safeParse({ ...budget.data, remaining: budget.data.remaining ?? null,
+    canSet: session.data.scopes.includes("budget") });
+  return parsed.success ? success(parsed.data) : failed("malformed", "Invalid budget response");
+}
+
+/** Sets the cap. Meute records the operator from the token; this never sends a name of its own. */
+export async function setBudget(config: Managed,
+  input: { kind: "cost" | "runs"; amount: string; expect: string }) {
+  if (config.allowManagedRuns !== true) return disabled();
+  const connected = await connection(config.meuteRoot);
+  if (!connected.ok) return connected;
+  return api(connected.data, "budget", BudgetSetSchema, input);
 }

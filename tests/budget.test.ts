@@ -1,0 +1,108 @@
+import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
+import { createServer, type RequestListener, type Server } from "node:http";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { readBudget, setBudget } from "../server/managed";
+import { budgetSetRpc } from "../shared/contracts";
+import { makeSandbox } from "./helpers";
+
+const TOKEN = "A".repeat(43);
+const cost = (value: string) => ({ kind: "cost", value });
+const view = {
+  manifest: cost("5.00"), effective: cost("5.00"), override: [], week: "2026-50",
+  spent: "1.25", spent_usd: 1.25, remaining: "3.75", remaining_usd: 3.75,
+};
+
+describe("weekly budget over the managed API", () => {
+  const cleanups: Array<() => void | Promise<void>> = [];
+  afterEach(async () => {
+    for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
+  });
+
+  async function fixture(handler: RequestListener) {
+    const box = makeSandbox("true");
+    cleanups.push(box.cleanup);
+    const server: Server = createServer(handler);
+    const directory = join(box.root, "state", "managed-api");
+    mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const socket = join(directory, "meute.sock");
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(socket, resolve);
+    });
+    chmodSync(socket, 0o600);
+    cleanups.push(() => new Promise<void>((resolve, reject) =>
+      server.close((error) => error ? reject(error) : resolve())));
+    writeFileSync(join(box.root, "state", "paseo-managed.json"), JSON.stringify({ token: TOKEN }), { mode: 0o600 });
+    return { cfg: { meuteRoot: box.root, allowManagedRuns: true } };
+  }
+
+  const body = (req: Parameters<RequestListener>[0]) => new Promise<unknown>((resolve) => {
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    req.on("end", () => resolve(JSON.parse(Buffer.concat(chunks).toString("utf8"))));
+  });
+
+  it("reads the cap with the read scope and says whether the token may change it", async () => {
+    for (const [scopes, canSet] of [[["read"], false], [["read", "budget"], true]] as const) {
+      const box = await fixture((req, res) => {
+        if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes }));
+        res.end(JSON.stringify(view));
+      });
+      expect(await readBudget(box.cfg)).toMatchObject({
+        ok: true, data: { manifest: cost("5.00"), spent: "1.25", remaining: "3.75", canSet },
+      });
+    }
+  });
+
+  it("sends exactly the typed fields, with the bearer token and no operator name", async () => {
+    let seen: unknown;
+    const box = await fixture(async (req, res) => {
+      expect(req.method).toBe("POST");
+      expect(req.url).toBe("/api/v1/managed/budget");
+      expect(req.headers.authorization).toBe(`Bearer ${TOKEN}`);
+      seen = await body(req);
+      res.end(JSON.stringify({ ok: true, changed: true, old: cost("5.00"), new: cost("20.00") }));
+    });
+    const result = await setBudget(box.cfg, { kind: "cost", amount: "20", expect: "cost:5.00" });
+    expect(seen).toEqual({ kind: "cost", amount: "20", expect: "cost:5.00" });
+    expect(result).toMatchObject({ ok: true, data: { changed: true, new: cost("20.00") } });
+    expect(JSON.stringify(result)).not.toContain(TOKEN);
+  });
+
+  it("maps Meute's refusals to their own plain messages, never the raw body", async () => {
+    const cases: Array<[number, string, string]> = [
+      [409, "budget-changed", "budget_changed"],
+      [409, "budget-unwritable", "budget_unwritable"],
+      [400, "budget-refused", "budget_refused"],
+      [403, "permission-denied", "credential_refused"],
+    ];
+    for (const [status, error, code] of cases) {
+      const box = await fixture((_req, res) => {
+        res.statusCode = status;
+        res.end(JSON.stringify({ ok: false, error, message: "/home/secret/path leaked" }));
+      });
+      const result = await setBudget(box.cfg, { kind: "runs", amount: "9", expect: "none" });
+      expect(result).toMatchObject({ ok: false, error: { code } });
+      expect(JSON.stringify(result)).not.toContain("secret");
+    }
+  });
+
+  it("is off, touching nothing, unless managed controls are switched on", async () => {
+    const box = await fixture((_req, res) => res.end("{}"));
+    const off = { ...box.cfg, allowManagedRuns: false };
+    expect(await readBudget(off)).toMatchObject({ ok: false, error: { code: "disabled" } });
+    expect(await setBudget(off, { kind: "cost", amount: "1", expect: "none" }))
+      .toMatchObject({ ok: false, error: { code: "disabled" } });
+  });
+
+  it("refuses malformed input before it can reach the socket", () => {
+    const parse = (input: unknown) => budgetSetRpc.input.safeParse(input).success;
+    expect(parse({ kind: "cost", amount: "20", expect: "cost:5.00" })).toBe(true);
+    for (const bad of [
+      { kind: "cost", amount: "-1", expect: "none" }, { kind: "cost", amount: "1.234", expect: "none" },
+      { kind: "gold", amount: "1", expect: "none" }, { kind: "cost", amount: "1", expect: "" },
+      { kind: "cost", amount: "1", expect: "cost:5" }, { kind: "cost", amount: "1", expect: "none", operator: "root" },
+    ]) expect(parse(bad)).toBe(false);
+  });
+});

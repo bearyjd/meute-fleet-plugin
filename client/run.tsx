@@ -4,6 +4,7 @@ import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
 import { healthRpc, runStatusRpc } from "../shared/contracts";
 import { ActionButton, Card, FreshnessBanner, toneColor } from "./common";
+import { BudgetCard } from "./budget";
 import { ManagedRunsCard } from "./managed";
 import { usePolled } from "./use-polled";
 import { freshness, healthView, runView, type Tone } from "./viewmodel";
@@ -72,6 +73,7 @@ export function HealthAndRun({ theme, compact }: Props) {
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
       <HealthCard theme={theme} />
       <ManagedRunsCard theme={theme} />
+      <BudgetCard theme={theme} />
       <RunCard theme={theme} />
     </ScrollView>
   );
