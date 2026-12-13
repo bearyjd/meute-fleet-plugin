@@ -19,6 +19,19 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- The Meute commit the plugin is tested against moved from `7c49d37` to `8b676fa` (Meute main at the time, with the
+  weekly-budget API, Meute #99 and #100), in CI and `scripts/load-test.sh`, and in the README, OVERVIEW, WHY, INSTALL and
+  ROADMAP. This is the Meute the budget card of #57 needs. The diff between the two adds `meute budget`, a `budget` token
+  scope, a `budget` route and `lib/budget.py`; `bin/meute` gained lines above the `umask 077` line, so the README's
+  citation moved from `bin/meute:117` to `bin/meute:122` (`bin/run.sh:54` and `lib/health.sh:61-62` did not move). The
+  plugin's tests (694) and Meute's suites passed at the new pin, and the `findings --all --json` fixture re-captured
+  from the fixture root is byte-identical. The live host already ran `8b676fa`; a read of `budget` with the read token
+  returned fields the plugin's schema accepts. Changing the budget, and start, stop and reconcile at this commit, were
+  not exercised against a real Meute here (start, stop and reconcile were run at `7c49d37`, see below), and the
+  INSTALL.md steps were not re-run.
+  Three mutants in `scripts/mutation-check.py` had gone stale when #57 reshaped the refusal code in `server/managed.ts`
+  (they reported BAD-MUTANT, so no verdict); their patterns are updated and all 41 are killed.
+
 - Managed start, stop and reconcile were run against a real Meute at `7c49d37` for the first time, in a throwaway
   rootless-podman systemd container (Ubuntu 24.04, systemd 255) with a stub in place of the agent, by direct calls to
   Meute's socket: not through this plugin's code, and not on the live fleet. Observed as documented: start (202), a
