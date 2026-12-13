@@ -81,6 +81,8 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | `fleet.readiness.get`, `fleet.health.get`, `fleet.run.status` | read readiness, health, run status | none |
 | `fleet.finding.decide` | dismiss or resolve one finding | `allowDecisions` |
 | `fleet.managed.list` | list managed runs and the token's scopes | `allowManagedRuns` |
+| `fleet.managed.budget` | the permanent weekly cap, any override, and this week's spend; whether the token may change it | `allowManagedRuns` |
+| `fleet.managed.budget.set` | change the weekly cap (dollars or runs); needs Meute's separate `budget` token scope and a compare-and-set against the value last read | `allowManagedRuns` |
 | `fleet.managed.start`, `fleet.managed.stop`, `fleet.managed.reconcile` | start from a staged selection, stop one run, reconcile one unconfirmed run | `allowManagedRuns` |
 
 ## Managed run controls (off by default)

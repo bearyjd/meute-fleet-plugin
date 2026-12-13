@@ -171,7 +171,8 @@ describe("daemon-local managed API", () => {
         handle: (contract: { name: string }, handler: (input: unknown) => Promise<unknown>) => handlers.set(contract.name, handler),
       } as never);
       const calls: Array<[string, unknown]> = [["fleet.managed.list", {}], ["fleet.managed.start", { selectionId: RUN }],
-        ["fleet.managed.stop", { runId: RUN }], ["fleet.managed.reconcile", { runId: RUN }]];
+        ["fleet.managed.stop", { runId: RUN }], ["fleet.managed.reconcile", { runId: RUN }],
+        ["fleet.managed.budget", {}], ["fleet.managed.budget.set", { kind: "cost", amount: "1", expect: "none" }]];
       for (const [name, input] of calls) {
         const answer = await handlers.get(name)!(input);
         expect(answer, name).toMatchObject({ ok: false, error: { code: allowed ? "unsafe_path" : "disabled" } });
