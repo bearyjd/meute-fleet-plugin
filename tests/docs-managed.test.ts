@@ -73,7 +73,8 @@ describe("managed run controls are documented as what they are", () => {
     ["in Meute main from the merge commit", /in Meute's main branch from `1efd82c`/],
     ["pinned commit has it", /`7c49d37`, includes it/],
     ["says what was and was not exercised", /read only through its session and run-list calls, with a read-only token, on one real host running Meute `7c49d37`/],
-    ["says start, stop and reconcile were not run at the pin", /Start, stop and reconcile against a real Meute have not been run at `7c49d37`/],
+    ["says start, stop and reconcile were run in a sandbox, not on the live fleet", /Start, stop and reconcile were run against a real Meute at `7c49d37` in a throwaway systemd container, by direct calls to its socket with a stub in place of the agent: not through this plugin's code and never on the live fleet/],
+    ["says a concurrent start is accepted, then ends with exit code 11", /ended `finished` with exit code 11 \(the fleet lock\)/],
   ])("states: %s", (_label, pattern) => expect(managed).toMatch(pattern));
   it("the limit in the README is the one the code sends", () => {
     expect(read("server/managed.ts")).toContain("const LIST_LIMIT = 50;");
