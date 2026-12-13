@@ -19,6 +19,18 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- The weekly-budget read and set were run against a real Meute at `8b676fa` in a throwaway rootless-podman systemd
+  container (Ubuntu 24.04, systemd 255, a stub agent), through this plugin's `readBudget` and `setBudget` and by direct
+  socket calls. Observed as the plugin expects: read with `canSet` true only for a token with the `budget` scope, a set
+  with the right `expect` (the manifest line changed in place with its comment kept, a `.bak` and a log line written), a
+  stale `expect` refused as `budget-changed`, zero or out-of-range amounts refused as `budget-refused`, a read-only or
+  no-budget token refused (403), no `repos.local.yaml` reported as `budget-unwritable`, and a runs cap reading back with no
+  `remaining`. Start, stop and reconcile passed a short smoke again at `8b676fa`. Findings: Meute does not gate a budget
+  change on `state/fleet-writes.enabled` (a set went through with it removed); the plugin sends no `reason`, so the audit
+  log's reason column is empty for its changes; and a broken `repos.local.yaml` makes the budget *read* answer
+  `budget-refused`, which the plugin used to show as "use a positive amount". It now says Meute could not read its cap.
+  Not exercised: the plugin's RPC and UI layers against that Meute, a real `claude`, and a cap blocking a start.
+
 - The Meute commit the plugin is tested against moved from `7c49d37` to `8b676fa` (Meute main at the time, with the
   weekly-budget API, Meute #99 and #100), in CI and `scripts/load-test.sh`, and in the README, OVERVIEW, WHY, INSTALL and
   ROADMAP. This is the Meute the budget card of #57 needs. The diff between the two adds `meute budget`, a `budget` token
