@@ -258,7 +258,13 @@ export async function readBudget(config: Managed): Promise<Envelope<z.infer<type
     api(connected.data, "budget", BudgetRead),
   ]);
   if (!session.ok) return session;
-  if (!budget.ok) return budget;
+  if (!budget.ok) {
+    // Meute answers a read with 400 budget-refused when its repos file cannot be read; the refusal text for a
+    // set ("use a positive amount") would mislead here.
+    return budget.error.code === "budget_refused"
+      ? failed("budget_refused", "Meute could not read its weekly cap: its repos file may be unreadable or invalid. Check `meute budget show` on the host.")
+      : budget;
+  }
   const parsed = BudgetSchema.safeParse({ ...budget.data, remaining: budget.data.remaining ?? null,
     canSet: session.data.scopes.includes("budget") });
   return parsed.success ? success(parsed.data) : failed("malformed", "Invalid budget response");

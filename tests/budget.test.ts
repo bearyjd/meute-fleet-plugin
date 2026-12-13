@@ -55,6 +55,19 @@ describe("weekly budget over the managed API", () => {
     }
   });
 
+  it("does not tell a reader to use a positive amount when Meute cannot read its cap", async () => {
+    const box = await fixture((req, res) => {
+      if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read"] }));
+      res.statusCode = 400;
+      res.end(JSON.stringify({ ok: false, error: "budget-refused", message: "repos file is not valid" }));
+    });
+    const result = await readBudget(box.cfg);
+    expect(result).toMatchObject({ ok: false, error: { code: "budget_refused" } });
+    const message = JSON.stringify(result);
+    expect(message).toContain("could not read its weekly cap");
+    expect(message).not.toContain("positive amount");
+  });
+
   it("sends exactly the typed fields, with the bearer token and no operator name", async () => {
     let seen: unknown;
     const box = await fixture(async (req, res) => {
