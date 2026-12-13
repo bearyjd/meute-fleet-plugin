@@ -9,6 +9,14 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
 
+### Added
+
+- A "Weekly budget" card on the Run screen and two RPCs, `fleet.managed.budget` and `fleet.managed.budget.set`: read
+  Meute's permanent weekly cap (with any temporary override and this week's spend), and change it with a confirmation.
+  Changing it needs the `budget` scope on the Meute token (grant it with `meute managed-token create --scopes
+  read,budget,...`); without it the card is read-only. The plugin sends what it last read, so a cap someone else changed
+  meanwhile is refused, not overwritten. Needs a Meute with the `budget` scope (bearyjd/meute#99, #100).
+
 ### Changed
 
 - The Settings chip and the Command Center item "Meute Fleet: open settings" were opened on a real host (alto, Paseo 0.21.1)

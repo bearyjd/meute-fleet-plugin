@@ -1,9 +1,9 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
-import { listManaged, writeManaged } from "./server/managed";
+import { listManaged, readBudget, setBudget, writeManaged } from "./server/managed";
 import { resolveConfig, type FleetConfig } from "./server/config";
 import { decide, getFinding, health, listFindings, readiness, runStatus } from "./server/fleet";
 import {
-  decideRpc, type Envelope, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc,
+  budgetRpc, budgetSetRpc, decideRpc, type Envelope, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc,
   managedReconcileRpc, managedStartRpc, managedStopRpc, readinessRpc, runStatusRpc,
 } from "./shared/contracts";
 import { fleetSettings } from "./shared/settings";
@@ -53,5 +53,7 @@ export default function contribute(server: PluginServerContext) {
     writeManaged(config, "stop", runId), "allowManagedRuns"));
   server.handle(managedReconcileRpc, guarded((config, { runId }) =>
     writeManaged(config, "reconcile", runId), "allowManagedRuns"));
+  server.handle(budgetRpc, guarded((config) => readBudget(config), "allowManagedRuns"));
+  server.handle(budgetSetRpc, guarded((config, input) => setBudget(config, input), "allowManagedRuns"));
   return () => {};
 }
