@@ -19,6 +19,16 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- The Meute commit the plugin is tested against moved from `8b676fa` to `592efcf` (Meute main, with #102: a manual
+  start is refused with 409 `run-active` while a managed run is launching or running, a systemd older than 254 is
+  refused up front, and the failed unit of more finished runs is retired), in CI and `scripts/load-test.sh`, and in
+  the README, OVERVIEW, WHY, INSTALL and ROADMAP. The diff changes `lib/doctor.sh`, `lib/managed_runs.py`,
+  `tui/managed_web.py` and docs; `bin/meute:122` (`umask 077`), `bin/run.sh:54` and `lib/health.sh` did not move.
+  The plugin's 698 tests pass against it, Meute's own CI passed on `592efcf`, and the `findings --all --json`
+  fixture re-captured from the fixture root is byte-identical. The live host is not on it. `run-active` was seen only
+  in a container on #102's branch commits, by direct calls; the plugin's mapping of it is tested against a fake Meute.
+  Start, stop and reconcile through the plugin against `592efcf`, and the INSTALL.md steps, were not re-run.
+
 - Two more of Meute's refusals get their own plain message instead of the generic "reason this plugin does not
   recognise": `run-active` (409: a managed run is already starting or running; Meute #102) and `systemd-too-old`
   (503: the host's systemd is older than 254). The Run screen adds a hint for the first. Both are covered by the same
