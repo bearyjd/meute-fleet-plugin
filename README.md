@@ -404,10 +404,10 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     `@getpaseo/plugin` 0.21.3: its client types have no documented screen focus or visibility signal. They have pane
     focus in the workspace layout, and `useActionScope`, which tracks keybinding-scope activity (an unfocused panel,
     an open dialog) but is not specified for a route covering a screen, so it is not used. A stale Health headline
-    keeps its text (only the colour changes). A thrown RPC error is classified by the error names and messages the
+    keeps its text (only the colour changes). On polled screens and the decision panel a thrown RPC error is classified by the error names and messages the
     Paseo daemon client and server use (a transport error is "did not answer", a protocol or schema error is "could
     not read", "Plugin is not available" or "is stopping" is "not running this plugin"); an error of another shape
-    reads as "the daemon did not answer".
+    reads as "the daemon did not answer" (so is a process exit mid-request: "Plugin process exited" is "not running this plugin"). The managed run and budget actions still show one message for every thrown error.
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.

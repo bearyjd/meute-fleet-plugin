@@ -102,6 +102,7 @@ describe("usePolled", () => {
     ["timeout", Object.assign(new Error("Request timed out"), { name: "DaemonConnectionError" }), "unavailable", /did not answer/],
     ["plugin not available", Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     ["plugin stopping", Object.assign(new Error("Request failed: Plugin is stopping"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    ["plugin process exit", Object.assign(new Error("Plugin process exited: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     ["protocol", Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }), "malformed", /could not read/],
     ["schema", Object.assign(new Error("bad shape"), { name: "ZodError" }), "malformed", /could not read/],
   ])("a thrown %s error gets its own message", async (_name, error, code, message) => {

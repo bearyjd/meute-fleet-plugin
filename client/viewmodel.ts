@@ -341,7 +341,7 @@ export function runView(data: RunStatusData): {
  * from the Paseo source): DaemonConnectionError is a transport failure ("unavailable", the only
  * code that reads "did not answer"); DaemonProtocolError ("Response validation failed for ...")
  * and ZodError (our output schema) are malformed answers; a DaemonRpcError carries the server's
- * text, and "Plugin is not available: <id>", "Plugin is stopping" or an authorisation refusal
+ * text, and "Plugin is not available: <id>", "Plugin is stopping", "Plugin process exited: <id>" or an authorisation refusal
  * mean the host answered but will not run this plugin ("internal"). Anything else is treated as
  * transport.
  */
@@ -352,7 +352,7 @@ export function describeThrown(error: unknown): ApiError {
   if (name === "ZodError" || name === "DaemonProtocolError" || name === "SyntaxError") {
     return { code: "malformed", message: "The plugin host sent an answer this client could not read" };
   }
-  if (/plugin is not available|plugin is stopping|not authorized|access_denied/i.test(text)) {
+  if (/plugin is not available|plugin is stopping|plugin process exited|not authorized|access_denied/i.test(text)) {
     return { code: "internal", message: "The plugin host is not running this plugin or has not allowed it" };
   }
   return { code: "unavailable", message: "The Paseo daemon did not answer" };

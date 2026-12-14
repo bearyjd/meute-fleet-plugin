@@ -95,10 +95,13 @@ export function FleetSettings({ theme }: PluginSurfaceProps) {
   const muted = useMemo(() => ({ color: theme.colors.foregroundMuted }), [theme]);
   // Reset discards the stored document, so it takes a second press. The confirmation is for the
   // revision that was showing when Reset was pressed: a different revision (another client wrote,
-  // or a reload read a new one) asks again, and leaving the invalid status clears it.
+  // or a reload read a new one) clears it, so returning to the same bytes later still asks again,
+  // and so does leaving the invalid status.
   const [confirmingRevision, setConfirmingRevision] = useState<string | null>(null);
-  if (confirmingRevision !== null && settings.status !== "invalid") setConfirmingRevision(null);
-  const confirmingReset = settings.status === "invalid" && confirmingRevision === settings.revision;
+  if (confirmingRevision !== null && (settings.status !== "invalid" || settings.revision !== confirmingRevision)) {
+    setConfirmingRevision(null);
+  }
+  const confirmingReset = confirmingRevision !== null;
   const { reload } = settings;
   const onReload = useCallback(() => {
     setConfirmingRevision(null);

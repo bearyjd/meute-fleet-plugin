@@ -108,7 +108,8 @@ describe("settings screen", () => {
     await act(async () => r.update(screen()));
     expect(find(r, "Text").some((n) => /changed on another client/i.test([n.props["children"]].flat().join("")))).toBe(true);
     expect(action(r, "Save")!.props["disabled"]).toBe(true);
-    // Defence in depth: the button is disabled, so this forced press covers the host-side guard.
+    // The button is disabled; a forced press must still send the draft's base revision (the host is mocked here,
+    // so the host-side rejection itself is Paseo's and is not tested in this file).
     await press(action(r, "Save"));
     expect(h.saves[0]?.revision).toBe("rev1"); // the host rejects a stale base revision
     await press(action(r, "Reload"));
@@ -144,10 +145,10 @@ describe("settings screen", () => {
     await act(async () => r.update(screen()));
     expect(find(r, "Text").some((n) => /changed on another client/i.test([n.props["children"]].flat().join("")))).toBe(true);
     await type(r, "XDG_RUNTIME_DIR", "/run/user/7");
-    // Defence in depth: Save is disabled in a conflict; the forced press covers the host-side guard.
+    // Save is disabled in a conflict; a forced press must still send the base revision (host is mocked).
     expect(action(r, "Save")!.props["disabled"]).toBe(true);
     await press(action(r, "Save"));
-    expect(h.saves.map((save) => save.revision)).toEqual(["rev1", "rev1"]); // rejected, B's change survives
+    expect(h.saves.map((save) => save.revision)).toEqual(["rev1", "rev1"]); // the stale base revision is sent, so a real host rejects it
     r.unmount();
   });
 
@@ -200,6 +201,24 @@ describe("settings screen", () => {
     h.state = invalid("B");
     await act(async () => r.update(screen()));
     expect(action(r, "Discard")).toBeUndefined();
+    expect(h.resets).toBe(0);
+    r.unmount();
+  });
+
+  it("a Reset confirmation does not come back when the same revision returns after another one", async () => {
+    h.resets = 0;
+    const invalid = (revision: string) => ({ status: "invalid", error: "bad", revision, ...common });
+    h.state = invalid("A");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    await press(action(r, "Reset"));
+    expect(action(r, "Discard")).toBeDefined();
+    h.state = invalid("B");
+    await act(async () => r.update(screen()));
+    h.state = invalid("A"); // the exact bytes of A are restored, so the revision is A again
+    await act(async () => r.update(screen()));
+    expect(action(r, "Discard")).toBeUndefined();
+    expect(action(r, "Reset")).toBeDefined();
     expect(h.resets).toBe(0);
     r.unmount();
   });

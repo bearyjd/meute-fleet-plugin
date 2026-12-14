@@ -183,11 +183,12 @@ MUTANTS = [
     ("P2 inactive pauses on every platform", "client/use-polled.ts", 'state === "inactive" && Platform.OS === "ios"', 'state === "inactive"'),
     ("P2 every thrown error reads as no answer", "client/use-polled.ts", "error: describeThrown(error)", 'error: { code: "unavailable", message: "The Paseo daemon did not answer" }'),
     ("P2 decide thrown error reads as no answer", "client/decide.tsx", "${describeThrown(error).message}.", "The Paseo daemon did not answer."),
-    ("P2 Reset confirmation survives a revision change", "client/settings-screen.tsx", "confirmingRevision === settings.revision", 'confirmingRevision !== null'),
     ("P2 Reload keeps the Reset confirmation", "client/settings-screen.tsx", "setConfirmingRevision(null);\n    setFormKey", "setFormKey"),
-    ("P2 confirmation survives leaving invalid", "client/settings-screen.tsx", 'if (confirmingRevision !== null && settings.status !== "invalid") setConfirmingRevision(null);', ""),
+    ("P2 confirmation survives leaving invalid", "client/settings-screen.tsx", 'settings.status !== "invalid" || settings.revision !== confirmingRevision', 'false'),
+    ("P2 confirmation returns with the same revision", "client/settings-screen.tsx", 'settings.status !== "invalid" || settings.revision !== confirmingRevision', 'settings.status !== "invalid"'),
     ("P2 Protocol error reads as no answer", "client/viewmodel.ts", 'name === "DaemonProtocolError" ||', "false ||"),
     ("P2 transport error reads as host refusal", "client/viewmodel.ts", 'if (name === "DaemonConnectionError") return', 'if (name === "DaemonConnectionError") return { code: "internal", message: "x" }; if (false) return'),
+    ("P2 plugin process exit reads as no answer", "client/viewmodel.ts", "plugin process exited|", ""),
     ("P2 plugin-not-available reads as no answer", "client/viewmodel.ts", "plugin is not available|", ""),
     ("NEW no Reset for invalid settings", "client/settings-screen.tsx", 'settings.status === "invalid" ? (', "false ? ("),
     ("NEW stale run lock keeps its colour", "client/run.tsx", 'const tone = (value: Tone): Tone => (stale ? "muted" : value);', "const tone = (value: Tone): Tone => value;"),
@@ -327,9 +328,9 @@ if __name__ == "__main__":
             print(m[0])
         sys.exit(0)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
-    selected = [m for m in MUTANTS if only in m[0]]
+    selected = [m for m in MUTANTS if only in m[0] or only in m[1]]
     if not selected:
-        sys.exit(f"no mutant name contains {only!r}")
+        sys.exit(f"no mutant name or file contains {only!r}")
     os.umask(0o022)
     baseline = run(("baseline (unmutated)", "README.md", "", ""))
     if baseline[1] != "SURVIVED":
