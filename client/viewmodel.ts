@@ -337,13 +337,19 @@ export function runView(data: RunStatusData): {
 }
 
 /**
- * What a thrown RPC error means, by the error shapes the Paseo daemon client really throws (read
- * from the Paseo source): DaemonConnectionError is a transport failure ("unavailable", the only
- * code that reads "did not answer"); DaemonProtocolError ("Response validation failed for ...")
- * and ZodError (our output schema) are malformed answers; a DaemonRpcError carries the server's
- * text, and "Plugin is not available: <id>", "Plugin is stopping", "Plugin process exited: <id>" or an authorisation refusal
- * mean the host answered but will not run this plugin ("internal"). Anything else is treated as
- * transport.
+ * What a thrown RPC error means. The class comes from the error's name first, as the Paseo daemon
+ * client sets it (read from the Paseo source), so a host message this list has never seen cannot
+ * be mistaken for a transport failure:
+ * - DaemonConnectionError: transport ("unavailable", the only code that reads "did not answer").
+ * - DaemonProtocolError ("Response validation failed for ...") and ZodError (our output schema):
+ *   a malformed answer.
+ * - DaemonRpcError: the daemon answered with an error and its text says which. "Plugin is not
+ *   available: <id>", "Plugin is stopping", "Plugin process exited: <id>", "Plugin service is
+ *   unavailable" or an authorisation refusal mean the host will not run this plugin; "Plugin RPC
+ *   timed out: ..." means the plugin was too slow for the daemon; any other text is still an
+ *   answer, not silence.
+ * - "Plugin has stopped" is the app ending this plugin's lifetime; it has no special name.
+ * - Any other shape is not known to be a transport failure, so it does not say "did not answer".
  */
 export function describeThrown(error: unknown): ApiError {
   const name = error instanceof Error ? error.name : "";
@@ -352,8 +358,10 @@ export function describeThrown(error: unknown): ApiError {
   if (name === "ZodError" || name === "DaemonProtocolError" || name === "SyntaxError") {
     return { code: "malformed", message: "The plugin host sent an answer this client could not read" };
   }
-  if (/plugin is not available|plugin is stopping|plugin process exited|not authorized|access_denied/i.test(text)) {
+  if (/plugin is not available|plugin is stopping|plugin process exited|plugin service is unavailable|plugin has stopped|not authorized|access_denied/i.test(text)) {
     return { code: "internal", message: "The plugin host is not running this plugin or has not allowed it" };
   }
-  return { code: "unavailable", message: "The Paseo daemon did not answer" };
+  if (/plugin rpc timed out/i.test(text)) return { code: "timeout", message: "The plugin did not reply to the Paseo daemon in time" };
+  if (name === "DaemonRpcError") return { code: "internal", message: "The Paseo daemon answered with an error" };
+  return { code: "internal", message: "The request failed for a reason this client does not recognise" };
 }

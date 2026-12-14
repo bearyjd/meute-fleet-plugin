@@ -103,6 +103,15 @@ describe("usePolled", () => {
     ["plugin not available", Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     ["plugin stopping", Object.assign(new Error("Request failed: Plugin is stopping"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     ["plugin process exit", Object.assign(new Error("Plugin process exited: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    ["plugin service unavailable", Object.assign(new Error("Request failed: Plugin service is unavailable"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    // The app throws this one itself (a plain Error) once the plugin's lifetime has ended.
+    ["plugin stopped in the app", new Error("Plugin has stopped"), "internal", /not running this plugin/],
+    ["host RPC deadline", Object.assign(new Error("Request failed: Plugin RPC timed out: meute-fleet.fleet.health"), { name: "DaemonRpcError" }), "timeout", /did not reply to the Paseo daemon in time/],
+    // A daemon reply with a text this client has never seen is still a reply, not silence.
+    ["unlisted daemon reply", Object.assign(new Error("Request failed: something new"), { name: "DaemonRpcError" }), "internal", /daemon answered with an error/],
+    // An error with no Paseo name is not known to be a transport failure.
+    ["unknown shape", new Error("gone"), "internal", /does not recognise/],
+    ["non-Error value", "boom", "internal", /does not recognise/],
     ["protocol", Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }), "malformed", /could not read/],
     ["schema", Object.assign(new Error("bad shape"), { name: "ZodError" }), "malformed", /could not read/],
   ])("a thrown %s error gets its own message", async (_name, error, code, message) => {

@@ -112,6 +112,9 @@ describe("decision panel", () => {
       Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }),
       Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }),
       Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }),
+      Object.assign(new Error("Request failed: Plugin RPC timed out: meute-fleet.fleet.finding.decide"), { name: "DaemonRpcError" }),
+      Object.assign(new Error("Request failed: something new"), { name: "DaemonRpcError" }),
+      new Error("gone"),
     ]) {
       h.sent = [];
       await mount();
@@ -125,10 +128,9 @@ describe("decision panel", () => {
       expect(text()).toContain("may or may not");
       await act(async () => r.unmount());
     }
-    expect(new Set(messages).size).toBe(3);
+    expect(new Set(messages).size).toBe(6);
     expect(messages[0]).toContain("did not answer");
-    expect(messages[1]).not.toContain("did not answer");
-    expect(messages[2]).not.toContain("did not answer");
+    for (const message of messages.slice(1)) expect(message).not.toContain("did not answer");
   });
 
   it("a stale answer offers no retry, only a reload", async () => {
