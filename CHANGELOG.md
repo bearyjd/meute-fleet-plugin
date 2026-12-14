@@ -19,10 +19,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Fixed
 
-- The "Weekly budget" card showed an error when Meute reported a very large effective ceiling (a temporary override
-  has no upper limit, unlike the saved cap): the plugin accepted at most five integer digits for a dollar ceiling and
-  four for a run count. It now accepts up to nine, as for the spend figures, and still refuses anything that is not
-  plain digits with two decimals.
+- The "Weekly budget" card showed an error when Meute reported a very large weekly ceiling. The plugin now reads
+  wider ceilings (digits with two decimals, or a whole run count), and still refuses anything else.
 
 ### Changed
 

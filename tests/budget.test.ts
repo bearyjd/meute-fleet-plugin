@@ -101,24 +101,51 @@ describe("weekly budget over the managed API", () => {
     }
   });
 
-  it("reads a very large effective ceiling while an override is in force", async () => {
-    const big = { ...view, manifest: cost("5.00"), effective: cost("1000000.00"), override: ["weekly_cost_usd"], remaining: "999998.75" };
+  async function readWith(patch: object) {
     const box = await fixture((req, res) => {
       if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read"] }));
-      res.end(JSON.stringify(big));
+      res.end(JSON.stringify({ ...view, ...patch }));
     });
-    expect(await readBudget(box.cfg)).toMatchObject({
-      ok: true, data: { effective: cost("1000000.00"), override: ["weekly_cost_usd"] } });
+    return readBudget(box.cfg);
+  }
+
+  it("reads a very large effective ceiling while an override is in force", async () => {
+    const big = { manifest: cost("5.00"), effective: cost("250000.00"), override: ["weekly_cost_usd"], remaining: "249998.75" };
+    expect(await readWith(big)).toMatchObject({
+      ok: true, data: { effective: cost("250000.00"), override: ["weekly_cost_usd"], remaining: "249998.75" } });
+    const huge = { effective: cost("5000000000.00"), remaining: "4999999998.75", spent: "1234567890.25" };
+    expect(await readWith(huge)).toMatchObject({ ok: true, data: { effective: cost("5000000000.00") } });
+    expect(await readWith({ effective: { kind: "runs", value: "1234567890" } }))
+      .toMatchObject({ ok: true, data: { effective: { kind: "runs", value: "1234567890" } } });
+    expect(await readWith({ manifest: cost("123456.00") })).toMatchObject({ ok: true });
   });
 
   it("still refuses a ceiling that is not digits, two decimals and bounded", async () => {
-    for (const value of ["1000000000.00", "1000000.0", "1e6", "-5.00", "1000000", "1,000.00"]) {
-      const box = await fixture((req, res) => {
-        if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read"] }));
-        res.end(JSON.stringify({ ...view, effective: cost(value) }));
-      });
-      expect(await readBudget(box.cfg), value).toMatchObject({ ok: false, error: { code: "malformed" } });
+    const cases = [
+      { effective: cost("1000000.0") }, { effective: cost("1e6") }, { effective: cost("-5.00") },
+      { effective: cost("1000000") }, { effective: cost("1,000.00") },
+      { effective: cost("1234567890123456.00") },
+      { effective: { kind: "runs", value: "1234567890123456" } },
+      { effective: { kind: "runs", value: "12.5" } },
+      { manifest: cost("1234567890123456.00") },
+      { remaining: "1234567890123456.00" },
+    ];
+    for (const patch of cases) {
+      expect(await readWith(patch), JSON.stringify(patch)).toMatchObject({ ok: false, error: { code: "malformed" } });
     }
+  });
+
+  it("accepts a saved ceiling only as wide as Meute lets a person save, in a SET receipt", async () => {
+    const receipt = (value: unknown) => fixture((req, res) => {
+      if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read", "budget"] }));
+      res.end(JSON.stringify({ ok: true, changed: true, old: cost("5.00"), new: value }));
+    });
+    const wide = await receipt(cost("1000000.00"));
+    expect(await setBudget(wide.cfg, { kind: "cost", amount: "1", expect: "cost:5.00" }))
+      .toMatchObject({ ok: false });
+    const narrow = await receipt(cost("20.00"));
+    expect(await setBudget(narrow.cfg, { kind: "cost", amount: "20", expect: "cost:5.00" }))
+      .toMatchObject({ ok: true });
   });
 
   it("never relays free-form text from a successful answer", async () => {
@@ -151,6 +178,12 @@ describe("weekly budget over the managed API", () => {
   it("refuses malformed input before it can reach the socket", () => {
     const parse = (input: unknown) => budgetSetRpc.input.safeParse(input).success;
     expect(parse({ kind: "cost", amount: "20", expect: "cost:5.00" })).toBe(true);
+    // The cap it replaces may be wider than a person can save (a hand-edited manifest).
+    expect(parse({ kind: "cost", amount: "20", expect: "cost:250000.00" })).toBe(true);
+    expect(parse({ kind: "runs", amount: "20", expect: "runs:1234567890" })).toBe(true);
+    expect(parse({ kind: "cost", amount: "20", expect: "cost:1234567890123456.00" })).toBe(false);
+    expect(parse({ kind: "runs", amount: "20", expect: "runs:1234567890123456" })).toBe(false);
+    expect(parse({ kind: "cost", amount: "123456", expect: "none" })).toBe(false);
     for (const bad of [
       { kind: "cost", amount: "-1", expect: "none" }, { kind: "cost", amount: "1.234", expect: "none" },
       { kind: "gold", amount: "1", expect: "none" }, { kind: "cost", amount: "1", expect: "" },
