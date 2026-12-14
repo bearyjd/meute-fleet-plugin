@@ -44,6 +44,8 @@ const TRY_AGAIN = "Repeating the request is safe: it carries the same request ke
 const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
   "writes-disabled": ["writes_disabled", "Starting runs is disabled on this Meute (writes are off). Stop and reconcile may still work. Enable writes in Meute to start runs."],
   "fleet-held": ["fleet_held", "The fleet is held: an earlier stop is unconfirmed. Reconcile it before starting another run."],
+  "run-active": ["run_active", "Another managed run is already starting or running. Wait for it to finish, or stop it, then start again."],
+  "systemd-too-old": ["systemd_too_old", "This host's systemd is older than managed runs need (254 or newer). Upgrade systemd on the host, then restart its user manager."],
   "key-conflict": ["key_conflict", "Meute saw this request key used for a different target. Refresh the list and try again."],
   "selection-consumed": ["selection_consumed", "That staged selection was already started."],
   "selection-changed": ["selection_changed", "The configuration changed after this selection was staged. Stage it again."],
@@ -70,7 +72,8 @@ function refusal(status: number, body: string): Envelope<never> {
   const known = Object.hasOwn(REFUSALS, code) ? REFUSALS[code] : undefined;
   // writes-disabled is the one 403 that is not about the credential.
   if (known && (status === 403 ? code === "writes-disabled"
-    : status === 404 || status === 409 || (status === 400 && code === "budget-refused"))) {
+    : status === 404 || status === 409 || (status === 400 && code === "budget-refused")
+      || (status === 503 && code === "systemd-too-old"))) {
     return failed(known[0], known[1]);
   }
   if (status === 401 || status === 403) {

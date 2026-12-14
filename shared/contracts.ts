@@ -21,6 +21,8 @@ export const ERROR_CODES = [
   "writes_disabled",
   "credential_refused",
   "fleet_held",
+  "run_active",
+  "systemd_too_old",
   "key_conflict",
   "selection_consumed",
   "selection_changed",
