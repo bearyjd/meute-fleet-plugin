@@ -337,19 +337,23 @@ export function runView(data: RunStatusData): {
 }
 
 /**
- * What a thrown RPC error means. The client types give thrown errors no code, so this reads the
- * error's name and message: a schema failure (the answer did not parse) is "malformed"; a host
- * that is offline or refuses this plugin is "internal"; anything else is a transport failure and
- * the only one that reads "unavailable".
+ * What a thrown RPC error means, by the error shapes the Paseo daemon client really throws (read
+ * from the Paseo source): DaemonConnectionError is a transport failure ("unavailable", the only
+ * code that reads "did not answer"); DaemonProtocolError ("Response validation failed for ...")
+ * and ZodError (our output schema) are malformed answers; a DaemonRpcError carries the server's
+ * text, and "Plugin is not available: <id>", "Plugin is stopping" or an authorisation refusal
+ * mean the host answered but will not run this plugin ("internal"). Anything else is treated as
+ * transport.
  */
 export function describeThrown(error: unknown): ApiError {
   const name = error instanceof Error ? error.name : "";
   const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  if (name === "ZodError" || name === "SyntaxError" || /\bmalformed\b|unexpected token|invalid (input|output|response|answer)/i.test(text)) {
+  if (name === "DaemonConnectionError") return { code: "unavailable", message: "The Paseo daemon did not answer" };
+  if (name === "ZodError" || name === "DaemonProtocolError" || name === "SyntaxError") {
     return { code: "malformed", message: "The plugin host sent an answer this client could not read" };
   }
-  if (/\boffline\b|not connected|disconnected|not allowed|not permitted|permission|forbidden|denied|not enabled|not running/i.test(text)) {
-    return { code: "internal", message: "The plugin host is offline or has not allowed this plugin to run" };
+  if (/plugin is not available|plugin is stopping|not authorized|access_denied/i.test(text)) {
+    return { code: "internal", message: "The plugin host is not running this plugin or has not allowed it" };
   }
   return { code: "unavailable", message: "The Paseo daemon did not answer" };
 }

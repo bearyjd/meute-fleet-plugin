@@ -108,7 +108,11 @@ describe("decision panel", () => {
 
   it("a thrown error names its cause, and only a transport failure says the daemon did not answer", async () => {
     const messages: string[] = [];
-    for (const error of [new Error("gone"), new Error("Plugin host is offline"), Object.assign(new Error("x"), { name: "ZodError" })]) {
+    for (const error of [
+      Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }),
+      Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }),
+      Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }),
+    ]) {
       h.sent = [];
       await mount();
       await press("Resolve…");

@@ -400,11 +400,14 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    it); lock-info keys are not anchored (`fake_pid=` matches); `\r` inside a log field becomes a line break; a few
    invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
    does a queue of more than 10 000 entries.
-10. **Client (low)**: polling continues while the screen is covered by another route (re-checked against
-    `@getpaseo/plugin` 0.21.3: its client types give a screen no focus or visibility signal, only pane focus in the
-    workspace layout, so there is nothing to gate on); a stale Health headline keeps its text (only the colour
-    changes); a thrown RPC error is told apart only by its name and message (the client types give it no code), so an
-    unusual error reads as "the daemon did not answer".
+10. **Client (low)**: polling continues while the screen is covered by another route. Re-checked against
+    `@getpaseo/plugin` 0.21.3: its client types have no documented screen focus or visibility signal. They have pane
+    focus in the workspace layout, and `useActionScope`, which tracks keybinding-scope activity (an unfocused panel,
+    an open dialog) but is not specified for a route covering a screen, so it is not used. A stale Health headline
+    keeps its text (only the colour changes). A thrown RPC error is classified by the error names and messages the
+    Paseo daemon client and server use (a transport error is "did not answer", a protocol or schema error is "could
+    not read", "Plugin is not available" or "is stopping" is "not running this plugin"); an error of another shape
+    reads as "the daemon did not answer".
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.

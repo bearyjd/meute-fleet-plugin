@@ -85,7 +85,8 @@ describe("usePolled", () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it("keeps polling while inactive on web and desktop", async () => {
+  it.each(["web", "macos", "windows", "android"])("keeps polling while inactive on %s", async (os) => {
+    app.os = os;
     await mount();
     await answerAll("a");
     call.mockClear();
@@ -95,9 +96,14 @@ describe("usePolled", () => {
   });
 
   it.each([
-    ["transport", new Error("socket hang up"), "unavailable", /did not answer/],
-    ["host offline", new Error("Plugin host is offline"), "internal", /offline or has not allowed/],
-    ["malformed", Object.assign(new Error("bad shape"), { name: "ZodError" }), "malformed", /could not read/],
+    // The names and messages below are the ones Paseo's client and server throw (daemon-client.ts,
+    // plugins/runtime.ts, plugin-process.ts, session.ts "Request failed: ...").
+    ["transport", Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }), "unavailable", /did not answer/],
+    ["timeout", Object.assign(new Error("Request timed out"), { name: "DaemonConnectionError" }), "unavailable", /did not answer/],
+    ["plugin not available", Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    ["plugin stopping", Object.assign(new Error("Request failed: Plugin is stopping"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    ["protocol", Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }), "malformed", /could not read/],
+    ["schema", Object.assign(new Error("bad shape"), { name: "ZodError" }), "malformed", /could not read/],
   ])("a thrown %s error gets its own message", async (_name, error, code, message) => {
     call.mockImplementationOnce(() => Promise.reject(error));
     await mount();

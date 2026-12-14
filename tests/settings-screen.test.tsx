@@ -107,6 +107,8 @@ describe("settings screen", () => {
     h.state = ready({ ...base, meutePath: "/b/bin/meute", meuteRoot: "/b" }, "rev2"); // client B saved
     await act(async () => r.update(screen()));
     expect(find(r, "Text").some((n) => /changed on another client/i.test([n.props["children"]].flat().join("")))).toBe(true);
+    expect(action(r, "Save")!.props["disabled"]).toBe(true);
+    // Defence in depth: the button is disabled, so this forced press covers the host-side guard.
     await press(action(r, "Save"));
     expect(h.saves[0]?.revision).toBe("rev1"); // the host rejects a stale base revision
     await press(action(r, "Reload"));
@@ -142,6 +144,8 @@ describe("settings screen", () => {
     await act(async () => r.update(screen()));
     expect(find(r, "Text").some((n) => /changed on another client/i.test([n.props["children"]].flat().join("")))).toBe(true);
     await type(r, "XDG_RUNTIME_DIR", "/run/user/7");
+    // Defence in depth: Save is disabled in a conflict; the forced press covers the host-side guard.
+    expect(action(r, "Save")!.props["disabled"]).toBe(true);
     await press(action(r, "Save"));
     expect(h.saves.map((save) => save.revision)).toEqual(["rev1", "rev1"]); // rejected, B's change survives
     r.unmount();
@@ -172,6 +176,31 @@ describe("settings screen", () => {
     await press(action(r, "Reset"));
     await press(action(r, "Discard"));
     expect(h.resets).toBe(1);
+    r.unmount();
+  });
+
+  it("a Reset confirmation is for the revision it was pressed on, and Reload clears it", async () => {
+    h.resets = 0;
+    const invalid = (revision: string) => ({ status: "invalid", error: "bad", revision, ...common });
+    h.state = invalid("A");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    await press(action(r, "Reset"));
+    expect(action(r, "Discard")).toBeDefined();
+    h.state = invalid("B"); // another client or a reload changed what would be discarded
+    await act(async () => r.update(screen()));
+    expect(action(r, "Discard")).toBeUndefined();
+    expect(action(r, "Reset")).toBeDefined();
+    await press(action(r, "Reset"));
+    await press(action(r, "Reload"));
+    expect(action(r, "Discard")).toBeUndefined();
+    await press(action(r, "Reset"));
+    h.state = ready(base, "C"); // leaves invalid, then comes back with the same revision
+    await act(async () => r.update(screen()));
+    h.state = invalid("B");
+    await act(async () => r.update(screen()));
+    expect(action(r, "Discard")).toBeUndefined();
+    expect(h.resets).toBe(0);
     r.unmount();
   });
 
