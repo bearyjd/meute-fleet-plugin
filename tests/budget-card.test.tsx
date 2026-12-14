@@ -86,38 +86,19 @@ describe("Weekly budget card", () => {
     expect(texts(root!)).toContain("Week 2026-50: $1.25 spent, $249998.75 left");
   });
 
-  it("shows a seven-digit effective ceiling and a very wide one as written", async () => {
+  it("shows the widest cap as written, and sends it back exactly as read", async () => {
     await act(async () => { root = TestRenderer.create(<BudgetCard theme={theme} />); });
-    const wide = "1".padEnd(17, "0") + ".00";
-    await answer("fleet.managed.budget", ok({
-      ...view("5.00"), effective: { kind: "cost", value: "3141592.00" }, override: ["weekly_cost_usd"], remaining: "3141590.75",
-    }));
-    expect(texts(root!).some((t) => t.includes("the effective cap is $3141592.00 a week"))).toBe(true);
-    expect(texts(root!)).toContain("Week 2026-50: $1.25 spent, $3141590.75 left");
-    vi.advanceTimersByTime(30_000);
-    await answer("fleet.managed.budget", ok({
-      ...view("5.00"), effective: { kind: "cost", value: wide }, override: ["weekly_cost_usd"], remaining: wide,
-    }));
-    expect(texts(root!).some((t) => t.includes(`the effective cap is $${wide} a week`))).toBe(true);
-  });
-
-  it("shortens a number too wide to read, and still sends the cap exactly as read", async () => {
-    await act(async () => { root = TestRenderer.create(<BudgetCard theme={theme} />); });
-    const runs = "7".repeat(4300);
-    const cents = "123456" + "0".repeat(303) + ".00";
-    const edge = "1".repeat(21) + ".00";
+    const runs = "7".repeat(15);
+    const cents = "8".repeat(15) + ".00";
     await answer("fleet.managed.budget", ok({
       ...view("5.00"), manifest: { kind: "runs", value: runs }, effective: { kind: "cost", value: cents },
-      override: ["weekly_cost_usd"], spent: edge, remaining: cents,
+      override: ["weekly_cost_usd"], remaining: cents,
     }));
-    expect(texts(root!)).toContain("Cap: 777777… (4300 digits) runs a week");
-    expect(texts(root!).some((t) => t.includes("the effective cap is $123456… (309 digits) a week"))).toBe(true);
-    // Twenty-one digits are still shown as written.
-    expect(texts(root!)).toContain(`Week 2026-50: $${edge} spent, $123456… (309 digits) left`);
-    for (const text of texts(root!)) expect(text.length, text).toBeLessThan(120);
+    expect(texts(root!)).toContain(`Cap: ${runs} runs a week`);
+    expect(texts(root!).some((t) => t.includes(`the effective cap is $${cents} a week`))).toBe(true);
+    expect(texts(root!)).toContain(`Week 2026-50: $1.25 spent, $${cents} left`);
     await type("20");
     await press("Change weekly cap");
-    expect(texts(root!)).toContain("Change the permanent weekly cap from 777777… (4300 digits) runs a week to $20 a week?");
     await press("Confirm new cap");
     expect(host.pending.find((e) => e.name === "fleet.managed.budget.set")?.input)
       .toEqual({ kind: "cost", amount: "20", expect: `runs:${runs}` });

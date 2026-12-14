@@ -121,16 +121,12 @@ describe("weekly budget over the managed API", () => {
     const seven = { manifest: cost("5.00"), effective: cost("3141592.00"), override: ["weekly_cost_usd"], remaining: "3141590.75" };
     expect(await readWith(seven)).toMatchObject({
       ok: true, data: { effective: cost("3141592.00"), override: ["weekly_cost_usd"], remaining: "3141590.75" } });
-    // Meute only refuses a non-finite or non-positive value, so a "no limit" cap can print many more digits.
-    const wide = "1".padEnd(17, "0") + ".00";
-    expect(await readWith({ effective: cost(wide), remaining: wide, spent: wide, override: ["weekly_cost_usd"] }))
-      .toMatchObject({ ok: true, data: { effective: cost(wide) } });
-    const widest = "9".repeat(4300) + ".00";
-    expect(await readWith({ effective: cost(widest), remaining: widest })).toMatchObject({ ok: true });
-    expect(await readWith({ effective: { kind: "runs", value: "1234567890123456" } }))
-      .toMatchObject({ ok: true });
-    // A run count is a whole number of any width Meute can print, in the manifest too.
-    const runs = { kind: "runs", value: "9".repeat(4300) };
+    // Fifteen integer digits is the widest number the plugin reads.
+    const widest = "9".repeat(15) + ".00";
+    expect(await readWith({ manifest: cost(widest), effective: cost(widest), remaining: widest, spent: widest }))
+      .toMatchObject({ ok: true, data: { manifest: cost(widest), effective: cost(widest), remaining: widest, spent: widest } });
+    // A run count is a whole number of the same width, and has no `remaining`.
+    const runs = { kind: "runs", value: "9".repeat(15) };
     const box = await fixture((req, res) => {
       if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read"] }));
       res.end(JSON.stringify({ ...view, remaining: undefined, remaining_usd: undefined, manifest: runs, effective: runs }));
@@ -138,18 +134,15 @@ describe("weekly budget over the managed API", () => {
     expect(await readBudget(box.cfg)).toMatchObject({ ok: true, data: { manifest: runs, effective: runs, remaining: null } });
   });
 
-  it("still refuses a ceiling that is not digits and two decimals, or is wider than Meute can print", async () => {
+  it("refuses a number that is not in Meute's form or is wider than fifteen digits", async () => {
+    const wideCost = "9".repeat(16) + ".00";
+    const wideRuns = { kind: "runs", value: "9".repeat(16) };
     const cases = [
-      { effective: cost("3141592.0") }, { effective: cost("1e6") }, { effective: cost("-5.00") },
-      { effective: cost("3141592") }, { effective: cost("1,000.00") },
-      { effective: cost("9".repeat(4301) + ".00") },
-      { effective: { kind: "runs", value: "9".repeat(4301) } },
-      { effective: { kind: "runs", value: "12.5" } },
-      { manifest: cost("9".repeat(4301) + ".00") },
-      { remaining: "9".repeat(4301) + ".00" },
-      { spent: "9".repeat(4301) + ".00" },
-      { manifest: { kind: "runs", value: "9".repeat(4301) } },
-      { remaining: "3141592.0" }, { effective: { kind: "runs", value: "" } }, { effective: cost(".00") },
+      { effective: cost("3141592.0") }, { effective: cost("3e7") }, { effective: cost("-5.00") },
+      { effective: cost("3141592") }, { effective: cost("1,000.00") }, { effective: cost(".00") },
+      { effective: { kind: "runs", value: "12.5" } }, { effective: { kind: "runs", value: "" } },
+      { effective: cost(wideCost) }, { manifest: cost(wideCost) }, { effective: wideRuns }, { manifest: wideRuns },
+      { remaining: wideCost }, { spent: wideCost }, { remaining: "3141592.0" },
     ];
     for (const patch of cases) {
       expect(await readWith(patch), JSON.stringify(patch)).toMatchObject({ ok: false, error: { code: "malformed" } });
@@ -180,6 +173,19 @@ describe("weekly budget over the managed API", () => {
     }
     // What the cap was before may be as wide as any read.
     expect(BudgetSetSchema.safeParse({ changed: true, old: cost("3141592.00"), new: cost("20.00") }).success).toBe(true);
+  });
+
+  it("never reports a change when the body says Meute refused, even with status 200", async () => {
+    // The shape of Meute's refusals (they carry a 4xx), and a receipt that is otherwise the one that was asked for.
+    const receipt = { changed: true, old: cost("5.00"), new: cost("20.00") };
+    for (const body of [
+      { ...receipt, ok: false }, { ...receipt, ok: "true" }, receipt,
+      { ok: false, error: "budget-changed", message: "The ceiling changed since it was read; read it again" },
+    ]) {
+      const box = await fixture((_req, res) => res.end(JSON.stringify(body)));
+      expect(await setBudget(box.cfg, { kind: "cost", amount: "20", expect: "cost:5.00" }), JSON.stringify(body))
+        .toMatchObject({ ok: false, error: { code: "malformed" } });
+    }
   });
 
   it("refuses a receipt that names another cap than the one sent", async () => {
@@ -253,16 +259,17 @@ describe("weekly budget over the managed API", () => {
     // The cap it replaces may be wider than a person can save (a hand-edited manifest).
     expect(parse({ kind: "cost", amount: "20", expect: "cost:250000.00" })).toBe(true);
     expect(parse({ kind: "runs", amount: "20", expect: "runs:1234567890" })).toBe(true);
-    expect(parse({ kind: "cost", amount: "20", expect: "cost:" + "9".repeat(4300) + ".00" })).toBe(true);
-    expect(parse({ kind: "cost", amount: "20", expect: "cost:" + "9".repeat(4301) + ".00" })).toBe(false);
-    expect(parse({ kind: "runs", amount: "20", expect: "runs:" + "9".repeat(4301) })).toBe(false);
+    expect(parse({ kind: "cost", amount: "20", expect: "cost:" + "9".repeat(15) + ".00" })).toBe(true);
+    expect(parse({ kind: "runs", amount: "20", expect: "runs:" + "9".repeat(15) })).toBe(true);
+    expect(parse({ kind: "cost", amount: "20", expect: "cost:" + "9".repeat(16) + ".00" })).toBe(false);
+    expect(parse({ kind: "runs", amount: "20", expect: "runs:" + "9".repeat(16) })).toBe(false);
     expect(parse({ kind: "cost", amount: "123456", expect: "none" })).toBe(false);
     for (const bad of [
       { kind: "cost", amount: "-1", expect: "none" }, { kind: "cost", amount: "1.234", expect: "none" },
       { kind: "gold", amount: "1", expect: "none" }, { kind: "cost", amount: "1", expect: "" },
       { kind: "cost", amount: "1", expect: "cost:5" }, { kind: "cost", amount: "1", expect: "none", operator: "root" },
       { kind: "cost", amount: "0", expect: "none" }, { kind: "runs", amount: "1.5", expect: "none" },
-      { kind: "runs", amount: "0", expect: "none" }, { kind: "cost", amount: "1", expect: "cost:" + "9".repeat(4301) + ".00" },
+      { kind: "runs", amount: "0", expect: "none" }, { kind: "cost", amount: "1", expect: "cost:" + "9".repeat(40) + ".00" },
     ]) expect(parse(bad)).toBe(false);
   });
 });

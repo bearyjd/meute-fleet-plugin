@@ -297,21 +297,21 @@ export const managedReconcileRpc = defineRpc({
 });
 
 /**
- * The widest whole number Meute can print. Meute caps what `meute budget set` saves (cost 10000, runs 1000), but a
- * ceiling written into the manifest by hand, or a temporary override from `meute policy set`, only has to be positive.
- * Python refuses to print an integer of more than 4300 digits, so no number in a budget answer is wider than that.
+ * The widest number a budget answer may carry, in integer digits. The plugin picks this bound itself: Meute caps what
+ * `meute budget set` saves (cost 10000, runs 1000), but not a ceiling written into the manifest by hand or a temporary
+ * override from `meute policy set`. A wider number is refused as malformed (README, Known limits).
  */
-const DIGITS = 4300;
+const DIGITS = 15;
 const COST = new RegExp(`^[0-9]{1,${DIGITS}}\\.[0-9]{2}$`);
 const RUNS = new RegExp(`^[0-9]{1,${DIGITS}}$`);
 /**
- * A weekly ceiling as Meute reports it: a kind and its value, or neither. A read accepts any width up to DIGITS, and
- * is still strict about the form: digits only, and exactly two decimals for a cost. A receipt's `new` is the amount
- * the plugin itself sent, so it is never empty, keeps the narrow form, and must be within what Meute lets a person save.
+ * A weekly ceiling as Meute reports it: a kind and its value, or neither. A read is strict about the form: digits
+ * only, and exactly two decimals for a cost. A receipt's `new` is the amount the plugin itself sent, so it is never
+ * empty, keeps the narrow form, and must be within what Meute lets a person save.
  */
 const ceiling = (cost: RegExp, runs: RegExp) => z.object({
   kind: z.enum(["cost", "runs"]).nullable(),
-  value: z.string().max(DIGITS + 3).nullable(),
+  value: z.string().nullable(),
 }).refine((c) => c.kind === null ? c.value === null
   : c.value !== null && (c.kind === "cost" ? cost : runs).test(c.value));
 export const BudgetCeilingSchema = ceiling(COST, RUNS);

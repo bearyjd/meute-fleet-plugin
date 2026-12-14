@@ -273,6 +273,9 @@ export async function readBudget(config: Managed): Promise<Envelope<z.infer<type
   return parsed.success ? success(parsed.data) : failed("malformed", "Invalid budget response");
 }
 
+/** A set receipt must say `ok: true`: a body that says Meute refused is never a success, whatever its status. */
+const BudgetReceipt = BudgetSetSchema.extend({ ok: z.literal(true) });
+
 /** The amount as Meute writes it: a cost with two decimals, a run count as a plain whole number. */
 function savedForm(input: { kind: "cost" | "runs"; amount: string }): string {
   const [whole = "", cents = ""] = input.amount.split(".");
@@ -286,7 +289,7 @@ export async function setBudget(config: Managed,
   if (config.allowManagedRuns !== true) return disabled();
   const connected = await connection(config.meuteRoot);
   if (!connected.ok) return connected;
-  const result = await api(connected.data, "budget", BudgetSetSchema, input);
+  const result = await api(connected.data, "budget", BudgetReceipt, input);
   // A lost reply is an unknown outcome, and this POST carries no replay key: never say "repeat".
   if (!result.ok && (result.error.code === "timeout" || result.error.code === "unavailable")) {
     return failed(result.error.code, "Meute did not confirm the change. Check the current cap before trying again.");

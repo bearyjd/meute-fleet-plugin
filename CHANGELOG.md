@@ -138,9 +138,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 ### Fixed
 
 - The "Weekly budget" card showed an error when Meute reported a very large weekly ceiling. The plugin now reads
-  a ceiling of any width Meute can print (digits with two decimals, or a whole run count), and still refuses
-  anything else. A number too wide to read is shortened on the card to its first digits and its digit count.
-- A cap change is reported as done only when Meute's receipt names the cap that was sent.
+  numbers of up to 15 integer digits (digits with two decimals, or a whole run count). A wider one is still refused
+  as malformed (README, known limit 15).
+- A cap change is reported as done only when Meute's receipt says `ok` and names the cap that was sent.
 
 ## Milestone: dismiss and resolve, install run, 0.19.3 (2026-12-06 to 2026-12-07)
 
