@@ -16,7 +16,8 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   mutation check, and Meute's side a real-systemd container run. Not yet exercised: the Meute listener dying together
   with the user manager and restarting, and a stop issued during the up-to-30-second window after a user-manager restart
   in which a dead run still reads `running`.
-- Open pull requests (checked with `gh` on 2026-12-14), all drafts, none merged:
+- Open pull requests (checked with `gh` on 2026-12-14), none merged; #63 to #65 are drafts:
+  - #66, this move of the tested Meute commit to `baf73a6`: ready for review.
   - #63, client known limits (error causes, conflict Save, Reset confirm, iOS `inactive`): parked after three review
     rounds; the last review still found two Medium misclassifications of host lifecycle and unrecognised errors.
   - #64, the weekly budget card with a very large effective ceiling: parked after three review rounds; the last
@@ -24,8 +25,8 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
     Python's default digit limit. Its latest comment suggests a smaller redesign from a fresh branch.
   - #65, run the mutation check in a sharded workflow: not green, because one mutant (`H1`, the test HOME) is
     inconclusive on `main` and the owner has to decide how to resolve it.
-  Closed or merged since the 2026-12-12 check: #48 (Renovate, `@getpaseo/plugin` 0.21.1) was closed, superseded by #62
-  (SDK 0.21.3, merged); #50 (`eslint` 10.17.0) was merged; #61 (the 592efcf pin move) was merged. The Renovate
+  Closed or merged since the 2026-12-12 check: #48 (the Renovate `@getpaseo/plugin` update, last titled v0.21.3) was closed, superseded by
+  #62 (SDK 0.21.3, merged); #50 (`eslint` 10.17.0) was merged; #61 (the 592efcf pin move) was merged. The Renovate
   dependency dashboard, issue #6, is open.
 
 ## Planned / open

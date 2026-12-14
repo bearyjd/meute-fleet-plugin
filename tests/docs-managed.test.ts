@@ -88,11 +88,15 @@ describe("managed run controls are documented as what they are", () => {
     expect(top).toMatch(/Two independent opt-ins, both off by default/);
     expect(top).toMatch(/wider exposure than dismiss and\s+resolve/);
   });
-  it.each(["OVERVIEW.md", "WHY.md", "INSTALL.md"])("%s says the feature needs a Meute build with the managed API, which the pinned commit has", (name) => {
+  it.each([
+    ["OVERVIEW.md", /in Meute main from `1efd82c` \(the pinned commit `baf73a6` has it\)/],
+    ["WHY.md", /This describes Meute at commit `baf73a6`[\s\S]*in Meute main from `1efd82c`; the commit above has it\)/],
+    ["INSTALL.md", /in Meute main from `1efd82c`; commit `baf73a6` has it\)/],
+  ])("%s says the feature needs a Meute build with the managed API, which the pinned commit has", (name, pattern) => {
     const text = flat(read(name));
     expect(text).toMatch(/managed API/);
     expect(text).toMatch(/in Meute main from `1efd82c`/);
-    expect(text).toMatch(/baf73a6/);
+    expect(text).toMatch(pattern);
   });
   it("no document still claims the plugin is read-only without both switches", () => {
     for (const name of ["README.md", "OVERVIEW.md", "WHY.md", "INSTALL.md"]) {

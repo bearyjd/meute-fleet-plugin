@@ -25,7 +25,7 @@ file was reconstructed from `git log` and the merged pull requests only.
   `lib/engines.sh` (codex prompt on stdin), `bin/run.sh`, `lib/timers.sh`, the TUI server and docs. Meute's own CI
   passed on `baf73a6`, the plugin's full test run against it passed with nothing skipped, and the `findings --all
   --json` fixture re-captured from the fixture root is byte-identical. The health and readiness fixtures were not
-  recaptured (`lib/health.sh` changed). The live host is not on it, and the INSTALL.md steps were not re-run at it.
+  recaptured (`lib/health.sh` changed). The INSTALL.md steps were not re-run at it.
   README limit 14 now records the peer ranges of `@getpaseo/plugin` 0.21.3, and the ROADMAP's open pull request list
   was refreshed from GitHub.
 

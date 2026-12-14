@@ -419,7 +419,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     data is drawn before it is marked stale.
 14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
     and 0.86.3); `@getpaseo/plugin` 0.21.3 (the current dependency) lists peer ranges of `react` `>=19.1.0 <20` and
-    `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (what `package.json` has). The pins are not tied to the 0.21 app. `renovate.json` holds them there, and `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
+    `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (`package.json` declares `^4.6.7`, and the lockfile resolves 4.6.7). The pins are not tied to the 0.21 app. `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
     The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).
 
