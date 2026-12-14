@@ -220,6 +220,8 @@ MUTANTS = [
     ("managed: key ignores the operation", "server/managed.ts", 'update(operation + "\\0" + target)', "update(target)"),
     ("managed: reconcile receipt not required", "server/managed.ts", "!result.data.reconciliation ||", ""),
     ("managed: stop of another run accepted", "server/managed.ts", "result.data.id !== target", "false"),
+    ("budget: large effective ceiling refused", "shared/contracts.ts", "/^[0-9]{1,9}\\.[0-9]{2}$/ : /^[0-9]{1,9}$/", "/^[0-9]{1,5}\\.[0-9]{2}$/ : /^[0-9]{1,4}$/"),
+    ("budget: ceiling decimals not exactly two", "shared/contracts.ts", "/^[0-9]{1,9}\\.[0-9]{2}$/ : /^[0-9]{1,9}$/", "/^[0-9]{1,9}\\.[0-9]*$/ : /^[0-9]{1,9}$/"),
     ("managed: admission-closed proof refused", "shared/contracts.ts", 'evidence: z.literal("admission-closed"),', 'evidence: z.literal("never"),'),
     ("managed: any stopped proof accepted", "shared/contracts.ts", 'z.object({ result: z.literal("done"), cgroup_empty: z.literal(true) }),', "z.object({ result: z.string() }),"),
     ("managed: live runs dropped by the cap", "server/managed.ts", "const runs = [...live, ...history.slice(0, MAX_ROWS)];", "const runs = [...live, ...history].slice(0, MAX_ROWS);"),

@@ -296,12 +296,16 @@ export const managedReconcileRpc = defineRpc({
   output: envelope(ManagedRunSchema),
 });
 
-/** A weekly ceiling as Meute reports it: a kind and its value, or neither. */
+/**
+ * A weekly ceiling as Meute reports it: a kind and its value, or neither. `meute budget set` caps what a person can
+ * save (cost 10000, runs 1000), but `effective` also carries a temporary override from `meute policy set`, which has no
+ * such cap, so a read accepts up to nine integer digits, the same width as `spent` and `remaining`.
+ */
 export const BudgetCeilingSchema = z.object({
   kind: z.enum(["cost", "runs"]).nullable(),
   value: z.string().max(12).nullable(),
 }).refine((c) => c.kind === null ? c.value === null
-  : c.value !== null && (c.kind === "cost" ? /^[0-9]{1,5}\.[0-9]{2}$/ : /^[0-9]{1,4}$/).test(c.value));
+  : c.value !== null && (c.kind === "cost" ? /^[0-9]{1,9}\.[0-9]{2}$/ : /^[0-9]{1,9}$/).test(c.value));
 export const BudgetSchema = z.object({
   manifest: BudgetCeilingSchema,
   effective: BudgetCeilingSchema,

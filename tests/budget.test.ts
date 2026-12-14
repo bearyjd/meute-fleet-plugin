@@ -101,6 +101,26 @@ describe("weekly budget over the managed API", () => {
     }
   });
 
+  it("reads a very large effective ceiling while an override is in force", async () => {
+    const big = { ...view, manifest: cost("5.00"), effective: cost("1000000.00"), override: ["weekly_cost_usd"], remaining: "999998.75" };
+    const box = await fixture((req, res) => {
+      if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read"] }));
+      res.end(JSON.stringify(big));
+    });
+    expect(await readBudget(box.cfg)).toMatchObject({
+      ok: true, data: { effective: cost("1000000.00"), override: ["weekly_cost_usd"] } });
+  });
+
+  it("still refuses a ceiling that is not digits, two decimals and bounded", async () => {
+    for (const value of ["1000000000.00", "1000000.0", "1e6", "-5.00", "1000000", "1,000.00"]) {
+      const box = await fixture((req, res) => {
+        if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read"] }));
+        res.end(JSON.stringify({ ...view, effective: cost(value) }));
+      });
+      expect(await readBudget(box.cfg), value).toMatchObject({ ok: false, error: { code: "malformed" } });
+    }
+  });
+
   it("never relays free-form text from a successful answer", async () => {
     const box = await fixture((req, res) => {
       if (req.url?.endsWith("/session")) return res.end(JSON.stringify({ scopes: ["read"] }));

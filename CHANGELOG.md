@@ -17,6 +17,13 @@ file was reconstructed from `git log` and the merged pull requests only.
   read,budget,...`); without it the card is read-only. The plugin sends what it last read, so a cap someone else changed
   meanwhile is refused, not overwritten. Needs a Meute with the `budget` scope (bearyjd/meute#99, #100).
 
+### Fixed
+
+- The "Weekly budget" card showed an error when Meute reported a very large effective ceiling (a temporary override
+  has no upper limit, unlike the saved cap): the plugin accepted at most five integer digits for a dollar ceiling and
+  four for a run count. It now accepts up to nine, as for the spend figures, and still refuses anything that is not
+  plain digits with two decimals.
+
 ### Changed
 
 - The Meute commit the plugin is tested against moved from `8b676fa` to `592efcf` (Meute main, with #102: a manual
