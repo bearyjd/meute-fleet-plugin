@@ -11,6 +11,14 @@ on:
       - "client/**"
       - "scripts/mutation-check.py"
       - "scripts/mutation-reporter.mjs"
+      - "tests/**"
+      - "vitest.config.ts"
+      - "index.*"
+      - "package.json"
+      - "package-lock.json"
+      - "paseo-plugin.json"
+      - "README.md"
+      - "OVERVIEW.md"
       - ".github/workflows/mutation.yml"
 
 permissions:
