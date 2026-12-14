@@ -189,6 +189,8 @@ describe("daemon-local managed API", () => {
     const cases: Array<[number, string, string, RegExp]> = [
       [403, "writes-disabled", "writes_disabled", /Starting runs is disabled.*Stop and reconcile may still work/i],
       [409, "fleet-held", "fleet_held", /fleet is held.*reconcile/i],
+      [409, "run-active", "run_active", /already starting or running/i],
+      [503, "systemd-too-old", "systemd_too_old", /older than managed runs need/i],
       [409, "key-conflict", "key_conflict", /request key/i],
       [409, "selection-consumed", "selection_consumed", /already started/i],
       [409, "selection-changed", "selection_changed", /configuration changed/i],

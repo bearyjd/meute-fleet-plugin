@@ -21,6 +21,7 @@ const phaseLabels: Record<ManagedRun["phase"], string> = {
 /** A short next step for the refusals where one helps; the message itself comes from the backend. */
 const hints: Partial<Record<string, string>> = {
   fleet_held: "Find the unconfirmed run below and reconcile it.",
+  run_active: "Wait for the run below to finish, or stop it, then press Start again.",
   selection_changed: "Stage the selection again in Meute, then start it.",
   selection_inactive: "Stage a new selection in Meute, then start it.",
   evidence_unavailable: "The hold stays in place; try again later.",

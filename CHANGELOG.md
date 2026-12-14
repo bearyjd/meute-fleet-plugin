@@ -19,6 +19,12 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- Two more of Meute's refusals get their own plain message instead of the generic "reason this plugin does not
+  recognise": `run-active` (409: a managed run is already starting or running; Meute #102) and `systemd-too-old`
+  (503: the host's systemd is older than 254). The Run screen adds a hint for the first. Both are covered by the same
+  mapping tests as the other refusals, against a fake Meute that answers with those codes; neither was exercised
+  through the plugin against a real Meute carrying #102, and the pin has not moved to it.
+
 - The weekly-budget read and set were run against a real Meute at `8b676fa` in a throwaway rootless-podman systemd
   container (Ubuntu 24.04, systemd 255, a stub agent), through this plugin's `readBudget` and `setBudget` and by direct
   socket calls. Observed as the plugin expects: read with `canSet` true only for a token with the `budget` scope, a set
