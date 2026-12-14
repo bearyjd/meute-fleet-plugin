@@ -82,7 +82,7 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
           disabled={saving}
           onValueChange={(allowManagedRuns) => setDraft((current) => ({ ...current, allowManagedRuns }))}
         />
-        <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid} onPress={() => void onSave()} error={saveError} />
+        <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid || conflict} onPress={() => void onSave()} error={saveError} />
       </SettingsCard>
     </SettingsSection>
   );
@@ -93,6 +93,8 @@ export function FleetSettings({ theme }: PluginSurfaceProps) {
   // Bumping the key remounts the form: a fresh draft and base revision from the current document.
   const [formKey, setFormKey] = useState(0);
   const muted = useMemo(() => ({ color: theme.colors.foregroundMuted }), [theme]);
+  // Reset discards the stored document, so it takes a second press.
+  const [confirmingReset, setConfirmingReset] = useState(false);
   const { reload } = settings;
   const onReload = useCallback(() => {
     setFormKey((key) => key + 1);
@@ -105,7 +107,19 @@ export function FleetSettings({ theme }: PluginSurfaceProps) {
         <Text style={muted}>{settings.error}</Text>
         <SettingsAction label="Try again" actionLabel="Reload" onPress={settings.reload} />
         {settings.status === "invalid" ? (
-          <SettingsAction label="Discard the stored settings and start empty" actionLabel="Reset" onPress={() => void settings.reset()} />
+          confirmingReset ? (
+            <>
+              <Text style={muted}>Discard stored settings?</Text>
+              <SettingsAction
+                label="This cannot be undone"
+                actionLabel="Discard"
+                onPress={() => { setConfirmingReset(false); void settings.reset(); }}
+              />
+              <SettingsAction label="Keep the stored settings" actionLabel="Cancel" onPress={() => setConfirmingReset(false)} />
+            </>
+          ) : (
+            <SettingsAction label="Discard the stored settings and start empty" actionLabel="Reset" onPress={() => setConfirmingReset(true)} />
+          )
         ) : null}
       </SettingsSection>
     );

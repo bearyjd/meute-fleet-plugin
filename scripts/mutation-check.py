@@ -176,6 +176,13 @@ MUTANTS = [
     ("R2 inbox row hides state from screen readers (N12)", "client/inbox.tsx", ": ${finding.title}, ${finding.state}", ": ${finding.title}"),
     ("C1 banner without a live region", "client/common.tsx", ' accessibilityLiveRegion="polite"', ""),
     ("U6 stale rows not dimmed", "client/inbox.tsx", "opacity: stale ? 0.5 : 1", "opacity: 1"),
+    ("P2 Save enabled during a settings conflict", "client/settings-screen.tsx", "disabled={saving || invalid || conflict}", "disabled={saving || invalid}"),
+    ("P2 Reset discards on the first press", "client/settings-screen.tsx", "onPress={() => setConfirmingReset(true)}", "onPress={() => void settings.reset()}"),
+    ("P2 Cancel still discards", "client/settings-screen.tsx", 'actionLabel="Cancel" onPress={() => setConfirmingReset(false)}', 'actionLabel="Cancel" onPress={() => void settings.reset()}'),
+    ("P2 iOS inactive keeps polling", "client/use-polled.ts", 'state !== "background" && !(state === "inactive" && Platform.OS === "ios")', 'state !== "background"'),
+    ("P2 inactive pauses on every platform", "client/use-polled.ts", 'state === "inactive" && Platform.OS === "ios"', 'state === "inactive"'),
+    ("P2 every thrown error reads as no answer", "client/use-polled.ts", "error: describeThrown(error)", 'error: { code: "unavailable", message: "The Paseo daemon did not answer" }'),
+    ("P2 decide thrown error reads as no answer", "client/decide.tsx", "${describeThrown(error).message}.", "The Paseo daemon did not answer."),
     ("NEW no Reset for invalid settings", "client/settings-screen.tsx", 'settings.status === "invalid" ? (', "false ? ("),
     ("NEW stale run lock keeps its colour", "client/run.tsx", 'const tone = (value: Tone): Tone => (stale ? "muted" : value);', "const tone = (value: Tone): Tone => value;"),
     # --- the read-only proof itself (test helpers)

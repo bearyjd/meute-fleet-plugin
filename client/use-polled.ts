@@ -1,12 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AppState } from "react-native";
+import { AppState, Platform } from "react-native";
 import type { Envelope } from "../shared/contracts";
 import {
-  INITIAL_POLL, markResumed, nextDelayMs, reducePoll, STALE_AFTER_PERIODS, type PollOutcome, type PollState,
+  describeThrown, INITIAL_POLL, markResumed, nextDelayMs, reducePoll, STALE_AFTER_PERIODS, type PollOutcome, type PollState,
 } from "./viewmodel";
 
-// One predicate for the initial state and for change events ("inactive" still counts as visible).
-const isForeground = (state: string | null | undefined): boolean => state !== "background";
+// One predicate for the initial state and for change events. "inactive" pauses on iOS (control
+// centre, app switcher: the screen is covered); elsewhere it still counts as visible, because
+// web and desktop report it for ordinary window blur.
+const isForeground = (state: string | null | undefined): boolean =>
+  state !== "background" && !(state === "inactive" && Platform.OS === "ios");
 
 /** True while the app is in the foreground. Polling pauses when it is not. */
 function useForeground(): boolean {
@@ -63,8 +66,8 @@ export function usePolled<Input, Data>(
         outcome = answer.ok
           ? { ok: true, data: answer.data, observedAt: answer.observedAt }
           : { ok: false, error: answer.error };
-      } catch {
-        outcome = { ok: false, error: { code: "unavailable", message: "The Paseo daemon did not answer" } };
+      } catch (error) {
+        outcome = { ok: false, error: describeThrown(error) };
       }
       inFlight = false;
       if (cancelled) return;

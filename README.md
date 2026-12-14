@@ -400,19 +400,19 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    it); lock-info keys are not anchored (`fake_pid=` matches); `\r` inside a log field becomes a line break; a few
    invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
    does a queue of more than 10 000 entries.
-10. **Client (low)**: polling continues while the screen is covered by another route (Paseo exposes no focus
-    signal); a stale Health headline keeps its text (only the colour changes); every client error reads as "the
-    daemon did not answer"; Save stays enabled during a settings conflict (the host rejects it) and Reset has no
-    confirmation.
+10. **Client (low)**: polling continues while the screen is covered by another route (re-checked against
+    `@getpaseo/plugin` 0.21.3: its client types give a screen no focus or visibility signal, only pane focus in the
+    workspace layout, so there is nothing to gate on); a stale Health headline keeps its text (only the colour
+    changes); a thrown RPC error is told apart only by its name and message (the client types give it no code), so an
+    unusual error reads as "the daemon did not answer".
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.
 12. **Logs and fonts (low)**: the server log carries only `error.name` of an unexpected error, not its message or
     stack (no host paths in logs, but little to debug with). Report excerpts and log lines use `fontFamily:
     "monospace"`, which iOS does not resolve to a monospaced font (needs a real-device check).
-13. **Client staleness (low)**: on iOS the `inactive` app state (control centre, app switcher) keeps polling; an
-    open finding detail never ages (it shows "as of" only, it is not marked stale); on resume, one frame of old
-    data is drawn before it is marked stale.
+13. **Client staleness (low)**: an open finding detail never ages (it shows "as of" only, it is not marked
+    stale); on resume, one frame of old data is drawn before it is marked stale.
 14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
     and 0.86.3), and `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
     The runner's dedup key leaves out `graceMs` and `maxOutputBytes`

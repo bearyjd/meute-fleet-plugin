@@ -106,6 +106,27 @@ describe("decision panel", () => {
     expect(h.sent.map((s) => s.input)).toEqual([h.sent[0]!.input, h.sent[0]!.input, h.sent[0]!.input]);
   });
 
+  it("a thrown error names its cause, and only a transport failure says the daemon did not answer", async () => {
+    const messages: string[] = [];
+    for (const error of [new Error("gone"), new Error("Plugin host is offline"), Object.assign(new Error("x"), { name: "ZodError" })]) {
+      h.sent = [];
+      await mount();
+      await press("Resolve…");
+      const input = r.root.findAll((n: TestInstance) => n.type === "TextInput")[0]!;
+      await act(async () => (input.props["onChangeText"] as (v: string) => void)("fixed it"));
+      await press("Review");
+      await press("Confirm resolve");
+      await act(async () => h.sent[0]!.reject(error));
+      messages.push(text());
+      expect(text()).toContain("may or may not");
+      await act(async () => r.unmount());
+    }
+    expect(new Set(messages).size).toBe(3);
+    expect(messages[0]).toContain("did not answer");
+    expect(messages[1]).not.toContain("did not answer");
+    expect(messages[2]).not.toContain("did not answer");
+  });
+
   it("a stale answer offers no retry, only a reload", async () => {
     await mount();
     await press("Dismiss…");

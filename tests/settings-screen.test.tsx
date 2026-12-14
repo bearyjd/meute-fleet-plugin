@@ -147,6 +147,34 @@ describe("settings screen", () => {
     r.unmount();
   });
 
+  it("Save is disabled while another client's save makes this draft a conflict", async () => {
+    h.state = ready(base, "rev1");
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    expect(action(r, "Save")!.props["disabled"]).toBe(false);
+    h.state = ready({ ...base, meuteRoot: "/b" }, "rev2");
+    await act(async () => r.update(screen()));
+    expect(action(r, "Save")!.props["disabled"]).toBe(true);
+    r.unmount();
+  });
+
+  it("Reset asks first: the first press stores nothing, cancel keeps, confirm discards", async () => {
+    h.resets = 0;
+    h.state = { status: "invalid", error: "Settings version 2 requires a migration", revision: "r", ...common };
+    let r!: Renderer;
+    await act(async () => { r = TestRenderer.create(screen()); });
+    await press(action(r, "Reset"));
+    expect(h.resets).toBe(0);
+    expect(find(r, "Text").some((n) => [n.props["children"]].flat().join("") === "Discard stored settings?")).toBe(true);
+    await press(action(r, "Cancel"));
+    expect(h.resets).toBe(0);
+    expect(action(r, "Reset")).toBeDefined();
+    await press(action(r, "Reset"));
+    await press(action(r, "Discard"));
+    expect(h.resets).toBe(1);
+    r.unmount();
+  });
+
   it("an invalid stored document offers Reset as well as Reload", async () => {
     h.resets = 0;
     h.state = { status: "invalid", error: "Settings version 2 requires a migration", revision: "r", ...common };
@@ -154,6 +182,7 @@ describe("settings screen", () => {
     await act(async () => { r = TestRenderer.create(screen()); });
     expect(find(r, "Action").map((n) => n.props["actionLabel"]).sort()).toEqual(["Reload", "Reset"]);
     await press(action(r, "Reset"));
+    await press(action(r, "Discard"));
     expect(h.resets).toBe(1);
     r.unmount();
   });

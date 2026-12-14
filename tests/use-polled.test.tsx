@@ -4,8 +4,9 @@ import TestRenderer, { act, type Renderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Envelope } from "../shared/contracts";
 
-const app = vi.hoisted(() => ({ state: "active", listeners: [] as Array<(next: string) => void> }));
+const app = vi.hoisted(() => ({ os: "web", state: "active", listeners: [] as Array<(next: string) => void> }));
 vi.mock("react-native", () => ({
+  Platform: { get OS() { return app.os; } },
   AppState: {
     get currentState() {
       return app.state;
@@ -53,6 +54,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 25, 9, 0));
   app.state = "active";
+  app.os = "web";
   app.listeners = [];
   pending = [];
   call.mockClear();
@@ -64,6 +66,47 @@ afterEach(async () => {
 });
 
 describe("usePolled", () => {
+  it("pauses on iOS while inactive and resumes when active again", async () => {
+    app.os = "ios";
+    await mount();
+    await answerAll("a");
+    call.mockClear();
+    await setApp("inactive");
+    await advance(BASE * 3);
+    expect(call).not.toHaveBeenCalled();
+    await setApp("active");
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not issue a call at all when it starts inactive on iOS", async () => {
+    app.os = "ios";
+    app.state = "inactive";
+    await mount();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("keeps polling while inactive on web and desktop", async () => {
+    await mount();
+    await answerAll("a");
+    call.mockClear();
+    await setApp("inactive");
+    await advance(BASE);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["transport", new Error("socket hang up"), "unavailable", /did not answer/],
+    ["host offline", new Error("Plugin host is offline"), "internal", /offline or has not allowed/],
+    ["malformed", Object.assign(new Error("bad shape"), { name: "ZodError" }), "malformed", /could not read/],
+  ])("a thrown %s error gets its own message", async (_name, error, code, message) => {
+    call.mockImplementationOnce(() => Promise.reject(error));
+    await mount();
+    await act(async () => undefined);
+    expect(api.state.error?.code).toBe(code);
+    expect(api.state.error?.message).toMatch(message);
+    if (code !== "unavailable") expect(api.state.error?.message).not.toMatch(/did not answer/);
+  });
+
   it("polls once per period after an answer", async () => {
     await mount();
     expect(call).toHaveBeenCalledTimes(1);
