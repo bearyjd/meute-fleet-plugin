@@ -71,7 +71,7 @@ describe("managed run controls are documented as what they are", () => {
     ["asks for 50 runs", /\?limit=50/],
     ["needs the managed API Meute build", /needs a Meute build that has the managed API/],
     ["in Meute main from the merge commit", /in Meute's main branch from `1efd82c`/],
-    ["pinned commit has it", /`592efcf`, includes it/],
+    ["pinned commit has it", /`baf73a6`, includes it/],
     ["says what was and was not exercised", /read only through its session and run-list calls, with a read-only token, on one real host running Meute `7c49d37`/],
     ["says the budget was exercised in a sandbox and is not gated by fleet-writes", /`readBudget` and `setBudget` were run against a real Meute[\s\S]*does not gate a budget change on `state\/fleet-writes\.enabled`[\s\S]*Not exercised: the plugin's RPC and UI layers against that Meute, a real `claude`, and a cap blocking a start/],
     ["says start, stop and reconcile were run in a sandbox, not on the live fleet", /Start, stop and reconcile were run against a real Meute at `7c49d37` in a throwaway systemd container, by direct calls to its socket with a stub in place of the agent: not through this plugin's code and never on the live fleet/],
@@ -88,11 +88,15 @@ describe("managed run controls are documented as what they are", () => {
     expect(top).toMatch(/Two independent opt-ins, both off by default/);
     expect(top).toMatch(/wider exposure than dismiss and\s+resolve/);
   });
-  it.each(["OVERVIEW.md", "WHY.md", "INSTALL.md"])("%s says the feature needs a Meute build with the managed API, which the pinned commit has", (name) => {
+  it.each([
+    ["OVERVIEW.md", /in Meute main from `1efd82c` \(the pinned commit `baf73a6` has it\)/],
+    ["WHY.md", /This describes Meute at commit `baf73a6`[\s\S]*in Meute main from `1efd82c`; the commit above has it\)/],
+    ["INSTALL.md", /in Meute main from `1efd82c`; commit `baf73a6` has it\)/],
+  ])("%s says the feature needs a Meute build with the managed API, which the pinned commit has", (name, pattern) => {
     const text = flat(read(name));
     expect(text).toMatch(/managed API/);
     expect(text).toMatch(/in Meute main from `1efd82c`/);
-    expect(text).toMatch(/592efcf/);
+    expect(text).toMatch(pattern);
   });
   it("no document still claims the plugin is read-only without both switches", () => {
     for (const name of ["README.md", "OVERVIEW.md", "WHY.md", "INSTALL.md"]) {

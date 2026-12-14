@@ -183,6 +183,8 @@ describe.skipIf("skip" in real)(`real meute health without systemd ${"skip" in r
     const config = copyRealMeute((real as { source: string }).source, join(dir, "root"));
     // The fixture log has fixed dates, which real meute reports as a stopped fleet once they age.
     writeFileSync(join(config.meuteRoot, "state/log"), "");
+    // Since Meute #108 the install time comes from state/timers-armed (written by install-timers) when the private HOME has no unit file.
+    writeFileSync(join(config.meuteRoot, "state/timers-armed"), `${Math.floor(Date.now() / 1000)}\n`);
     return { dir, config: { ...config, runnerPath: `${stubs}:/usr/bin` } };
   };
 

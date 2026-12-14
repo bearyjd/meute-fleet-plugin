@@ -19,6 +19,16 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- The Meute commit the plugin is tested against moved from `592efcf` to `baf73a6` (Meute main), in CI,
+  `scripts/load-test.sh`, the mutation check's README mutant, the docs test, and the README, OVERVIEW, WHY, INSTALL and
+  ROADMAP. The diff from `592efcf` changes `lib/health.sh`, `lib/scan.py`, `lib/scan.sh`, `lib/gh_triage.py`,
+  `lib/engines.sh` (codex prompt on stdin), `bin/run.sh`, `lib/timers.sh`, the TUI server and docs. Meute's own CI
+  passed on `baf73a6`, the plugin's full test run against it passed with nothing skipped, and the `findings --all
+  --json` fixture re-captured from the fixture root is byte-identical. The health and readiness fixtures were not
+  recaptured (`lib/health.sh` changed). The INSTALL.md steps were not re-run at it.
+  README limit 14 now records the peer ranges of `@getpaseo/plugin` 0.21.3, and the ROADMAP's open pull request list
+  was refreshed from GitHub.
+
 - The Meute commit the plugin is tested against moved from `8b676fa` to `592efcf` (Meute main, with #102: a manual
   start is refused with 409 `run-active` while a managed run is launching or running, a systemd older than 254 is
   refused up front, and the failed unit of more finished runs is retired), in CI and `scripts/load-test.sh`, and in
