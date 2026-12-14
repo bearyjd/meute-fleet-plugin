@@ -3,7 +3,8 @@
 
 Each mutant must produce a failed test in a completed run of the FULL suite. The unmutated copy must
 pass first, or no verdict would mean anything and nothing is run (exit 2). Set MEUTE_SOURCE_DIR to
-include the real-meute tests. Usage: python3 scripts/mutation-check.py [--list] [--only <substring>]
+include the real-meute tests. Usage: python3 scripts/mutation-check.py [--list] [--only <substring>] [--shard i/n]
+(--shard i/n runs every n-th selected mutant, starting at the i-th, 1 <= i <= n; the shards together cover all.)
 Per-mutant dirs live under $FLEET_TEST_TMPDIR (default <repo>/.test-tmp), never under the real HOME.
 """
 import json, os, shutil, subprocess, sys, tempfile
@@ -315,6 +316,13 @@ if __name__ == "__main__":
         sys.exit(0)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
     selected = [m for m in MUTANTS if only in m[0]]
+    if "--shard" in sys.argv:
+        try:
+            shard_i, shard_n = (int(x) for x in sys.argv[sys.argv.index("--shard") + 1].split("/"))
+            assert 1 <= shard_i <= shard_n
+        except (IndexError, ValueError, AssertionError):
+            sys.exit("--shard needs i/n with 1 <= i <= n")
+        selected = selected[shard_i - 1::shard_n]
     if not selected:
         sys.exit(f"no mutant name contains {only!r}")
     os.umask(0o022)

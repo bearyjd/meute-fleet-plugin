@@ -51,4 +51,4 @@ Not yet verified anywhere (source: owner's status; README and INSTALL say the sa
 Housekeeping:
 
 - Versioning and release process: none exists (`package.json` is `0.0.0`, no tags). Not decided in any source read.
-- The mutation check is not run in CI (README, Develop and test).
+- The mutation check runs in its own workflow (`mutation.yml`), not in `ci.yml` (README, Develop and test).
