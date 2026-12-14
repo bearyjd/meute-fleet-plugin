@@ -11,8 +11,17 @@ const POLL_MS = 30_000;
 const AMOUNT = /^[0-9]{1,5}(\.[0-9]{1,2})?$/;
 type Ceiling = { kind: "cost" | "runs" | null; value: string | null };
 
+const WIDEST_SHOWN = 21;
+/**
+ * A number as Meute wrote it. Meute can report a ceiling thousands of digits wide; past 21 digits only the first
+ * ones and the digit count are shown, so no value can run out of the card. Display only: never the `expect` token.
+ */
+const shown = (value: string | null) => {
+  const whole = (value ?? "").split(".")[0] ?? "";
+  return whole.length > WIDEST_SHOWN ? `${whole.slice(0, 6)}… (${whole.length} digits)` : value;
+};
 const phrase = (c: Ceiling) =>
-  c.kind === "cost" ? `$${c.value} a week` : c.kind === "runs" ? `${c.value} runs a week` : "no ceiling";
+  c.kind === "cost" ? `$${shown(c.value)} a week` : c.kind === "runs" ? `${shown(c.value)} runs a week` : "no ceiling";
 /** The compare-and-set token Meute expects: exactly what was last read. */
 const expectOf = (c: Ceiling) => (c.kind ? `${c.kind}:${c.value}` : "none");
 
@@ -80,7 +89,7 @@ export function BudgetCard({ theme }: { theme: PluginTheme }) {
             A temporary override is in force: the effective cap is {phrase(data.effective)}.
           </Text> : null}
           <Text style={muted}>
-            Week {data.week}: ${data.spent} spent{data.remaining !== null ? `, $${data.remaining} left` : ""}
+            Week {data.week}: ${shown(data.spent)} spent{data.remaining !== null ? `, $${shown(data.remaining)} left` : ""}
           </Text>
         </View>
       ) : null}
