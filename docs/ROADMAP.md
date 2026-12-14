@@ -23,8 +23,8 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   - #64, the weekly budget card with a very large effective ceiling: parked after three review rounds; the last
     review found a set receipt that could read as success after an explicit refusal, and a read bound tied to
     Python's default digit limit. Its latest comment suggests a smaller redesign from a fresh branch.
-  - #65, run the mutation check in a sharded workflow: not green, because one mutant (`H1`, the test HOME) is
-    inconclusive on `main` and the owner has to decide how to resolve it.
+  - #65, run the mutation check in a sharded workflow: one mutant (`H1`, the test HOME) was inconclusive; the owner
+    approved counting its `globalSetup` HOME refusal, for that mutant only, as killed.
   Closed or merged since the 2026-12-12 check: #48 (the Renovate `@getpaseo/plugin` update, last titled v0.21.3) was closed, superseded by
   #62 (SDK 0.21.3, merged); #50 (`eslint` 10.17.0) was merged; #61 (the 592efcf pin move) was merged. The Renovate
   dependency dashboard, issue #6, is open.
