@@ -17,11 +17,6 @@ file was reconstructed from `git log` and the merged pull requests only.
   read,budget,...`); without it the card is read-only. The plugin sends what it last read, so a cap someone else changed
   meanwhile is refused, not overwritten. Needs a Meute with the `budget` scope (bearyjd/meute#99, #100).
 
-### Fixed
-
-- The "Weekly budget" card showed an error when Meute reported a very large weekly ceiling. The plugin now reads
-  wider ceilings (digits with two decimals, or a whole run count), and still refuses anything else.
-
 ### Changed
 
 - The Meute commit the plugin is tested against moved from `8b676fa` to `592efcf` (Meute main, with #102: a manual
@@ -129,6 +124,11 @@ file was reconstructed from `git log` and the merged pull requests only.
   tests fail if either is missing or the README stops linking them.
 - Brought the README, OVERVIEW, WHY and INSTALL up to date with `main`: tested versions, the "Allow dismiss and
   resolve" setting in the configuration list, and the 0.19.3 load check in the install status and in WHY.
+
+### Fixed
+
+- The "Weekly budget" card showed an error when Meute reported a very large weekly ceiling. The plugin now reads
+  wider ceilings (digits with two decimals, or a whole run count), and still refuses anything else.
 
 ## Milestone: dismiss and resolve, install run, 0.19.3 (2026-12-06 to 2026-12-07)
 

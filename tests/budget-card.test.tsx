@@ -86,6 +86,21 @@ describe("Weekly budget card", () => {
     expect(texts(root!)).toContain("Week 2026-50: $1.25 spent, $249998.75 left");
   });
 
+  it("shows a seven-digit effective ceiling and a very wide one as written", async () => {
+    await act(async () => { root = TestRenderer.create(<BudgetCard theme={theme} />); });
+    const wide = "1".padEnd(17, "0") + ".00";
+    await answer("fleet.managed.budget", ok({
+      ...view("5.00"), effective: { kind: "cost", value: "3141592.00" }, override: ["weekly_cost_usd"], remaining: "3141590.75",
+    }));
+    expect(texts(root!).some((t) => t.includes("the effective cap is $3141592.00 a week"))).toBe(true);
+    expect(texts(root!)).toContain("Week 2026-50: $1.25 spent, $3141590.75 left");
+    vi.advanceTimersByTime(30_000);
+    await answer("fleet.managed.budget", ok({
+      ...view("5.00"), effective: { kind: "cost", value: wide }, override: ["weekly_cost_usd"], remaining: wide,
+    }));
+    expect(texts(root!).some((t) => t.includes(`the effective cap is $${wide} a week`))).toBe(true);
+  });
+
   it("sends exactly what was confirmed, against the cap that was read", async () => {
     await act(async () => { root = TestRenderer.create(<BudgetCard theme={theme} />); });
     await answer("fleet.managed.budget", ok(view("5.00")));
