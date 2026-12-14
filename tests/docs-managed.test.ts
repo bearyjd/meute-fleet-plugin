@@ -71,11 +71,12 @@ describe("managed run controls are documented as what they are", () => {
     ["asks for 50 runs", /\?limit=50/],
     ["needs the managed API Meute build", /needs a Meute build that has the managed API/],
     ["in Meute main from the merge commit", /in Meute's main branch from `1efd82c`/],
-    ["pinned commit has it", /`8b676fa`, includes it/],
+    ["pinned commit has it", /`592efcf`, includes it/],
     ["says what was and was not exercised", /read only through its session and run-list calls, with a read-only token, on one real host running Meute `7c49d37`/],
     ["says the budget was exercised in a sandbox and is not gated by fleet-writes", /`readBudget` and `setBudget` were run against a real Meute[\s\S]*does not gate a budget change on `state\/fleet-writes\.enabled`[\s\S]*Not exercised: the plugin's RPC and UI layers against that Meute, a real `claude`, and a cap blocking a start/],
     ["says start, stop and reconcile were run in a sandbox, not on the live fleet", /Start, stop and reconcile were run against a real Meute at `7c49d37` in a throwaway systemd container, by direct calls to its socket with a stub in place of the agent: not through this plugin's code and never on the live fleet/],
     ["says fleet-held was seen only for an unconfirmed stop", /`fleet-held` refusal was seen only for an unconfirmed stop, never for a run that was still running/],
+    ["says run-active is Meute #102 behaviour seen by direct calls", /refused with 409 `run-active`; that was seen in a throwaway container on #102's branch commits, by direct calls, not through this plugin and not on the live fleet/],
     ["says a concurrent start is accepted, then ends with exit code 11", /ended `finished` with exit code 11 \(the fleet lock\)/],
   ])("states: %s", (_label, pattern) => expect(managed).toMatch(pattern));
   it("the limit in the README is the one the code sends", () => {
@@ -91,7 +92,7 @@ describe("managed run controls are documented as what they are", () => {
     const text = flat(read(name));
     expect(text).toMatch(/managed API/);
     expect(text).toMatch(/in Meute main from `1efd82c`/);
-    expect(text).toMatch(/8b676fa/);
+    expect(text).toMatch(/592efcf/);
   });
   it("no document still claims the plugin is read-only without both switches", () => {
     for (const name of ["README.md", "OVERVIEW.md", "WHY.md", "INSTALL.md"]) {
