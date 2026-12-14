@@ -107,7 +107,12 @@ describe("deployment prerequisites are stated at the top (README and OVERVIEW)",
     const source = (real as { source: string }).source;
     expect(readFileSync(join(source, "bin/meute"), "utf8").split("\n")[121]).toMatch(/^umask 077$/);
     expect(readFileSync(join(source, "bin/run.sh"), "utf8").split("\n")[53]).toMatch(/umask 077/);
-    expect(readFileSync(join(source, "lib/health.sh"), "utf8").split("\n").slice(60, 62).join("\n")).toMatch(/HOME\/\.config\}\/systemd\/user\/meute-daily\.timer[\s\S]*STATE_DIR/);
+    const health = readFileSync(join(source, "lib/health.sh"), "utf8");
+    const start = health.indexOf("_health_armed() {");
+    expect(start).toBeGreaterThanOrEqual(0);
+    const body = health.slice(start).split("\n}\n")[0] ?? "";
+    expect(body).toMatch(/HOME\/\.config\}\/systemd\/user\/meute-\$1\.timer/);
+    expect(body).toMatch(/^[^#\n]*STATE_DIR\}\/timers-armed/m);
   });
 
   it("no host names or personal paths ship", () => {
