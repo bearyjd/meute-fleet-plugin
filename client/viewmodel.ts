@@ -341,6 +341,9 @@ export function runView(data: RunStatusData): {
  * client sets it (read from the Paseo source), so a host message this list has never seen cannot
  * be mistaken for a transport failure:
  * - DaemonConnectionError: transport ("unavailable", the only code that reads "did not answer").
+ *   Two transport failures are plain Errors and are matched by their exact text: the app's
+ *   "Paseo host is disconnected: <server id>" (no daemon client for the host) and the client's
+ *   "Daemon client closed" (closed while the call was waiting).
  * - DaemonProtocolError ("Response validation failed for ...") and ZodError (our output schema):
  *   a malformed answer.
  * - DaemonRpcError: the daemon answered with an error and its text says which. "Plugin is not
@@ -354,7 +357,8 @@ export function runView(data: RunStatusData): {
 export function describeThrown(error: unknown): ApiError {
   const name = error instanceof Error ? error.name : "";
   const text = error instanceof Error ? error.message : typeof error === "string" ? error : "";
-  if (name === "DaemonConnectionError") return { code: "unavailable", message: "The Paseo daemon did not answer" };
+  const plainTransport = name === "Error" && /^(Paseo host is disconnected: |Daemon client closed$)/.test(text);
+  if (name === "DaemonConnectionError" || plainTransport) return { code: "unavailable", message: "The Paseo daemon did not answer" };
   if (name === "ZodError" || name === "DaemonProtocolError" || name === "SyntaxError") {
     return { code: "malformed", message: "The plugin host sent an answer this client could not read" };
   }

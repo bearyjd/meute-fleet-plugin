@@ -107,15 +107,15 @@ describe("decision panel", () => {
   });
 
   it("a thrown error names its cause, and only a transport failure says the daemon did not answer", async () => {
-    const messages: string[] = [];
-    for (const error of [
-      Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }),
-      Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }),
-      Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }),
-      Object.assign(new Error("Request failed: Plugin RPC timed out: meute-fleet.fleet.finding.decide"), { name: "DaemonRpcError" }),
-      Object.assign(new Error("Request failed: something new"), { name: "DaemonRpcError" }),
-      new Error("gone"),
-    ]) {
+    const cases: [Error, string][] = [
+      [Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }), "The Paseo daemon did not answer"],
+      [Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }), "The plugin host is not running this plugin or has not allowed it"],
+      [Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }), "The plugin host sent an answer this client could not read"],
+      [Object.assign(new Error("Request failed: Plugin RPC timed out: meute-fleet.fleet.finding.decide"), { name: "DaemonRpcError" }), "The plugin did not reply to the Paseo daemon in time"],
+      [Object.assign(new Error("Request failed: something new"), { name: "DaemonRpcError" }), "The Paseo daemon answered with an error"],
+      [new Error("gone"), "The request failed for a reason this client does not recognise"],
+    ];
+    for (const [error, cause] of cases) {
       h.sent = [];
       await mount();
       await press("Resolve…");
@@ -124,13 +124,11 @@ describe("decision panel", () => {
       await press("Review");
       await press("Confirm resolve");
       await act(async () => h.sent[0]!.reject(error));
-      messages.push(text());
-      expect(text()).toContain("may or may not");
+      expect(text()).toContain(`${cause}. It may or may not have been recorded.`);
+      // The thrown text itself (which can name host details) is never shown.
+      expect(text()).not.toContain(error.message);
       await act(async () => r.unmount());
     }
-    expect(new Set(messages).size).toBe(6);
-    expect(messages[0]).toContain("did not answer");
-    for (const message of messages.slice(1)) expect(message).not.toContain("did not answer");
   });
 
   it("a stale answer offers no retry, only a reload", async () => {

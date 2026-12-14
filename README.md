@@ -410,11 +410,11 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     an open dialog) but is not specified for a route covering a screen, so it is not used. A stale Health headline
     keeps its text (only the colour changes). On polled screens and the decision panel a thrown RPC error is
     classified first by the error name the Paseo daemon client sets, then by the daemon's text: a connection
-    error is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not available", "is
+    error, a disconnected Paseo host or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not available", "is
     stopping", "process exited", "service is unavailable" or "has stopped" is "not running this plugin"; a
     host-side "Plugin RPC timed out" is "did not reply to the daemon in time"; any other daemon reply is "the
     daemon answered with an error"; an error of an unknown shape is "a reason this client does not recognise".
-    Only the connection error says "did not answer". The texts are matched as the Paseo source words them, so
+    Only those connection failures say "did not answer". The texts are matched as the Paseo source words them, so
     a reworded host message falls into one of the last two classes. The managed run and budget actions still
     show one message for every thrown error.
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,

@@ -100,6 +100,12 @@ describe("usePolled", () => {
     // plugins/runtime.ts, plugin-process.ts, session.ts "Request failed: ...").
     ["transport", Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }), "unavailable", /did not answer/],
     ["timeout", Object.assign(new Error("Request timed out"), { name: "DaemonConnectionError" }), "unavailable", /did not answer/],
+    // The app and the client throw these two as plain Errors.
+    ["disconnected host", new Error("Paseo host is disconnected: srv_1"), "unavailable", /did not answer/],
+    ["closed client", new Error("Daemon client closed"), "unavailable", /did not answer/],
+    // The same words inside a daemon reply are still a reply.
+    ["daemon reply quoting a disconnect", Object.assign(new Error("Paseo host is disconnected: srv_1"), { name: "DaemonRpcError" }), "internal", /daemon answered with an error/],
+    ["authorisation refusal", Object.assign(new Error("Session is not authorized for plugin.rpc.invoke.request requestType=plugin.rpc.invoke.request code=access_denied"), { name: "DaemonRpcError" }), "internal", /not running this plugin or has not allowed it/],
     ["plugin not available", Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     ["plugin stopping", Object.assign(new Error("Request failed: Plugin is stopping"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     ["plugin process exit", Object.assign(new Error("Plugin process exited: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
