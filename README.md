@@ -430,6 +430,10 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (`package.json` declares `^4.6.7`, and the lockfile resolves 4.6.7). The pins are not tied to the 0.21 app. `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
     The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).
+15. **Very large weekly ceiling (low)**: the "Weekly budget" card reads a ceiling, spend or remainder of at most 15
+    integer digits. Meute does not limit a ceiling written into the manifest by hand or set by `meute policy set`; a
+    wider one is refused as a malformed answer, so the card shows an error and cannot change the cap. Fix it on the
+    Meute host.
 
 ## License and provenance
 

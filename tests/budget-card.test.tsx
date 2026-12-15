@@ -76,6 +76,34 @@ describe("Weekly budget card", () => {
     expect(root!.root.findAll((n: TestInstance) => n.type === "TextInput")).toHaveLength(0);
   });
 
+  it("shows a very large effective ceiling as written", async () => {
+    await act(async () => { root = TestRenderer.create(<BudgetCard theme={theme} />); });
+    await answer("fleet.managed.budget", ok({
+      ...view("5.00"), effective: { kind: "cost", value: "250000.00" }, override: ["weekly_cost_usd"], remaining: "249998.75",
+    }));
+    expect(texts(root!)).toContain("Cap: $5.00 a week");
+    expect(texts(root!).some((t) => t.includes("the effective cap is $250000.00 a week"))).toBe(true);
+    expect(texts(root!)).toContain("Week 2026-50: $1.25 spent, $249998.75 left");
+  });
+
+  it("shows the widest cap as written, and sends it back exactly as read", async () => {
+    await act(async () => { root = TestRenderer.create(<BudgetCard theme={theme} />); });
+    const runs = "7".repeat(15);
+    const cents = "8".repeat(15) + ".00";
+    await answer("fleet.managed.budget", ok({
+      ...view("5.00"), manifest: { kind: "runs", value: runs }, effective: { kind: "cost", value: cents },
+      override: ["weekly_cost_usd"], remaining: cents,
+    }));
+    expect(texts(root!)).toContain(`Cap: ${runs} runs a week`);
+    expect(texts(root!).some((t) => t.includes(`the effective cap is $${cents} a week`))).toBe(true);
+    expect(texts(root!)).toContain(`Week 2026-50: $1.25 spent, $${cents} left`);
+    await type("20");
+    await press("Change weekly cap");
+    await press("Confirm new cap");
+    expect(host.pending.find((e) => e.name === "fleet.managed.budget.set")?.input)
+      .toEqual({ kind: "cost", amount: "20", expect: `runs:${runs}` });
+  });
+
   it("sends exactly what was confirmed, against the cap that was read", async () => {
     await act(async () => { root = TestRenderer.create(<BudgetCard theme={theme} />); });
     await answer("fleet.managed.budget", ok(view("5.00")));
