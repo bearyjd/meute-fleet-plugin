@@ -106,6 +106,31 @@ describe("decision panel", () => {
     expect(h.sent.map((s) => s.input)).toEqual([h.sent[0]!.input, h.sent[0]!.input, h.sent[0]!.input]);
   });
 
+  it("a thrown error names its cause, and only a transport failure says the daemon did not answer", async () => {
+    const cases: [Error, string][] = [
+      [Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }), "The Paseo daemon did not answer"],
+      [Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }), "The plugin host is not running this plugin or has not allowed it"],
+      [Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }), "The plugin host sent an answer this client could not read"],
+      [Object.assign(new Error("Request failed: Plugin RPC timed out: meute-fleet.fleet.finding.decide"), { name: "DaemonRpcError" }), "The plugin did not reply to the Paseo daemon in time"],
+      [Object.assign(new Error("Request failed: something new"), { name: "DaemonRpcError" }), "The Paseo daemon answered with an error"],
+      [new Error("gone"), "The request failed for a reason this client does not recognise"],
+    ];
+    for (const [error, cause] of cases) {
+      h.sent = [];
+      await mount();
+      await press("Resolve…");
+      const input = r.root.findAll((n: TestInstance) => n.type === "TextInput")[0]!;
+      await act(async () => (input.props["onChangeText"] as (v: string) => void)("fixed it"));
+      await press("Review");
+      await press("Confirm resolve");
+      await act(async () => h.sent[0]!.reject(error));
+      expect(text()).toContain(`${cause}. It may or may not have been recorded.`);
+      // The thrown text itself (which can name host details) is never shown.
+      expect(text()).not.toContain(error.message);
+      await act(async () => r.unmount());
+    }
+  });
+
   it("a stale answer offers no retry, only a reload", async () => {
     await mount();
     await press("Dismiss…");

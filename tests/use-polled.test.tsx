@@ -4,8 +4,9 @@ import TestRenderer, { act, type Renderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Envelope } from "../shared/contracts";
 
-const app = vi.hoisted(() => ({ state: "active", listeners: [] as Array<(next: string) => void> }));
+const app = vi.hoisted(() => ({ os: "web", state: "active", listeners: [] as Array<(next: string) => void> }));
 vi.mock("react-native", () => ({
+  Platform: { get OS() { return app.os; } },
   AppState: {
     get currentState() {
       return app.state;
@@ -53,6 +54,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 25, 9, 0));
   app.state = "active";
+  app.os = "web";
   app.listeners = [];
   pending = [];
   call.mockClear();
@@ -64,6 +66,70 @@ afterEach(async () => {
 });
 
 describe("usePolled", () => {
+  it("pauses on iOS while inactive and resumes when active again", async () => {
+    app.os = "ios";
+    await mount();
+    await answerAll("a");
+    call.mockClear();
+    await setApp("inactive");
+    await advance(BASE * 3);
+    expect(call).not.toHaveBeenCalled();
+    await setApp("active");
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not issue a call at all when it starts inactive on iOS", async () => {
+    app.os = "ios";
+    app.state = "inactive";
+    await mount();
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it.each(["web", "macos", "windows", "android"])("keeps polling while inactive on %s", async (os) => {
+    app.os = os;
+    await mount();
+    await answerAll("a");
+    call.mockClear();
+    await setApp("inactive");
+    await advance(BASE);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    // The names and messages below are the ones Paseo's client and server throw (daemon-client.ts,
+    // plugins/runtime.ts, plugin-process.ts, session.ts "Request failed: ...").
+    ["transport", Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }), "unavailable", /did not answer/],
+    ["timeout", Object.assign(new Error("Request timed out"), { name: "DaemonConnectionError" }), "unavailable", /did not answer/],
+    // The app and the client throw these two as plain Errors.
+    ["disconnected host", new Error("Paseo host is disconnected: srv_1"), "unavailable", /did not answer/],
+    ["closed client", new Error("Daemon client closed"), "unavailable", /did not answer/],
+    // The same words inside a daemon reply are still a reply.
+    ["daemon reply quoting a disconnect", Object.assign(new Error("Paseo host is disconnected: srv_1"), { name: "DaemonRpcError" }), "internal", /daemon answered with an error/],
+    ["authorisation refusal", Object.assign(new Error("Session is not authorized for plugin.rpc.invoke.request requestType=plugin.rpc.invoke.request code=access_denied"), { name: "DaemonRpcError" }), "internal", /not running this plugin or has not allowed it/],
+    ["plugin not available", Object.assign(new Error("Request failed: Plugin is not available: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    ["plugin stopping", Object.assign(new Error("Request failed: Plugin is stopping"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    ["plugin process exit", Object.assign(new Error("Plugin process exited: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    ["plugin service unavailable", Object.assign(new Error("Request failed: Plugin service is unavailable"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    // The app throws this one itself (a plain Error) once the plugin's lifetime has ended.
+    ["plugin stopped by the daemon", Object.assign(new Error("Plugin stopped: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
+    ["plugin stopped in the app", new Error("Plugin has stopped"), "internal", /not running this plugin/],
+    ["host RPC deadline", Object.assign(new Error("Request failed: Plugin RPC timed out: meute-fleet.fleet.health"), { name: "DaemonRpcError" }), "timeout", /did not reply to the Paseo daemon in time/],
+    // A daemon reply with a text this client has never seen is still a reply, not silence.
+    ["unlisted daemon reply", Object.assign(new Error("Request failed: something new"), { name: "DaemonRpcError" }), "internal", /daemon answered with an error/],
+    // An error with no Paseo name is not known to be a transport failure.
+    ["unknown shape", new Error("gone"), "internal", /does not recognise/],
+    ["non-Error value", "boom", "internal", /does not recognise/],
+    ["protocol", Object.assign(new Error("Response validation failed for plugin_rpc_response"), { name: "DaemonProtocolError" }), "malformed", /could not read/],
+    ["schema", Object.assign(new Error("bad shape"), { name: "ZodError" }), "malformed", /could not read/],
+  ])("a thrown %s error gets its own message", async (_name, error, code, message) => {
+    call.mockImplementationOnce(() => Promise.reject(error));
+    await mount();
+    await act(async () => undefined);
+    expect(api.state.error?.code).toBe(code);
+    expect(api.state.error?.message).toMatch(message);
+    if (code !== "unavailable") expect(api.state.error?.message).not.toMatch(/did not answer/);
+  });
+
   it("polls once per period after an answer", async () => {
     await mount();
     expect(call).toHaveBeenCalledTimes(1);
