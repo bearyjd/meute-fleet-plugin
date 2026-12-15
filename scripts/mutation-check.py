@@ -182,6 +182,31 @@ MUTANTS = [
     ("R2 inbox row hides state from screen readers (N12)", "client/inbox.tsx", ": ${finding.title}, ${finding.state}", ": ${finding.title}"),
     ("C1 banner without a live region", "client/common.tsx", ' accessibilityLiveRegion="polite"', ""),
     ("U6 stale rows not dimmed", "client/inbox.tsx", "opacity: stale ? 0.5 : 1", "opacity: 1"),
+    ("P2 Save enabled during a settings conflict", "client/settings-screen.tsx", "disabled={saving || invalid || conflict}", "disabled={saving || invalid}"),
+    ("P2 Reset discards on the first press", "client/settings-screen.tsx", "onPress={() => setConfirmingRevision(settings.revision)}", "onPress={() => void settings.reset()}"),
+    ("P2 Cancel still discards", "client/settings-screen.tsx", 'actionLabel="Cancel" onPress={() => setConfirmingRevision(null)}', 'actionLabel="Cancel" onPress={() => void settings.reset()}'),
+    ("P2 iOS inactive keeps polling", "client/use-polled.ts", 'state !== "background" && !(state === "inactive" && Platform.OS === "ios")', 'state !== "background"'),
+    ("P2 inactive pauses on every platform", "client/use-polled.ts", 'state === "inactive" && Platform.OS === "ios"', 'state === "inactive"'),
+    ("P2 every thrown error reads as no answer", "client/use-polled.ts", "error: describeThrown(error)", 'error: { code: "unavailable", message: "The Paseo daemon did not answer" }'),
+    ("P2 decide thrown error reads as no answer", "client/decide.tsx", "${describeThrown(error).message}.", "The Paseo daemon did not answer."),
+    ("P2 Reload keeps the Reset confirmation", "client/settings-screen.tsx", "setConfirmingRevision(null);\n    setFormKey", "setFormKey"),
+    ("P2 confirmation survives leaving invalid", "client/settings-screen.tsx", 'settings.status !== "invalid" || settings.revision !== confirmingRevision', 'false'),
+    ("P2 confirmation returns with the same revision", "client/settings-screen.tsx", 'settings.status !== "invalid" || settings.revision !== confirmingRevision', 'settings.status !== "invalid"'),
+    ("P2 Protocol error reads as no answer", "client/viewmodel.ts", 'name === "DaemonProtocolError" ||', "false ||"),
+    ("P2 disconnected host is not a transport failure", "client/viewmodel.ts", "Paseo host is disconnected: |", ""),
+    ("P2 closed daemon client is not a transport failure", "client/viewmodel.ts", "|Daemon client closed$", ""),
+    ("P2 daemon reply text reads as transport", "client/viewmodel.ts", 'name === "Error" && /^(Paseo', '/^(Paseo'),
+    ("P2 plugin stopping is not a host refusal", "client/viewmodel.ts", "plugin is stopping|", ""),
+    ("P2 authorisation refusal is not a host refusal", "client/viewmodel.ts", "|not authorized|access_denied", ""),
+    ("P2 transport error reads as host refusal", "client/viewmodel.ts", 'if (name === "DaemonConnectionError" || plainTransport) return', 'if (name === "DaemonConnectionError" || plainTransport) return { code: "internal", message: "x" }; if (false) return'),
+    ("P2 plugin process exit is not a host refusal", "client/viewmodel.ts", "plugin process exited|", ""),
+    ("P2 plugin-not-available is not a host refusal", "client/viewmodel.ts", "plugin is not available|", ""),
+    ("P2 plugin-service-unavailable is not a host refusal", "client/viewmodel.ts", "plugin service is unavailable|", ""),
+    ("P2 plugin-stopped is not a host refusal", "client/viewmodel.ts", "plugin stopped: |", ""),
+    ("P2 plugin-has-stopped is not a host refusal", "client/viewmodel.ts", "plugin has stopped|", ""),
+    ("P2 host RPC deadline is not a timeout", "client/viewmodel.ts", "if (/plugin rpc timed out/i.test(text)) return", "if (false) return"),
+    ("P2 unlisted daemon reply reads as no answer", "client/viewmodel.ts", 'if (name === "DaemonRpcError") return { code: "internal", message: "The Paseo daemon answered with an error" };', 'if (name === "DaemonRpcError") return { code: "unavailable", message: "The Paseo daemon did not answer" };'),
+    ("P2 unknown error shape reads as no answer", "client/viewmodel.ts", 'return { code: "internal", message: "The request failed for a reason this client does not recognise" };', 'return { code: "unavailable", message: "The Paseo daemon did not answer" };'),
     ("NEW no Reset for invalid settings", "client/settings-screen.tsx", 'settings.status === "invalid" ? (', "false ? ("),
     ("NEW stale run lock keeps its colour", "client/run.tsx", 'const tone = (value: Tone): Tone => (stale ? "muted" : value);', "const tone = (value: Tone): Tone => value;"),
     # --- the read-only proof itself (test helpers)
@@ -226,6 +251,21 @@ MUTANTS = [
     ("managed: key ignores the operation", "server/managed.ts", 'update(operation + "\\0" + target)', "update(target)"),
     ("managed: reconcile receipt not required", "server/managed.ts", "!result.data.reconciliation ||", ""),
     ("managed: stop of another run accepted", "server/managed.ts", "result.data.id !== target", "false"),
+    ("budget: large ceiling refused (cost)", "shared/contracts.ts", "const COST = new RegExp(`^[0-9]{1,${DIGITS}}", "const COST = new RegExp(`^[0-9]{1,5}"),
+    ("budget: large ceiling refused (runs)", "shared/contracts.ts", "const RUNS = new RegExp(`^[0-9]{1,${DIGITS}}", "const RUNS = new RegExp(`^[0-9]{1,4}"),
+    ("budget: ceiling width unbounded (cost)", "shared/contracts.ts", "const COST = new RegExp(`^[0-9]{1,${DIGITS}}", "const COST = new RegExp(`^[0-9]+"),
+    ("budget: ceiling width unbounded (runs)", "shared/contracts.ts", "const RUNS = new RegExp(`^[0-9]{1,${DIGITS}}", "const RUNS = new RegExp(`^[0-9]+"),
+    ("budget: ceiling decimals not exactly two", "shared/contracts.ts", "[0-9]{2}$`);\nconst RUNS", "[0-9]*$`);\nconst RUNS"),
+    ("budget: read bound one digit short", "shared/contracts.ts", "const DIGITS = 15;", "const DIGITS = 14;"),
+    ("budget: read bound one digit long", "shared/contracts.ts", "const DIGITS = 15;", "const DIGITS = 16;"),
+    ("budget: receipt new as wide as a read", "shared/contracts.ts", "new: SavedCeilingSchema,", "new: BudgetCeilingSchema,"),
+    ("budget: expect narrower than a read (cost)", "shared/contracts.ts", "cost:[0-9]{1,${DIGITS}}", "cost:[0-9]{1,5}"),
+    ("budget: expect narrower than a read (runs)", "shared/contracts.ts", "runs:[0-9]{1,${DIGITS}})", "runs:[0-9]{1,4})"),
+    ("budget: receipt range unchecked", "shared/contracts.ts", '(c.kind === "cost" ? 10000 : 1000)', "1e9"),
+    ("budget: receipt with no ceiling accepted", "shared/contracts.ts", "c.value !== null && Number(c.value) > 0 &&", "(c.value === null || Number(c.value) > 0) &&"),
+    ("budget: remaining narrower than a read", "shared/contracts.ts", "remaining: z.string().regex(COST)", "remaining: z.string().regex(/^[0-9]{1,9}\\.[0-9]{2}$/)"),
+    ("budget: receipt for another amount accepted", "server/managed.ts", "result.data.new.value !== savedForm(input)", "false"),
+    ("budget: receipt that says refused accepted", "server/managed.ts", "BudgetSetSchema.extend({ ok: z.literal(true) })", "BudgetSetSchema.extend({ ok: z.unknown() })"),
     ("managed: admission-closed proof refused", "shared/contracts.ts", 'evidence: z.literal("admission-closed"),', 'evidence: z.literal("never"),'),
     ("managed: any stopped proof accepted", "shared/contracts.ts", 'z.object({ result: z.literal("done"), cgroup_empty: z.literal(true) }),', "z.object({ result: z.string() }),"),
     ("managed: live runs dropped by the cap", "server/managed.ts", "const runs = [...live, ...history.slice(0, MAX_ROWS)];", "const runs = [...live, ...history].slice(0, MAX_ROWS);"),
@@ -326,7 +366,7 @@ if __name__ == "__main__":
             print(m[0])
         sys.exit(0)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
-    selected = [m for m in MUTANTS if only in m[0]]
+    selected = [m for m in MUTANTS if only in m[0] or only in m[1]]
     if "--shard" in sys.argv:
         try:
             shard_i, shard_n = (int(x) for x in sys.argv[sys.argv.index("--shard") + 1].split("/"))
@@ -335,7 +375,7 @@ if __name__ == "__main__":
             sys.exit("--shard needs i/n with 1 <= i <= n")
         selected = selected[shard_i - 1::shard_n]
     if not selected:
-        sys.exit(f"no mutant name contains {only!r}")
+        sys.exit(f"no mutant name or file contains {only!r}")
     os.umask(0o022)
     baseline = run(("baseline (unmutated)", "README.md", "", ""))
     if baseline[1] != "SURVIVED":

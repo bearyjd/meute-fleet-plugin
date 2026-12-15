@@ -11,7 +11,7 @@ import {
 } from "../shared/decisions";
 import { ActionButton, Card, Chip } from "./common";
 import { usePolled } from "./use-polled";
-import { findingStateGroup } from "./viewmodel";
+import { describeThrown, findingStateGroup } from "./viewmodel";
 
 const newKey = (): string =>
   `fleet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
@@ -72,8 +72,8 @@ export function Decide({ theme, id, reloadToken = 0, onDecided }: Props) {
     try {
       const answer = await send(request);
       result = answer.ok ? answer.data : { outcome: "retry", replayed: false, message: answer.error.message };
-    } catch {
-      result = { outcome: "retry", replayed: false, message: "The Paseo daemon did not answer. It may or may not have been recorded." };
+    } catch (error) {
+      result = { outcome: "retry", replayed: false, message: `${describeThrown(error).message}. It may or may not have been recorded.` };
     }
     busy.current = false;
     setStep({ at: "answered", request, result });

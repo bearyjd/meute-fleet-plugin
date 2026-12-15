@@ -296,26 +296,41 @@ export const managedReconcileRpc = defineRpc({
   output: envelope(ManagedRunSchema),
 });
 
-/** A weekly ceiling as Meute reports it: a kind and its value, or neither. */
-export const BudgetCeilingSchema = z.object({
+/**
+ * The widest number a budget answer may carry, in integer digits. The plugin picks this bound itself: Meute caps what
+ * `meute budget set` saves (cost 10000, runs 1000), but not a ceiling written into the manifest by hand or a temporary
+ * override from `meute policy set`. A wider number is refused as malformed (README, Known limits).
+ */
+const DIGITS = 15;
+const COST = new RegExp(`^[0-9]{1,${DIGITS}}\\.[0-9]{2}$`);
+const RUNS = new RegExp(`^[0-9]{1,${DIGITS}}$`);
+/**
+ * A weekly ceiling as Meute reports it: a kind and its value, or neither. A read is strict about the form: digits
+ * only, and exactly two decimals for a cost. A receipt's `new` is the amount the plugin itself sent, so it is never
+ * empty, keeps the narrow form, and must be within what Meute lets a person save.
+ */
+const ceiling = (cost: RegExp, runs: RegExp) => z.object({
   kind: z.enum(["cost", "runs"]).nullable(),
-  value: z.string().max(12).nullable(),
+  value: z.string().nullable(),
 }).refine((c) => c.kind === null ? c.value === null
-  : c.value !== null && (c.kind === "cost" ? /^[0-9]{1,5}\.[0-9]{2}$/ : /^[0-9]{1,4}$/).test(c.value));
+  : c.value !== null && (c.kind === "cost" ? cost : runs).test(c.value));
+export const BudgetCeilingSchema = ceiling(COST, RUNS);
+const SavedCeilingSchema = ceiling(/^[0-9]{1,5}\.[0-9]{2}$/, /^[0-9]{1,4}$/).refine((c) =>
+  c.value !== null && Number(c.value) > 0 && Number(c.value) <= (c.kind === "cost" ? 10000 : 1000));
 export const BudgetSchema = z.object({
   manifest: BudgetCeilingSchema,
   effective: BudgetCeilingSchema,
   override: z.array(z.string().regex(/^[a-z_]{1,40}$/)).max(4).default([]),
   week: z.string().regex(/^[0-9]{4}-[0-9]{2}$/),
-  spent: z.string().regex(/^[0-9]{1,9}\.[0-9]{2}$/),
-  remaining: z.string().regex(/^[0-9]{1,9}\.[0-9]{2}$/).nullable().default(null),
+  spent: z.string().regex(COST),
+  remaining: z.string().regex(COST).nullable().default(null),
   // Whether the plugin's token carries Meute's separate `budget` scope.
   canSet: z.boolean(),
 });
 export const BudgetSetSchema = z.object({
   changed: z.boolean(),
   old: BudgetCeilingSchema,
-  new: BudgetCeilingSchema,
+  new: SavedCeilingSchema,
 });
 export const budgetRpc = defineRpc({
   name: "fleet.managed.budget",
@@ -328,7 +343,7 @@ export const budgetSetRpc = defineRpc({
     kind: z.enum(["cost", "runs"]),
     amount: z.string().regex(/^[0-9]{1,5}(\.[0-9]{1,2})?$/),
     // What the caller last read ("cost:5.00", "runs:20", "none"): a stale view is refused, not overwritten.
-    expect: z.string().regex(/^(none|cost:[0-9]{1,5}\.[0-9]{2}|runs:[0-9]{1,4})$/),
+    expect: z.string().regex(new RegExp(`^(none|cost:[0-9]{1,${DIGITS}}\\.[0-9]{2}|runs:[0-9]{1,${DIGITS}})$`)),
   }).strict().refine((i) => i.kind === "cost" ? Number(i.amount) > 0
     : /^[0-9]{1,4}$/.test(i.amount) && Number(i.amount) > 0),
   output: envelope(BudgetSetSchema),

@@ -52,7 +52,7 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
         {conflict ? (
           <>
             <Text style={{ color: warningColor }}>
-              Settings changed on another client. Saving now would be rejected; reload to see them (your unsaved edits are discarded).
+              Settings changed on another client. Saving is off until you reload to see them (your unsaved edits are discarded).
             </Text>
             <SettingsAction label="Settings changed elsewhere" actionLabel="Reload" onPress={onReload} />
           </>
@@ -82,7 +82,7 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
           disabled={saving}
           onValueChange={(allowManagedRuns) => setDraft((current) => ({ ...current, allowManagedRuns }))}
         />
-        <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid} onPress={() => void onSave()} error={saveError} />
+        <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid || conflict} onPress={() => void onSave()} error={saveError} />
       </SettingsCard>
     </SettingsSection>
   );
@@ -93,8 +93,18 @@ export function FleetSettings({ theme }: PluginSurfaceProps) {
   // Bumping the key remounts the form: a fresh draft and base revision from the current document.
   const [formKey, setFormKey] = useState(0);
   const muted = useMemo(() => ({ color: theme.colors.foregroundMuted }), [theme]);
+  // Reset discards the stored document, so it takes a second press. The confirmation is for the
+  // revision that was showing when Reset was pressed: a different revision (another client wrote,
+  // or a reload read a new one) clears it, so returning to the same bytes later still asks again,
+  // and so does leaving the invalid status.
+  const [confirmingRevision, setConfirmingRevision] = useState<string | null>(null);
+  if (confirmingRevision !== null && (settings.status !== "invalid" || settings.revision !== confirmingRevision)) {
+    setConfirmingRevision(null);
+  }
+  const confirmingReset = confirmingRevision !== null;
   const { reload } = settings;
   const onReload = useCallback(() => {
+    setConfirmingRevision(null);
     setFormKey((key) => key + 1);
     void reload();
   }, [reload]);
@@ -103,9 +113,21 @@ export function FleetSettings({ theme }: PluginSurfaceProps) {
     return (
       <SettingsSection title="Meute Fleet">
         <Text style={muted}>{settings.error}</Text>
-        <SettingsAction label="Try again" actionLabel="Reload" onPress={settings.reload} />
+        <SettingsAction label="Try again" actionLabel="Reload" onPress={onReload} />
         {settings.status === "invalid" ? (
-          <SettingsAction label="Discard the stored settings and start empty" actionLabel="Reset" onPress={() => void settings.reset()} />
+          confirmingReset ? (
+            <>
+              <Text style={muted}>Discard stored settings?</Text>
+              <SettingsAction
+                label="This cannot be undone"
+                actionLabel="Discard"
+                onPress={() => { setConfirmingRevision(null); void settings.reset(); }}
+              />
+              <SettingsAction label="Keep the stored settings" actionLabel="Cancel" onPress={() => setConfirmingRevision(null)} />
+            </>
+          ) : (
+            <SettingsAction label="Discard the stored settings and start empty" actionLabel="Reset" onPress={() => setConfirmingRevision(settings.revision)} />
+          )
         ) : null}
       </SettingsSection>
     );

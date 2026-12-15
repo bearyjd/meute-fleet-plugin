@@ -406,24 +406,36 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    it); lock-info keys are not anchored (`fake_pid=` matches); `\r` inside a log field becomes a line break; a few
    invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
    does a queue of more than 10 000 entries.
-10. **Client (low)**: polling continues while the screen is covered by another route (Paseo exposes no focus
-    signal); a stale Health headline keeps its text (only the colour changes); every client error reads as "the
-    daemon did not answer"; Save stays enabled during a settings conflict (the host rejects it) and Reset has no
-    confirmation.
+10. **Client (low)**: polling continues while the screen is covered by another route. Re-checked against
+    `@getpaseo/plugin` 0.21.3: its client types have no documented screen focus or visibility signal. They have pane
+    focus in the workspace layout, and `useActionScope`, which tracks keybinding-scope activity (an unfocused panel,
+    an open dialog) but is not specified for a route covering a screen, so it is not used. A stale Health headline
+    keeps its text (only the colour changes). On polled screens and the decision panel a thrown RPC error is
+    classified first by the error name the Paseo daemon client sets, then by the daemon's text: a connection
+    error, a disconnected Paseo host or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not available", "is
+    stopping", "process exited", "service is unavailable" or "has stopped" is "not running this plugin"; a
+    host-side "Plugin RPC timed out" is "did not reply to the daemon in time"; any other daemon reply is "the
+    daemon answered with an error"; an error of an unknown shape is "a reason this client does not recognise".
+    Only those connection failures say "did not answer". The texts are matched as the Paseo source words them, so
+    a reworded host message falls into one of the last two classes. The managed run and budget actions still
+    show one message for every thrown error.
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.
 12. **Logs and fonts (low)**: the server log carries only `error.name` of an unexpected error, not its message or
     stack (no host paths in logs, but little to debug with). Report excerpts and log lines use `fontFamily:
     "monospace"`, which iOS does not resolve to a monospaced font (needs a real-device check).
-13. **Client staleness (low)**: on iOS the `inactive` app state (control centre, app switcher) keeps polling; an
-    open finding detail never ages (it shows "as of" only, it is not marked stale); on resume, one frame of old
-    data is drawn before it is marked stale.
+13. **Client staleness (low)**: an open finding detail never ages (it shows "as of" only, it is not marked
+    stale); on resume, one frame of old data is drawn before it is marked stale.
 14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
     and 0.86.3); `@getpaseo/plugin` 0.21.3 (the current dependency) lists peer ranges of `react` `>=19.1.0 <20` and
     `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (`package.json` declares `^4.6.7`, and the lockfile resolves 4.6.7). The pins are not tied to the 0.21 app. `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
     The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).
+15. **Very large weekly ceiling (low)**: the "Weekly budget" card reads a ceiling, spend or remainder of at most 15
+    integer digits. Meute does not limit a ceiling written into the manifest by hand or set by `meute policy set`; a
+    wider one is refused as a malformed answer, so the card shows an error and cannot change the cap. Fix it on the
+    Meute host.
 
 ## License and provenance
 

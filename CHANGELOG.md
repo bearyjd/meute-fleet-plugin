@@ -135,6 +135,13 @@ file was reconstructed from `git log` and the merged pull requests only.
 - Brought the README, OVERVIEW, WHY and INSTALL up to date with `main`: tested versions, the "Allow dismiss and
   resolve" setting in the configuration list, and the 0.19.3 load check in the install status and in WHY.
 
+### Fixed
+
+- The "Weekly budget" card showed an error when Meute reported a very large weekly ceiling. The plugin now reads
+  numbers of up to 15 integer digits (digits with two decimals, or a whole run count). A wider one is still refused
+  as malformed (README, known limit 15).
+- A cap change is reported as done only when Meute's receipt says `ok` and names the cap that was sent.
+
 ## Milestone: dismiss and resolve, install run, 0.19.3 (2026-12-06 to 2026-12-07)
 
 ### Added
