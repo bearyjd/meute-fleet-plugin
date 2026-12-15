@@ -351,6 +351,7 @@ export function runView(data: RunStatusData): {
  *   unavailable" or an authorisation refusal mean the host will not run this plugin; "Plugin RPC
  *   timed out: ..." means the plugin was too slow for the daemon; any other text is still an
  *   answer, not silence.
+ * - "Plugin stopped: <id>" is the daemon rejecting calls in flight when a plugin is disabled or reloaded.
  * - "Plugin has stopped" is the app ending this plugin's lifetime; it has no special name.
  * - Any other shape is not known to be a transport failure, so it does not say "did not answer".
  */
@@ -362,7 +363,7 @@ export function describeThrown(error: unknown): ApiError {
   if (name === "ZodError" || name === "DaemonProtocolError" || name === "SyntaxError") {
     return { code: "malformed", message: "The plugin host sent an answer this client could not read" };
   }
-  if (/plugin is not available|plugin is stopping|plugin process exited|plugin service is unavailable|plugin has stopped|not authorized|access_denied/i.test(text)) {
+  if (/plugin is not available|plugin is stopping|plugin process exited|plugin service is unavailable|plugin has stopped|plugin stopped: |not authorized|access_denied/i.test(text)) {
     return { code: "internal", message: "The plugin host is not running this plugin or has not allowed it" };
   }
   if (/plugin rpc timed out/i.test(text)) return { code: "timeout", message: "The plugin did not reply to the Paseo daemon in time" };

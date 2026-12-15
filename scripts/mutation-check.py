@@ -196,6 +196,7 @@ MUTANTS = [
     ("P2 plugin process exit is not a host refusal", "client/viewmodel.ts", "plugin process exited|", ""),
     ("P2 plugin-not-available is not a host refusal", "client/viewmodel.ts", "plugin is not available|", ""),
     ("P2 plugin-service-unavailable is not a host refusal", "client/viewmodel.ts", "plugin service is unavailable|", ""),
+    ("P2 plugin-stopped is not a host refusal", "client/viewmodel.ts", "plugin stopped: |", ""),
     ("P2 plugin-has-stopped is not a host refusal", "client/viewmodel.ts", "plugin has stopped|", ""),
     ("P2 host RPC deadline is not a timeout", "client/viewmodel.ts", "if (/plugin rpc timed out/i.test(text)) return", "if (false) return"),
     ("P2 unlisted daemon reply reads as no answer", "client/viewmodel.ts", 'if (name === "DaemonRpcError") return { code: "internal", message: "The Paseo daemon answered with an error" };', 'if (name === "DaemonRpcError") return { code: "unavailable", message: "The Paseo daemon did not answer" };'),

@@ -111,6 +111,7 @@ describe("usePolled", () => {
     ["plugin process exit", Object.assign(new Error("Plugin process exited: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     ["plugin service unavailable", Object.assign(new Error("Request failed: Plugin service is unavailable"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     // The app throws this one itself (a plain Error) once the plugin's lifetime has ended.
+    ["plugin stopped by the daemon", Object.assign(new Error("Plugin stopped: meute-fleet"), { name: "DaemonRpcError" }), "internal", /not running this plugin/],
     ["plugin stopped in the app", new Error("Plugin has stopped"), "internal", /not running this plugin/],
     ["host RPC deadline", Object.assign(new Error("Request failed: Plugin RPC timed out: meute-fleet.fleet.health"), { name: "DaemonRpcError" }), "timeout", /did not reply to the Paseo daemon in time/],
     // A daemon reply with a text this client has never seen is still a reply, not silence.
