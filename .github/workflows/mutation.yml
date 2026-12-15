@@ -1,0 +1,69 @@
+name: Mutation check
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+  pull_request:
+    paths:
+      - "server/**"
+      - "shared/**"
+      - "client/**"
+      - "scripts/mutation-check.py"
+      - "scripts/mutation-reporter.mjs"
+      - "tests/**"
+      - "vitest.config.ts"
+      - "index.*"
+      - "package.json"
+      - "package-lock.json"
+      - "paseo-plugin.json"
+      - "README.md"
+      - "OVERVIEW.md"
+      - ".github/workflows/mutation.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mutation-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  mutation:
+    name: shard ${{ matrix.shard }}/10
+    runs-on: ubuntu-26.04
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Same pin as ci.yml: the commit the captured fixtures and the README's line citations come from.
+      - name: Fetch pinned Meute
+        env:
+          MEUTE_SHA: baf73a6b616a386516c9ad326f1437abc6a22d61
+        run: |
+          git init -q "$RUNNER_TEMP/meute"
+          git -C "$RUNNER_TEMP/meute" fetch -q --depth 1 https://github.com/bearyjd/meute "$MEUTE_SHA"
+          git -C "$RUNNER_TEMP/meute" checkout -q FETCH_HEAD
+      # The code under test refuses group- or other-writable trees. The test root must be mode 755 and
+      # short: the script nests each mutant's dirs under it (mut/run-XXXXXXXX), and a Unix socket path
+      # cannot exceed about 107 bytes, so $RUNNER_TEMP/ft is too long and the home directory is used.
+      # Any survivor or inconclusive mutant exits nonzero.
+      - name: Run this shard of the mutation check
+        env:
+          MEUTE_SOURCE_DIR: ${{ runner.temp }}/meute
+          SHARD: ${{ matrix.shard }}
+        run: |
+          umask 022
+          chmod -R go-w "$GITHUB_WORKSPACE" "$RUNNER_TEMP/meute"
+          mkdir -m 755 "$HOME/ft"
+          FLEET_TEST_TMPDIR="$HOME/ft" python3 scripts/mutation-check.py --shard "$SHARD/10"

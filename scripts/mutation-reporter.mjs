@@ -21,6 +21,8 @@ export default class MutationReporter {
       reason,
       incomplete,
       unhandledErrorCount: unhandledErrors.length,
+      unhandledErrorMessages: unhandledErrors.map((error) => error.message),
+      moduleCount: modules.length,
       failedTests,
     }));
   }

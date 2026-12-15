@@ -1,14 +1,20 @@
 #!/usr/bin/env python3
 """Mutation check of the safety-critical code, in a throwaway copy (the repo is never modified).
 
-Each mutant must produce a failed test in a completed run of the FULL suite. The unmutated copy must
+Each mutant must produce a failed test in a completed run of the FULL suite (the one exception is
+HOME_REFUSAL_MUTANT, which tests/global-setup.ts stops before any test). The unmutated copy must
 pass first, or no verdict would mean anything and nothing is run (exit 2). Set MEUTE_SOURCE_DIR to
-include the real-meute tests. Usage: python3 scripts/mutation-check.py [--list] [--only <substring>]
+include the real-meute tests. Usage: python3 scripts/mutation-check.py [--list] [--only <substring>] [--shard i/n]
+(--shard i/n runs every n-th selected mutant, starting at the i-th, 1 <= i <= n; the shards together cover all.)
 Per-mutant dirs live under $FLEET_TEST_TMPDIR (default <repo>/.test-tmp), never under the real HOME.
 """
 import json, os, shutil, subprocess, sys, tempfile
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# Without its HOME override the suite cannot start: tests/global-setup.ts refuses the script's throwaway
+# HOME. For this mutant only, that refusal as the sole unhandled error counts as a kill.
+HOME_REFUSAL_MUTANT = "H1 vitest.config does not set HOME"
 
 # (name, file, old, new)
 MUTANTS = [
@@ -334,6 +340,12 @@ def run(mutant):
                 report = json.load(report_file)
         except (OSError, ValueError):
             return name, "INCONCLUSIVE (no valid Vitest report)", 0
+        refusal = f"HOME is not a test HOME under the test root: {fake_home}"
+        if (name == HOME_REFUSAL_MUTANT and result.returncode == 1 and report["reason"] == "failed"
+                and report["moduleCount"] == 0 and report["unhandledErrorMessages"] == [refusal]
+                # An error raised after the report was written shows only on stderr.
+                and not result.stderr.strip()):
+            return name, "KILLED", "globalSetup refused HOME"
         if report["unhandledErrorCount"]:
             return name, "INCONCLUSIVE (unhandled Vitest errors)", 0
         if report["incomplete"] or report["reason"] == "interrupted":
@@ -355,6 +367,13 @@ if __name__ == "__main__":
         sys.exit(0)
     only = sys.argv[sys.argv.index("--only") + 1] if "--only" in sys.argv else ""
     selected = [m for m in MUTANTS if only in m[0] or only in m[1]]
+    if "--shard" in sys.argv:
+        try:
+            shard_i, shard_n = (int(x) for x in sys.argv[sys.argv.index("--shard") + 1].split("/"))
+            assert 1 <= shard_i <= shard_n
+        except (IndexError, ValueError, AssertionError):
+            sys.exit("--shard needs i/n with 1 <= i <= n")
+        selected = selected[shard_i - 1::shard_n]
     if not selected:
         sys.exit(f"no mutant name or file contains {only!r}")
     os.umask(0o022)

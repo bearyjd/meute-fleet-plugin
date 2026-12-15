@@ -289,11 +289,13 @@ tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are r
 and a set but unusable value fails.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute baf73a6.
-It does not run the mutation check. The managed tests bind a real Unix socket, whose path is limited to about
+The mutation check runs separately in `.github/workflows/mutation.yml` (manual, nightly, and on pull requests that touch code, tests, the manifests, README, OVERVIEW, the mutation scripts or the workflow itself; the list is in the workflow), in 10 shards via `--shard i/n`. The managed tests bind a real Unix socket, whose path is limited to about
 107 bytes, so CI sets `FLEET_TEST_TMPDIR` to a short directory, and so should you when the checkout path is long. The
 mutation check needs the same: set it to a short directory such as `~/m`. The check runs the unmutated suite first and stops if
 that fails. A mutant counts as killed when a completed run reports a failed test. Crashes, timeouts,
-and suite setup failures are inconclusive and make the command exit nonzero. Run the tests with
+and suite setup failures are inconclusive and make the command exit nonzero. One exception: the mutant that stops
+`vitest.config.ts` setting `HOME` is killed when the only unhandled error is `tests/global-setup.ts` refusing that HOME
+before any test module runs. Run the tests with
 `umask 022`. The plugin and meute checkouts, and the
 directories above them, must not be group-writable; otherwise tests fail.
 
