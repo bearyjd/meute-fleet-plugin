@@ -19,7 +19,7 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
-- Polling pauses while another route covers the Fleet screen and refetches when it returns (README limit 10). The
+- Polling pauses while another route covers the Fleet screen and refetches when it returns (#70; README limit 10). The
   signal is the sidebar item's `currentScreen`; the report is cleared when the item unmounts, so it cannot outlive its publisher and leave polling paused after the user returns, and a newly mounted screen reports itself on top, and the item's first "not on top" report is ignored; with no report there is no signal and polling continues. Unverified in a real Paseo: that `currentScreen` reports Fleet on every entry path (Command Center, deep link); see README limit 10.
 - Client known limits (#63, merged 2026-12-15): a thrown RPC error on the polled screens and the decision panel is
   classified by cause (no answer, could not read, host not running the plugin, host timeout, daemon error, unknown)
@@ -30,9 +30,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 - The mutation check moved out of `ci.yml` into its own sharded workflow, `mutation.yml` (#65, merged 2026-12-15): 10
   shards, run manually, nightly and on pull requests that touch what it covers. One mutant, the one that stops
   `vitest.config.ts` setting `HOME`, counts as killed when the suite is refused by `tests/global-setup.ts`.
-- Dependencies: `@getpaseo/plugin` 0.21.3 to 0.21.4 (#68) and `typescript-eslint` 8.76.0 (#67). No load test of the 0.21.4 SDK in a real Paseo is
-  recorded. Open and not merged: #69 (`@getpaseo/plugin` 0.21.5) and #70 (pause polling while
-  another route covers the Fleet screen).
+- Dependencies: `@getpaseo/plugin` 0.21.3 to 0.21.4 (#68) and 0.21.5 (#69, merged 2026-12-16 UTC), and `typescript-eslint` 8.76.0 (#67). No load test
+  of the 0.21.4 or 0.21.5 SDK in a real Paseo is recorded. The polling pause above is #70 (merged 2026-12-16 UTC). Open pull requests on
+  2026-12-16: none other than the pull request that records this.
 
 - The Meute commit the plugin is tested against moved from `592efcf` to `baf73a6` (Meute main), in CI,
   `scripts/load-test.sh`, the mutation check's README mutant, the docs test, and the README, OVERVIEW, WHY, INSTALL and
