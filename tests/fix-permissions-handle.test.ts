@@ -1,8 +1,8 @@
-// The two checks made on the descriptor itself, after the open, that no swap done between the scan and
-// the open can reach: the entry's type, and the path the kernel reports for it. Both only fail when the
+// The checks made on the descriptor itself, after the open, that no swap done between the scan and
+// the open can reach: the entry's type, its owner, and the path the kernel reports for it. Both only fail when the
 // descriptor is for the SAME inode (dev, ino and owner equal what the scan saw), so a test cannot cause them
 // with a plain swap: a new file always has a new inode. The node:fs/promises `open` is wrapped instead, to
-// make exactly the two situations that remain: a reused inode of another type, and a parent directory moved
+// make exactly the situations that remain: a reused inode of another type or owner, and a parent directory moved
 // while the path is being walked (the descriptor then still belongs to the same inode).
 import { chmodSync, lstatSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -83,6 +83,28 @@ describe("checks on the opened descriptor", () => {
     expect(mode(target)).toBe(before);
     expect(result.ok && result.data.remaining).toContainEqual({ path: rel, reason: "changed_during_fix" });
     expect(result.ok && result.data.changes.map((c) => c.path)).not.toContain(rel);
+  });
+
+  it("a descriptor whose owner is no longer the daemon user (same dev and ino): nothing is changed", async () => {
+    const b = box = sandbox();
+    const target = join(b.root, "lib/health.sh");
+    hooks.wrap = (path, handle) => {
+      if (!path.startsWith("/proc/self/fd/") || !path.endsWith("/health.sh")) return handle;
+      const real = handle as { stat: (...a: unknown[]) => Promise<object> };
+      return new Proxy(real, {
+        get(target2, prop) {
+          if (prop !== "stat") return Reflect.get(target2, prop, target2) as unknown;
+          return async (...a: unknown[]) => new Proxy(await target2.stat(...a), {
+            get(stats, key) {
+              return key === "uid" ? BigInt(uid) + 1n : (Reflect.get(stats, key, stats) as unknown);
+            },
+          });
+        },
+      });
+    };
+    const result = await fixPermissions(b.config, "apply", uid, MAX_TREE_ENTRIES);
+    expect(mode(target)).toBe(0o666);
+    expect(result.ok && result.data.remaining).toContainEqual({ path: "lib/health.sh", reason: "changed_during_fix" });
   });
 
   it("a parent directory moved while the path is walked: the entry is not changed", async () => {
