@@ -28,8 +28,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 - The mutation check moved out of `ci.yml` into its own sharded workflow, `mutation.yml` (#65, merged 2026-12-15): 10
   shards, run manually, nightly and on pull requests that touch what it covers. One mutant, the one that stops
   `vitest.config.ts` setting `HOME`, counts as killed when the suite is refused by `tests/global-setup.ts`.
-- Dependencies: `@getpaseo/plugin` 0.21.3 to 0.21.4 (#68) and `typescript-eslint` 8.76.0 (#67). The 0.21.4 SDK was not
-  load-tested in a real Paseo. Open and not merged: #69 (`@getpaseo/plugin` 0.21.5) and #70 (pause polling while
+- Dependencies: `@getpaseo/plugin` 0.21.3 to 0.21.4 (#68) and `typescript-eslint` 8.76.0 (#67). No load test of the 0.21.4 SDK in a real Paseo is
+  recorded. Open and not merged: #69 (`@getpaseo/plugin` 0.21.5) and #70 (pause polling while
   another route covers the Fleet screen).
 
 - The Meute commit the plugin is tested against moved from `592efcf` to `baf73a6` (Meute main), in CI,
