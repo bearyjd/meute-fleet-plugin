@@ -22,7 +22,10 @@ vi.mock("@getpaseo/plugin/client", () => ({
 }));
 
 import { resetFixNotice } from "../client/fix-permissions";
+import { FreshnessBanner } from "../client/common";
 import { Readiness } from "../client/readiness";
+import { FleetHostContext } from "../client/screen-cover";
+import type { PollState } from "../client/viewmodel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const theme = {
@@ -198,5 +201,104 @@ describe("Fix permissions", () => {
     const [entry] = host.pending.splice(host.pending.findIndex((e) => e.name === "fleet.permissions.fix"), 1);
     await act(async () => entry!.reject(new Error("lost")));
     expect(texts().some((t) => t.includes("Some permissions may have changed."))).toBe(true);
+  });
+
+  it("a cut-short apply is not called fixed and leaves no lasting confirmation", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    await press("Apply");
+    await answer("fleet.permissions.fix", data({ mode: "apply", applied: false, safe: true, message: "", changeCount: 0 }));
+    expect(texts().some((t) => /^Fixed:/.test(t) || /accepted now/.test(t))).toBe(false);
+    expect(texts().some((t) => /before the time limit/.test(t))).toBe(true);
+    await answer("fleet.readiness.get", { ok: true, observedAt: new Date().toISOString(), data: { verdict: "ready", exitCode: 0, version: 1, checks: [{ check: "a", status: "passed", reason: "ok" }] } });
+    expect(texts().some((t) => t.startsWith("Permissions fixed"))).toBe(false);
+  });
+});
+
+describe("the lasting confirmation belongs to the banner and the host that made the fix", () => {
+  const fixable: PollState<unknown> = { failures: 1, error: { code: "invalid_config", message: REFUSAL, fixable: true } };
+  const failing: PollState<unknown> = { failures: 1, error: { code: "unavailable", message: "The host is down" } };
+  const fine = (at: number): PollState<unknown> => ({ failures: 0, data: {}, observedAt: "x", lastOkAt: Date.now() - 1000 + at });
+  const screen = (hostId: string, states: Array<PollState<unknown>>) => createElement(
+    FleetHostContext.Provider, { value: hostId },
+    ...states.map((state, index) => createElement(FreshnessBanner, {
+      key: index, theme, state, now: Date.now(), baseMs: 60_000, onFixed: () => undefined,
+    })),
+  );
+  const notices = () => texts().filter((t) => t.startsWith("Permissions fixed"));
+  const fixIt = async () => {
+    await act(async () => { root = TestRenderer.create(screen("h1", [fixable, fine(1), fine(1)])); });
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    await press("Apply");
+    await answer("fleet.permissions.fix", data({ mode: "apply", applied: true, safe: true, message: "" }));
+  };
+  const update = (element: ReturnType<typeof screen>) => act(async () => root!.update(element));
+
+  it("is shown once, even with several banners on the screen, and stays through re-renders", async () => {
+    await fixIt();
+    await update(screen("h1", [fine(2), fine(1), fine(1)]));
+    expect(notices().length).toBe(1);
+    await update(screen("h1", [fine(2), fine(1), fine(1)]));
+    expect(notices().length).toBe(1);
+    expect(root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === "Dismiss").length).toBe(1);
+  });
+
+  it("is gone once the next refresh has come in after it was shown", async () => {
+    await fixIt();
+    await update(screen("h1", [fine(2), fine(1), fine(1)]));
+    expect(notices().length).toBe(1);
+    await update(screen("h1", [fine(3), fine(1), fine(1)]));
+    expect(notices().length).toBe(0);
+  });
+
+  it("is not shown for another host, and does not come back with the first", async () => {
+    await fixIt();
+    await update(screen("h2", [fine(2), fine(1), fine(1)]));
+    expect(notices().length).toBe(0);
+    await update(screen("h1", [fine(2), fine(1), fine(1)]));
+    expect(notices().length).toBe(0);
+  });
+
+  it("is never even rendered for another host (not just removed afterwards)", async () => {
+    let successReads = 0; // statusSuccess is read only while the confirmation box is rendered
+    const spying = { colors: new Proxy((theme as unknown as { colors: Record<string, string> }).colors, { get: (c, key: string) => { if (key === "statusSuccess") successReads += 1; return c[key]; } }) };
+    const withSpy = (hostId: string, states: Array<PollState<unknown>>) => createElement(
+      FleetHostContext.Provider, { value: hostId },
+      ...states.map((state, index) => createElement(FreshnessBanner, {
+        key: index, theme: spying as never, state, now: Date.now(), baseMs: 60_000, onFixed: () => undefined,
+      })),
+    );
+    await act(async () => { root = TestRenderer.create(withSpy("h1", [fixable])); });
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    await press("Apply");
+    await answer("fleet.permissions.fix", data({ mode: "apply", applied: true, safe: true, message: "" }));
+    await act(async () => root!.update(withSpy("h1", [fine(2)])));
+    expect(successReads).toBeGreaterThan(0); // the box was rendered for its own host
+    successReads = 0;
+    await act(async () => root!.update(withSpy("h2", [fine(2)])));
+    expect(successReads).toBe(0);
+  });
+
+  it("is not shown after a later unrelated failure, nor when the host answers again", async () => {
+    await fixIt();
+    await update(screen("h1", [fine(2), fine(1), fine(1)]));
+    expect(notices().length).toBe(1);
+    await update(screen("h1", [failing, fine(1), fine(1)]));
+    expect(notices().length).toBe(0);
+    await update(screen("h1", [fine(2), fine(1), fine(1)]));
+    expect(notices().length).toBe(0);
+  });
+
+  it("is not shown by a banner on another screen mounted later", async () => {
+    await fixIt();
+    await update(screen("h1", [fine(2), fine(1), fine(1)]));
+    let other: Renderer | undefined;
+    await act(async () => { other = TestRenderer.create(screen("h1", [fine(2)])); });
+    const shown = other!.root.findAll((n: TestInstance) => n.type === "Text").map((n) => [n.props["children"]].flat().join(""));
+    expect(shown.filter((x) => x.startsWith("Permissions fixed"))).toEqual([]);
+    await act(async () => other!.unmount());
   });
 });

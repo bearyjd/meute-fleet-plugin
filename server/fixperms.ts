@@ -17,7 +17,8 @@
 //    /proc (the descriptor path check needs it): both say so plainly instead of failing entry by entry;
 //  - calls are serialized, at most one runs and one waits (a third is refused as busy), and one call has a
 //    time budget: past it during the scan nothing was changed, past it during the apply no further entry is
-//    touched (those are reported as time_budget);
+//    touched (those are reported as time_budget, and `applied` is then false: it is true only for an apply
+//    that reached every entry);
 //  - an apply ends with a fresh checkExecutable whose answer is returned.
 import { constants, type BigIntStats } from "node:fs";
 import { lstat, open, readdir, readlink, realpath, type FileHandle } from "node:fs/promises";
@@ -91,13 +92,19 @@ async function scan(root: string, uid: number, cap: number, late: () => boolean)
         remaining.push({ path: shown(rel), reason: info.isFile() && info.nlink > 1n ? "multiple_links" : "not_openable" });
       }
     }
-    return info.isDirectory();
+    if (!info.isDirectory()) return false;
+    // A directory the owner cannot read and search cannot be listed: it is reported, never entered.
+    if (info.uid === owner && (info.mode & 0o500n) !== 0o500n) {
+      if (!writable) remaining.push({ path: shown(rel), reason: "not_openable" });
+      return false;
+    }
+    return true;
   };
 
   const top = await lstat(root, { bigint: true });
   if (!top.isDirectory()) return fail("invalid_config", "MEUTE_ROOT must be a directory");
   consider([], top);
-  const pending: Array<readonly string[]> = [[]];
+  const pending: Array<readonly string[]> = [[]]; // an unreadable root never gets here: procWorks cannot open it
   for (let next = pending.pop(); next && !overCap; next = pending.pop()) {
     if (late()) return fail("timeout", "Scanning the Meute tree took too long; nothing was changed");
     const dir = join(root, ...next);
@@ -137,7 +144,14 @@ async function openEntry(proc: string, rootReal: string, segments: readonly stri
     }
     const last = segments[segments.length - 1] as string;
     const handle = await open(viaFd(proc, dir, last), directory ? DIR_FLAGS : FILE_FLAGS);
-    if ((await readlink(`${proc}/${handle.fd}`)) !== join(rootReal, ...segments)) {
+    let named = false;
+    try {
+      named = (await readlink(`${proc}/${handle.fd}`)) === join(rootReal, ...segments);
+    } catch (error) {
+      await handle.close().catch(() => undefined); // the caller never gets the handle: do not leak it
+      throw error;
+    }
+    if (!named) {
       await handle.close().catch(() => undefined);
       return null;
     }
@@ -242,11 +256,13 @@ async function run(
     const remaining: Remaining[] = [...found.data.remaining];
     const changes: Change[] = [];
     let changeCount = found.data.candidates.length;
+    let walked = true; // an apply that reached every candidate
     if (mode === "apply") {
       await afterScan?.();
       changeCount = 0;
       for (const entry of found.data.candidates) {
         const result = late() ? "time_budget" : await change(proc, meuteRoot, entry, uid);
+        if (result === "time_budget") walked = false;
         if (typeof result === "string") remaining.push({ path: shown(entry.segments.join("/")), reason: result });
         else {
           changeCount += 1;
@@ -266,7 +282,7 @@ async function run(
       ok: true,
       data: {
         mode,
-        applied: mode === "apply",
+        applied: mode === "apply" && walked,
         changes: changes.slice(0, MAX_LISTED_PATHS),
         changeCount,
         remaining: remaining.slice(0, MAX_LISTED_PATHS),

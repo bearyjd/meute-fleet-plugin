@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import contribute from "../index.server";
 import { checkExecutable, resolveConfig } from "../server/config";
 import { fixPermissions } from "../server/fixperms";
-import { fixableByOwner, MAX_TREE_ENTRIES } from "../server/tree";
+import { fixableByOwner, MAX_TREE_ENTRIES, probeProc, setProcProbeForTests } from "../server/tree";
 import { readFileSync } from "node:fs";
 import { ALL_RPCS, fixPermissionsRpc } from "../shared/contracts";
 import { fleetSettings } from "../shared/settings";
@@ -101,6 +101,13 @@ describe("apply", () => {
     expect(data).toMatchObject({ applied: true, changeCount: 1, remainingCount: 0, safe: true, message: "" });
     expect(mode(box.meute)).toBe(0o755);
     expect(await resolveConfig(settingsFor(box))).toMatchObject({ ok: true });
+  });
+
+  it("applied is true only for an apply that finished its walk; a preview is never applied", async () => {
+    const b = box = meuteLike();
+    chmodSync(b.meute, 0o775);
+    expect((await ok(b, "preview")).applied).toBe(false);
+    expect((await ok(b, "apply")).applied).toBe(true);
   });
 
   it("an other-writable MEUTE_ROOT; the directories above it are not touched", async () => {
@@ -357,6 +364,27 @@ describe("entries the owner cannot open are reported, not promised", () => {
     chmodSync(join(box.root, "lib/health.sh"), 0o644);
   });
 
+  it("a deeper directory the owner cannot read or search is listed, not entered: the fixable entries are still shown", async () => {
+    const b = box = meuteLike();
+    chmodSync(b.meute, 0o775);
+    const deep = join(b.root, "lib/deep");
+    try {
+      chmodSync(deep, 0o222); // writable, but no read or search
+      const preview = await ok(b, "preview");
+      expect(preview.changes.map((c) => c.path)).toEqual(["bin/meute"]);
+      expect(preview.remaining).toContainEqual({ path: "lib/deep", reason: "not_openable" });
+      const applied = await ok(b, "apply");
+      expect(applied).toMatchObject({ applied: true, changeCount: 1, safe: false });
+      expect(applied.message).toMatch(/lib\/deep/);
+      expect(applied.remaining).toContainEqual({ path: "lib/deep", reason: "not_openable" });
+      expect(mode(b.meute)).toBe(0o755);
+      chmodSync(deep, 0o000); // not writable: still listed, and the owner cannot list it
+      expect((await ok(b, "preview")).remaining).toContainEqual({ path: "lib/deep", reason: "not_openable" });
+    } finally {
+      chmodSync(deep, 0o755);
+    }
+  });
+
   it("fixableByOwner: own, not root, one link, and the bits needed to open it", () => {
     box = meuteLike();
     const file = join(box.root, "lib/health.sh");
@@ -405,6 +433,27 @@ describe("where it refuses to run at all", () => {
   });
 });
 
+describe("a host without /proc: the refusal does not promise a fix", () => {
+  it("the probe is true only where /proc/self/fd/N names the open directory", () => {
+    expect(probeProc()).toBe(true);
+    expect(probeProc("/nonexistent-proc")).toBe(false);
+  });
+
+  afterEach(() => setProcProbeForTests(undefined));
+  it("a fixable refusal turns unfixable when the /proc probe fails, and back when it passes", async () => {
+    const b = box = meuteLike();
+    chmodSync(b.meute, 0o775);
+    expect(await checkExecutable(b.config, uid)).toMatchObject({ ok: false, fixable: true });
+    setProcProbeForTests(() => false);
+    const refusal = await checkExecutable(b.config, uid);
+    expect(refusal).toMatchObject({ ok: false, message: expect.stringMatching(/binary is writable/) });
+    expect(JSON.stringify(refusal)).not.toContain("fixable");
+    expect(fixableByOwner(lstatSync(b.meute, { bigint: true }), uid)).toBe(false);
+    setProcProbeForTests(undefined);
+    expect(await checkExecutable(b.config, uid)).toMatchObject({ ok: false, fixable: true });
+  });
+});
+
 describe("it cannot be used to pile up work", () => {
   it("one running and one waiting; a third is refused as busy and the slot frees up afterwards", async () => {
     box = meuteLike();
@@ -445,6 +494,8 @@ describe("it cannot be used to pile up work", () => {
     const result = await fixPermissions(b.config, "apply", uid, MAX_TREE_ENTRIES, async () => { clock = 10_000; }, { budgetMs: 100, now: () => clock });
     expect(result.ok && result.data.changeCount).toBe(0);
     expect(result.ok && result.data.remaining.map((r) => r.reason)).toEqual(["time_budget", "time_budget"]);
+    expect(result.ok && result.data.applied).toBe(false); // the walk did not finish
+    expect(result.ok && result.data.safe).toBe(false);
     expect(mode(b.meute)).toBe(0o775);
     expect(mode(join(b.root, "lib/health.sh"))).toBe(0o666);
   });
@@ -534,7 +585,12 @@ describe("the documents say what the code does (no setting gates it)", () => {
     expect(flat("README.md")).toMatch(/\| `fleet\.permissions\.fix` \| [^|]+ \| none \|/);
     expect(flat("README.md")).toMatch(/Any client with `daemon\.manage` can call it, as it can already install plugins/);
     expect(flat("OVERVIEW.md")).toMatch(/It is not behind a setting; any client with daemon\.manage can call it, as it can already install plugins/);
-    expect(flat("README.md")).toMatch(/for a daemon that runs as an ordinary \(non-root\) user it is no new privilege/);
+    expect(flat("README.md")).toMatch(/It does add a capability, a chmod, that a settings writer did not have before/);
+    expect(flat("README.md")).not.toMatch(/no new privilege/);
+    expect(flat("README.md")).toMatch(/cap and the requirement of an executable `bin\/meute` are the only bounds on where a settings writer can aim it/);
+    expect(flat("OVERVIEW.md")).toMatch(/cap and the requirement of an executable bin\/meute are the only bounds on where a settings writer can aim it/);
+    expect(flat("README.md")).toMatch(/every other mode bit \(execute, setuid, setgid, sticky\) is kept/);
+    expect(flat("README.md")).toMatch(/Linux itself may drop setgid on a chmod made by an owner who is not in the file's group/);
     expect(flat("README.md")).toMatch(/regular files with more than one hard link \(`multiple_links`/);
     expect(flat("README.md")).toMatch(/refusal about such an entry is \*\*not\*\* marked `fixable`/);
     expect(flat("README.md")).toMatch(/a further call is refused as busy/);

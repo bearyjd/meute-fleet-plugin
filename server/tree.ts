@@ -3,7 +3,7 @@
 // before each spawn, except the data meute writes itself (state/, reports/, .worktrees/ at the
 // top) and git's object/ref/log data (no allowlisted command runs git in
 // MEUTE_ROOT; .git/config, hooks/ and info/ are still walked).
-import type { BigIntStats, Stats } from "node:fs";
+import { closeSync, constants, openSync, readlinkSync, type BigIntStats, type Stats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { sanitizeText } from "../shared/validate";
@@ -21,10 +21,34 @@ const WRITABLE_BY_OTHERS = 0o022n;
  * needs the owner read bit; a directory the owner read and search bits). Anything else is only reported.
  */
 export function fixableByOwner(info: Stats | BigIntStats, uid: number): boolean {
+  if (!procUsable()) return false; // the fix needs Linux /proc: without it the button would be a dead end
   if (BigInt(info.uid) !== BigInt(uid) || uid === 0) return false;
   const mode = BigInt(info.mode);
   if (info.isFile()) return BigInt(info.nlink) === 1n && (mode & 0o400n) !== 0n;
   return info.isDirectory() && (mode & 0o500n) === 0o500n;
+}
+
+/** Exported for tests only. */
+export const probeProc = (proc = "/proc/self/fd"): boolean => {
+  try {
+    const fd = openSync("/", constants.O_RDONLY | constants.O_DIRECTORY);
+    try {
+      return readlinkSync(`${proc}/${fd}`) === "/";
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return false;
+  }
+};
+let procProbe: () => boolean = () => probeProc();
+let procAnswer: boolean | undefined;
+/** Whether /proc/self/fd/N names the open file (Linux). A property of the host, so asked once. */
+const procUsable = (): boolean => (procAnswer ??= procProbe());
+/** For tests only (not reachable from RPC input): replace the probe, or pass undefined to restore it. */
+export function setProcProbeForTests(probe: (() => boolean) | undefined): void {
+  procProbe = probe ?? (() => probeProc());
+  procAnswer = undefined;
 }
 
 const unsafe = (reason: string, fixable = false): SafetyCheck =>

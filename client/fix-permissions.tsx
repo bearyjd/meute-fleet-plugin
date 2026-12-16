@@ -3,7 +3,7 @@
 // sent back. Success is shown only when the host's own re-check passes.
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import { fixPermissionsRpc, type FixPermissionsData } from "../shared/contracts";
 import { ActionButton, Card } from "./common";
@@ -26,10 +26,14 @@ export const REMAINING_REASON: Record<FixPermissionsData["remaining"][number]["r
 };
 
 // The banner that holds the button disappears as soon as the refresh succeeds, taking its state with it, so the
-// confirmation of an apply lives here (module level, read by FreshnessBanner) until it is closed.
-let notice: string | null = null;
+// confirmation of an apply lives here (module level) until it is closed. It belongs to the one banner that made
+// the fix and to that banner's host: no other banner, screen or host shows it. It goes after it was shown once and
+// the next refresh has come in, when the banner's refusal comes back, when the host changes, and when the banner
+// goes away.
+interface Notice { readonly text: string; readonly owner: string; readonly hostId: string | null; readonly seenAt: number | null }
+let notice: Notice | null = null;
 const listeners = new Set<() => void>();
-const setNotice = (next: string | null) => {
+const setNotice = (next: Notice | null) => {
   notice = next;
   listeners.forEach((listener) => listener());
 };
@@ -40,13 +44,26 @@ const subscribe = (listener: () => void) => {
 /** For tests: forget a confirmation left by an earlier test. */
 export const resetFixNotice = () => setNotice(null);
 
-/** The lasting confirmation after an apply whose own re-check passed. Shown only when nothing is refused now. */
-export function FixNotice({ theme }: { theme: PluginTheme }) {
-  const text = useSyncExternalStore(subscribe, () => notice);
-  if (text === null) return null;
+/** Who a fix belongs to: the banner (one React instance) and the host it shows. */
+export interface FixScope { readonly owner: string; readonly hostId: string | null }
+
+/** The lasting confirmation after an apply whose own re-check passed, only in the banner that made the fix. */
+export function FixNotice({ theme, scope, lastOkAt }: { theme: PluginTheme; scope: FixScope; lastOkAt: number | undefined }) {
+  const current = useSyncExternalStore(subscribe, () => notice);
+  const here = current !== null && current.owner === scope.owner && current.hostId === scope.hostId;
+  const stamp = lastOkAt ?? -1;
+  useEffect(() => {
+    const live = notice;
+    if (live === null || live.owner !== scope.owner) return;
+    if (live.hostId !== scope.hostId) setNotice(null);
+    else if (live.seenAt === null) notice = { ...live, seenAt: stamp }; // shown now; no re-render needed
+    else if (live.seenAt !== stamp) setNotice(null); // a newer refresh has come in since it was shown
+  }, [current, scope.owner, scope.hostId, stamp]);
+  useEffect(() => () => { if (notice?.owner === scope.owner) setNotice(null); }, [scope.owner]);
+  if (!here) return null;
   return (
     <View style={{ borderColor: theme.colors.statusSuccess, borderWidth: 1, borderRadius: 8, padding: 8, gap: 4 }}>
-      <Text style={{ color: theme.colors.statusSuccess }}>{text}</Text>
+      <Text style={{ color: theme.colors.statusSuccess }}>{current.text}</Text>
       <ActionButton theme={theme} label="Dismiss" onPress={() => setNotice(null)} />
     </View>
   );
@@ -63,6 +80,8 @@ interface Props {
   theme: PluginTheme;
   /** Called after an apply, so the screen asks again. */
   onFixed(): void;
+  /** The banner and host a lasting confirmation will belong to. */
+  scope: FixScope;
 }
 
 function Lists({ theme, data }: { theme: PluginTheme; data: FixPermissionsData }) {
@@ -82,7 +101,7 @@ function Lists({ theme, data }: { theme: PluginTheme; data: FixPermissionsData }
   );
 }
 
-export function FixPermissions({ theme, onFixed }: Props) {
+export function FixPermissions({ theme, onFixed, scope }: Props) {
   const call = useRpc(fixPermissionsRpc);
   const [step, setStep] = useState<Step>({ at: "idle" });
   const busy = useRef(false); // a double press must not send twice
@@ -98,9 +117,12 @@ export function FixPermissions({ theme, onFixed }: Props) {
       else if (mode === "preview") setStep({ at: "confirm", preview: answer.data });
       else {
         setStep({ at: "done", result: answer.data });
-        if (answer.data.safe) {
+        if (answer.data.safe && answer.data.applied) {
           const n = answer.data.changeCount;
-          setNotice(`Permissions fixed: ${n} ${n === 1 ? "entry" : "entries"} changed (the host scanned again when you applied, so this can differ from the preview). The Meute configuration is accepted now.`);
+          setNotice({
+            text: `Permissions fixed: ${n} ${n === 1 ? "entry" : "entries"} changed (the host scanned again when you applied, so this can differ from the preview). The Meute configuration is accepted now.`,
+            ...scope, seenAt: null,
+          });
         }
         onFixed();
       }
@@ -151,12 +173,14 @@ export function FixPermissions({ theme, onFixed }: Props) {
   const { result } = step;
   return (
     <Card theme={theme} title="Fix permissions">
-      {result.safe ? (
+      {result.safe && result.applied ? (
         <Text style={{ color: theme.colors.statusSuccess }}>{`Fixed: ${result.changeCount} changed (counted when applying: it can differ from the preview). The Meute configuration is accepted now.`}</Text>
       ) : (
         <>
           <Text style={{ color: theme.colors.statusWarning }}>
-            {`${result.changeCount} changed, but the configuration is still refused: ${result.message}`}
+            {result.applied
+              ? `${result.changeCount} changed, but the configuration is still refused: ${result.message}`
+              : `${result.changeCount} changed before the time limit; the rest was not reached, so it is not fixed yet: press Fix permissions again.`}
           </Text>
           <Lists theme={theme} data={{ ...result, changes: [], changeCount: 0 }} />
         </>

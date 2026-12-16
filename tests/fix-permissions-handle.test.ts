@@ -15,6 +15,7 @@ type Open = typeof import("node:fs/promises").open;
 const hooks = vi.hoisted(() => ({
   beforeOpen: undefined as undefined | ((path: string) => void),
   wrap: undefined as undefined | ((path: string, handle: unknown) => unknown),
+  beforeReadlink: undefined as undefined | ((path: string) => void),
 }));
 
 vi.mock("node:fs/promises", async (importOriginal) => {
@@ -25,7 +26,11 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     const handle = await real.open(...args);
     return hooks.wrap ? hooks.wrap(path, handle) : handle;
   }) as Open;
-  return { ...real, open };
+  const readlink = (async (...args: Parameters<typeof real.readlink>) => {
+    hooks.beforeReadlink?.(String(args[0]));
+    return real.readlink(...args);
+  }) as typeof real.readlink;
+  return { ...real, open, readlink };
 });
 
 let box: Sandbox | undefined;
@@ -35,10 +40,12 @@ const mode = (path: string) => lstatSync(path).mode & 0o7777;
 beforeEach(() => {
   hooks.beforeOpen = undefined;
   hooks.wrap = undefined;
+  hooks.beforeReadlink = undefined;
 });
 afterEach(() => {
   hooks.beforeOpen = undefined;
   hooks.wrap = undefined;
+  hooks.beforeReadlink = undefined;
   box?.cleanup();
   box = undefined;
 });
@@ -122,5 +129,22 @@ describe("checks on the opened descriptor", () => {
     expect(mode(join(moved, "health.sh"))).toBe(0o666);
     expect(result.ok && result.data.remaining).toContainEqual({ path: "lib/health.sh", reason: "changed_during_fix" });
     expect(result.ok && result.data.changes.map((c) => c.path)).not.toContain("lib/health.sh");
+  });
+
+  it("a failure while naming the opened entry closes its descriptor", async () => {
+    const b = box = sandbox();
+    let opened: { fd: number } | undefined;
+    hooks.wrap = (path, handle) => {
+      if (path.startsWith("/proc/self/fd/") && path.endsWith("/health.sh")) opened = handle as { fd: number };
+      return handle;
+    };
+    hooks.beforeReadlink = (path) => {
+      if (opened !== undefined && path === `/proc/self/fd/${opened.fd}`) throw Object.assign(new Error("boom"), { code: "EIO" });
+    };
+    const result = await fixPermissions(b.config, "apply", uid, MAX_TREE_ENTRIES);
+    expect(opened).toBeDefined();
+    expect(opened!.fd).toBe(-1); // closed, not leaked
+    expect(mode(join(b.root, "lib/health.sh"))).toBe(0o666);
+    expect(result.ok && result.data.remaining).toContainEqual({ path: "lib/health.sh", reason: "changed_during_fix" });
   });
 });

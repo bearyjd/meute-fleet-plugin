@@ -45,13 +45,13 @@ Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18
   writable by group or others` for the binary, MEUTE_ROOT or an entry of the code tree, and the entry belongs to the
   daemon user, the screen offers a button that removes the group and other write bits there (`fleet.permissions.fix`,
   [below](#fix-permissions)). Any client with `daemon.manage` can call it, as it can already install plugins and write
-  the settings, so for a daemon that runs as an ordinary (non-root) user it is no new privilege; it only ever removes
+  the settings. It does add a capability, a chmod, that a settings writer did not have before: it only ever removes
   write bits (`mode & ~0o022`) from regular files and directories the daemon user owns under the configured MEUTE_ROOT
   (and never from a file that has another hard link). That statement holds only for a non-root daemon: when the daemon
   runs as root the action refuses to run at all and no refusal is marked fixable, because "owned by the daemon user"
   would then mean "owned by root" and the plugin does not want root-wide chmod reachable from a settings write. A client that points MEUTE_ROOT at another
-  directory holding an executable `bin/meute` can have that tree's group/other write bits removed too (at most 20 000
-  entries).
+  directory holding an executable `bin/meute` can have that tree's group/other write bits removed too. The 20 000-entry
+  cap and the requirement of an executable `bin/meute` are the only bounds on where a settings writer can aim it.
 
 ## Install
 
@@ -105,7 +105,7 @@ tree is writable by group or others, and the refusing entry is owned by the daem
 you press **Apply**. The preview lists the changes (path relative to MEUTE_ROOT, old mode to new mode; the first 8, then a
 count) and what it cannot fix, with the reason, so you know what to do by hand on the host.
 
-- **Only write bits are removed**: `mode & ~0o022`, every other bit (execute, setuid, sticky) kept. Nothing is ever added.
+- **Only write bits are removed**: `mode & ~0o022`, every other mode bit (execute, setuid, setgid, sticky) is kept. Nothing is ever added. One caveat: Linux itself may drop setgid on a chmod made by an owner who is not in the file's group, which is the kernel's rule, not this plugin's.
 - **Only** regular files and directories **owned by the daemon user**, inside the configured MEUTE_ROOT (MEUTE_ROOT itself,
   `bin/meute` and the entries `checkCodeTree` refuses for that reason). The same skip lists (`state/`, `reports/`,
   `.worktrees/`, `.git/{objects,refs,logs}`) and the same 20 000-entry cap apply, and past the cap nothing is changed.

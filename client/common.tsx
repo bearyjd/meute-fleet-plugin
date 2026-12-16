@@ -1,7 +1,8 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import type { ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { FixNotice, FixPermissions } from "./fix-permissions";
+import { FleetHostContext } from "./screen-cover";
 import { freshness, type PollState, type Tone } from "./viewmodel";
 
 export function toneColor(theme: PluginTheme, tone: Tone): string {
@@ -85,8 +86,9 @@ export function FreshnessBanner({ theme, state, now, baseMs, onFixed }: Props & 
   onFixed?: () => void;
 }) {
   const view = freshness(state, now, baseMs);
-  // The confirmation of a fix outlives the refusal's banner, but not a new refusal.
-  const notice = onFixed && !state.error ? <FixNotice theme={theme} /> : null;
+  const scope = { owner: useId(), hostId: useContext(FleetHostContext) };
+  // The confirmation of a fix outlives the refusal's banner, but not a new refusal, and only this banner shows it.
+  const notice = onFixed && !state.error ? <FixNotice theme={theme} scope={scope} lastOkAt={state.lastOkAt} /> : null;
   if (view.label === null) {
     const asOf = view.asOf ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{view.asOf}</Text> : null;
     return notice ? <>{notice}{asOf}</> : asOf;
@@ -95,7 +97,7 @@ export function FreshnessBanner({ theme, state, now, baseMs, onFixed }: Props & 
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ borderColor: theme.colors.statusWarning, borderWidth: 1, borderRadius: 8, padding: 8, gap: 2 }}>
       <Text style={{ color: theme.colors.statusWarning }}>{view.label}</Text>
       {state.error ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{state.error.message}</Text> : null}
-      {state.error?.fixable === true && onFixed ? <FixPermissions theme={theme} onFixed={onFixed} /> : null}
+      {state.error?.fixable === true && onFixed ? <FixPermissions theme={theme} onFixed={onFixed} scope={scope} /> : null}
     </View>
   );
 }
