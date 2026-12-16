@@ -19,6 +19,19 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- Client known limits (#63, merged 2026-12-15): a thrown RPC error on the polled screens and the decision panel is
+  classified by cause (no answer, could not read, host not running the plugin, host timeout, daemon error, unknown)
+  instead of always "the daemon did not answer"; Save is disabled during a settings conflict; Reset asks before
+  discarding; polling pauses on iOS while the app is `inactive` (web and desktop unchanged). Covered by unit tests and
+  mutants; not run on a phone or in a real Paseo. The managed run and budget actions still show one message for
+  every thrown error.
+- The mutation check moved out of `ci.yml` into its own sharded workflow, `mutation.yml` (#65, merged 2026-12-15): 10
+  shards, run manually, nightly and on pull requests that touch what it covers. One mutant, the one that stops
+  `vitest.config.ts` setting `HOME`, counts as killed when the suite is refused by `tests/global-setup.ts`.
+- Dependencies: `@getpaseo/plugin` 0.21.3 to 0.21.4 (#68) and `typescript-eslint` 8.76.0 (#67). No load test of the 0.21.4 SDK in a real Paseo is
+  recorded. Open and not merged: #69 (`@getpaseo/plugin` 0.21.5) and #70 (pause polling while
+  another route covers the Fleet screen).
+
 - The Meute commit the plugin is tested against moved from `592efcf` to `baf73a6` (Meute main), in CI,
   `scripts/load-test.sh`, the mutation check's README mutant, the docs test, and the README, OVERVIEW, WHY, INSTALL and
   ROADMAP. The diff from `592efcf` changes `lib/health.sh`, `lib/scan.py`, `lib/scan.sh`, `lib/gh_triage.py`,
