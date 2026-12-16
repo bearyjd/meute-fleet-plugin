@@ -9,6 +9,14 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
 
+### Docs
+
+- Recorded a restart test (2026-12-16, throwaway rootless-podman container, systemd 255, Meute `baf73a6`, plugin
+  `d9ba834`, stub workload, graceful user-manager restart only). The "dead run reads `running` for up to 30 seconds"
+  limit holds only when the Meute listener survives the restart; with the listener as a user unit the run is
+  `unconfirmed` with the fleet held in under 1 s and a stop returns 200. Not tested: `kill -9` of the manager, a
+  stop-only token, the recovery timer, the Paseo daemon and UI layers, a real `claude` or `codex`, a live fleet, phones.
+
 ### Added
 
 - A "Fix permissions" button on the "Unsafe configuration: ... writable by group or others" refusal, and an RPC,
@@ -139,7 +147,7 @@ file was reconstructed from `git log` and the merged pull requests only.
 - Optional managed run controls (#42): list managed runs, and start from a staged selection, stop and reconcile,
   behind a new `allowManagedRuns` setting that is off by default and checked on every call. Needs Meute from `1efd82c`
   (Meute #94). Live rows are never dropped by the 200-row cap, and an unknown run phase becomes a neutral row with no
-  actions. Known limit: after a user-manager restart a dead run can read `running` for up to 30 seconds.
+  actions. Known limit: after a user-manager restart a dead run can read `running` for up to 30 seconds (only when the listener survives the restart; see the 2026-12-16 restart test under Docs).
 
 ### Changed
 

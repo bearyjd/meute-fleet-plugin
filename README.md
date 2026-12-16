@@ -163,6 +163,23 @@ the fleet, a credential with the separate `reconcile` scope can ask Meute to ver
 Reconciliation releases the hold only after Meute verifies the evidence, and the plugin accepts the result only if it
 carries a well-formed reconciliation receipt. The original stop remains unconfirmed in run history.
 
+**After a user-manager restart.** A dead run can read `running` for a while only when the Meute listener survives the
+restart of the systemd user manager (for example a system service with `User=`): the window then ends at the listener's
+next recovery tick, which comes every 30 seconds (8.5 s and 21 s were seen in two runs). A stop sent in it is recorded as pending (202, "Stop requested"), and
+about 21 seconds after the restart in the one run observed it became `unconfirmed` with the fleet held and the reason
+"manager evidence unavailable (DBusException)" (a different reason from the user-unit case, "service exited without a
+runner outcome"; the cause was not isolated). When the listener is itself a user unit it dies with the manager and
+comes back in under a second, its startup recovery marks the dead run `unconfirmed` with the fleet held in under one
+second, no poll saw `running`, and a stop returns 200 on that already unconfirmed run. With the listener as a user unit, a new start
+was refused (409 `fleet-held`) while the fleet was held, a reconcile (200, `cgroup-drained`) released the hold, and an
+earlier verified stop receipt replayed byte for byte; those are raw HTTP results. With the listener outside the manager
+only the plugin's own view of the same steps was recorded (the replay matched apart from its own `observedAt`). The hold
+was watched for seconds, so "only a reconcile releases it" rests on short observation. Observed on 2026-12-16 in one throwaway rootless-podman container
+(Ubuntu 24.04, systemd 255) with Meute `baf73a6`, this plugin's managed code at `d9ba834` called directly, a stub
+workload, and only a graceful `systemctl restart user@UID.service`. Not tested: `kill -9` of the manager, a token with
+only the `stop` scope (Meute's claim that it cannot reconcile is untested), `meute-managed-recover.timer`, the Paseo
+daemon and UI layers, a real `claude` or `codex`, a real live fleet, phones, or a real systemd host.
+
 Start the Paseo API in the matching Meute installation with `meute web --paseo-managed-credentials FILE`.
 It listens on the private Unix socket at `<MEUTE_ROOT>/state/managed-api/meute.sock` as the Paseo daemon
 user. Give the plugin a dedicated Meute operator token with `read` and only the action scopes it needs.

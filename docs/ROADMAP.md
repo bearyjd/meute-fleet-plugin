@@ -13,9 +13,17 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
 ## In progress / in review (not released)
 
 - Managed run controls are merged (#42) but have not been run against a live fleet: the plugin side has tests and a
-  mutation check, and Meute's side a real-systemd container run. Not yet exercised: the Meute listener dying together
-  with the user manager and restarting, and a stop issued during the up-to-30-second window after a user-manager restart
-  in which a dead run still reads `running`.
+  mutation check, and Meute's side a real-systemd container run. Verified on 2026-12-16 in a throwaway rootless-podman
+  container (Ubuntu 24.04, systemd 255, Meute `baf73a6`, plugin `d9ba834` called directly, stub workload, graceful
+  `systemctl restart user@UID.service` only): with the listener as a user unit it came back in 0.35 s and the dead run was
+  `unconfirmed` with the fleet held in under 1 s (a stop then returns 200); with the listener outside the manager (a system
+  service with `User=`) the dead run read `running` until the listener's next 30 s recovery tick (8.5 s and 21 s seen), a stop in it returned 202 `stopping` and became
+  `unconfirmed` about 21 s after the restart (reason "manager evidence unavailable (DBusException)"). With the listener as a user unit, a new start
+  was refused (409 `fleet-held`), reconcile (200, `cgroup-drained`) reopened admission, and an earlier verified stop
+  receipt replayed byte for byte (raw HTTP results); with the listener outside the manager only the plugin's own view of
+  those steps was recorded, and the hold was watched for seconds only. Not tested: `kill -9` of the manager, a stop-only token (Meute's claim that it cannot
+  reconcile), `meute-managed-recover.timer`, the Paseo daemon and UI layers, a real `claude` or `codex`, a live fleet,
+  phones, a real systemd host.
 - Open pull requests (checked with `gh` and `git log origin/main` on 2026-12-16): none other than the pull request that records this.
   Merged since the 2026-12-14 check: #63 (client known limits: errors read by cause, Save disabled during a settings
   conflict, Reset asks first, polling pauses on iOS while `inactive`), #64 (the weekly budget card reads a ceiling of up
