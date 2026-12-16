@@ -18,6 +18,7 @@ vi.mock("react-native", () => ({
   },
 }));
 
+import { clearFleetOnTop, FleetHostContext, publishFleetOnTop } from "../client/screen-cover";
 import { usePolled } from "../client/use-polled";
 import { freshness } from "../client/viewmodel";
 
@@ -33,10 +34,16 @@ const call = vi.fn((input: { q: number }) => new Promise<Envelope<string>>((reso
 const okAnswer = (data: string): Envelope<string> => ({ ok: true, observedAt: "t", data });
 const BASE = 10_000;
 
-function Probe({ q, base = BASE }: { q: number; base?: number | null }) {
+function Inner({ q, base }: { q: number; base: number | null }) {
   api = usePolled(call, { q }, base);
   return null;
 }
+function Probe({ q, base = BASE }: { q: number; base?: number | null }) {
+  return <FleetHostContext.Provider value="h1"><Inner q={q} base={base} /></FleetHostContext.Provider>;
+}
+const publish = async (onTop: boolean | null) => {
+  await act(async () => { if (onTop === null) clearFleetOnTop("h1"); else publishFleetOnTop("h1", onTop); });
+};
 const mount = async (q = 1, base: number | null = BASE) => {
   await act(async () => { root = TestRenderer.create(<Probe q={q} base={base} />); });
 };
@@ -56,6 +63,7 @@ beforeEach(() => {
   app.state = "active";
   app.os = "web";
   app.listeners = [];
+  clearFleetOnTop("h1");
   pending = [];
   call.mockClear();
 });
@@ -76,6 +84,47 @@ describe("usePolled", () => {
     expect(call).not.toHaveBeenCalled();
     await setApp("active");
     expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("pauses while another route covers the screen and refetches on return", async () => {
+    await mount();
+    await answerAll("a");
+    call.mockClear();
+    await publish(false);
+    await advance(BASE * 3);
+    expect(call).not.toHaveBeenCalled();
+    await publish(true);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not call at all when it mounts covered", async () => {
+    await publish(false);
+    await mount();
+    expect(call).not.toHaveBeenCalled();
+    await publish(true);
+    expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps polling when no signal was published, or the publisher went away", async () => {
+    await mount();
+    await answerAll("a");
+    call.mockClear();
+    await advance(BASE);
+    expect(call).toHaveBeenCalledTimes(1);
+    await answerAll("a");
+    await publish(false);
+    await publish(null);
+    expect(call).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays paused while covered even if the app returns to the foreground", async () => {
+    await mount();
+    await answerAll("a");
+    await setApp("background");
+    await publish(false);
+    call.mockClear();
+    await setApp("active");
+    expect(call).not.toHaveBeenCalled();
   });
 
   it("does not issue a call at all when it starts inactive on iOS", async () => {

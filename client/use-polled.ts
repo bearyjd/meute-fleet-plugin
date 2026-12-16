@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
+import { useScreenVisible } from "./screen-cover";
 import type { Envelope } from "../shared/contracts";
 import {
   describeThrown, INITIAL_POLL, markResumed, nextDelayMs, reducePoll, STALE_AFTER_PERIODS, type PollOutcome, type PollState,
@@ -24,7 +25,7 @@ function useForeground(): boolean {
 const noop = () => undefined;
 
 /**
- * Calls an RPC while the surface is mounted and the app is visible, backing off after failures.
+ * Calls an RPC while the surface is mounted and the app is visible and not covered by another route, backing off after failures.
  * `baseMs: null` fetches once (and on refresh()). There is one loop per effect run: refresh()
  * during a call queues a single re-run instead of starting another loop, and an answer from a
  * cancelled run (backgrounded, unmounted, input changed) is dropped. `now` is re-read when an
@@ -44,7 +45,9 @@ export function usePolled<Input, Data>(
   const inputRef = useRef(input);
   inputRef.current = input;
   const refreshRef = useRef<() => void>(noop);
-  const foreground = useForeground();
+  const appForeground = useForeground();
+  const screenVisible = useScreenVisible();
+  const foreground = appForeground && screenVisible;
   const inputKey = JSON.stringify(input);
 
   useEffect(() => {

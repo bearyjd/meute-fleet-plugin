@@ -19,6 +19,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- Polling pauses while another route covers the Fleet screen and refetches when it returns (README limit 10). The
+  signal is the sidebar item's `currentScreen`; with no mounted sidebar item there is no signal and polling continues.
 - The Meute commit the plugin is tested against moved from `592efcf` to `baf73a6` (Meute main), in CI,
   `scripts/load-test.sh`, the mutation check's README mutant, the docs test, and the README, OVERVIEW, WHY, INSTALL and
   ROADMAP. The diff from `592efcf` changes `lib/health.sh`, `lib/scan.py`, `lib/scan.sh`, `lib/gh_triage.py`,

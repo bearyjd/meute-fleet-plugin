@@ -37,7 +37,7 @@ Known limits to fix or accept (source: README, Known limits):
   plugin's private HOME has no timer unit. [bearyjd/meute#92](https://github.com/bearyjd/meute/issues/92) is closed
   (Meute #108, in the pinned `baf73a6`); not exercised through the plugin against a configured scan, and an older
   Meute still behaves the old way. Source: README known limit 6, meute#92.
-- Client rough edges: polling continues while the screen is covered; some errors read as "the daemon did not answer";
+- Client rough edges: polling still continues while the screen is covered when the sidebar item is not mounted; some errors read as "the daemon did not answer";
   Save stays enabled during a settings conflict and Reset has no confirmation; iOS `inactive` keeps polling; monospace
   font on iOS needs a real-device check. Source: README known limits 10, 12, 13.
 - The plugin shows one Meute checkout per configured host, and decides one finding at a time. Promote, claim and run

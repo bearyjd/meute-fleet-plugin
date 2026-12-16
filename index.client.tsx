@@ -1,13 +1,20 @@
 import type { PluginClientContext, PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { SidebarRow } from "@getpaseo/plugin/client/ui";
+import { useEffect } from "react";
+import { clearFleetOnTop, publishFleetOnTop } from "./client/screen-cover";
 import { FleetScreen } from "./client/fleet-screen";
 import { FleetSettings } from "./client/settings-screen";
 
-function FleetItem({ currentScreen, openScreen }: PluginSidebarItemProps) {
+function FleetItem({ host, currentScreen, openScreen }: PluginSidebarItemProps) {
+  const onTop = currentScreen?.screenId === "fleet";
+  useEffect(() => {
+    publishFleetOnTop(host.id, onTop);
+    return () => clearFleetOnTop(host.id);
+  }, [host.id, onTop]);
   return (
     <SidebarRow
       icon="Activity"
-      active={currentScreen?.screenId === "fleet"}
+      active={onTop}
       onPress={() => openScreen({ screenId: "fleet" })}
     />
   );

@@ -3,6 +3,7 @@ import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useState } from "react";
 import { Text, View } from "react-native";
 import { Chip } from "./common";
+import { FleetHostContext } from "./screen-cover";
 import { FindingDetail } from "./finding-detail";
 import { Inbox } from "./inbox";
 import { Readiness } from "./readiness";
@@ -25,6 +26,7 @@ export function FleetScreen(props: PluginScreenProps) {
   const compact = layout.compact;
 
   return (
+    <FleetHostContext.Provider value={props.host?.id ?? null}>
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <View style={{ paddingHorizontal: compact ? 12 : 20, paddingTop: compact ? 12 : 20, gap: 8 }}>
         <Text accessibilityRole="header" style={{ color: theme.colors.foreground, fontSize: compact ? 18 : 22 }}>
@@ -55,5 +57,6 @@ export function FleetScreen(props: PluginScreenProps) {
         ) : null}
       </View>
     </View>
+    </FleetHostContext.Provider>
   );
 }

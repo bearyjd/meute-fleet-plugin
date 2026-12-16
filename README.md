@@ -406,10 +406,12 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    it); lock-info keys are not anchored (`fake_pid=` matches); `\r` inside a log field becomes a line break; a few
    invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
    does a queue of more than 10 000 entries.
-10. **Client (low)**: polling continues while the screen is covered by another route. Re-checked against
-    `@getpaseo/plugin` 0.21.4: its client types have no documented screen focus or visibility signal. They have pane
-    focus in the workspace layout, and `useActionScope`, which tracks keybinding-scope activity (an unfocused panel,
-    an open dialog) but is not specified for a route covering a screen, so it is not used. A stale Health headline
+10. **Client (low)**: polling pauses while another route covers the Fleet screen, and refetches when it returns, but
+    only when the plugin can tell. `@getpaseo/plugin` 0.21.4 has no documented screen focus or visibility signal for a
+    screen (`useActionScope` tracks keybinding scopes, not routes, so it is not used). The plugin's sidebar item is told
+    which of its screens is open on its host (`currentScreen`) and publishes that; polling pauses only when the item
+    reports another route on top. If the sidebar item is not mounted (for example a closed sidebar on a phone) there is
+    no signal and polling continues as before. `client/screen-cover.ts`. A stale Health headline
     keeps its text (only the colour changes). On polled screens and the decision panel a thrown RPC error is
     classified first by the error name the Paseo daemon client sets, then by the daemon's text: a connection
     error, a disconnected Paseo host or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not available", "is
