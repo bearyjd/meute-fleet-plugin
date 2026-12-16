@@ -8,7 +8,7 @@ There are no tagged releases and versions are not assigned (see [CHANGELOG.md](.
 Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a findings inbox
 with state, severity and repo filters; a finding view; readiness; health and run status; a Settings chip on the Fleet screen (the same form as Settings > Plugins > Meute Fleet) and a "Meute Fleet: open settings" Command Center item; and optional, off-by-default
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
-2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.22.0` (loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; the SDK dependency is 0.21.4, for which no load test in a real Paseo is recorded) and is tested against Meute `baf73a6`.
+2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.22.0` (loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; the SDK dependency is 0.21.5, for which no load test in a real Paseo is recorded) and is tested against Meute `baf73a6`.
 
 ## In progress / in review (not released)
 
@@ -16,15 +16,11 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   mutation check, and Meute's side a real-systemd container run. Not yet exercised: the Meute listener dying together
   with the user manager and restarting, and a stop issued during the up-to-30-second window after a user-manager restart
   in which a dead run still reads `running`.
-- Open pull requests (checked with `gh` and `git log origin/main` on 2026-12-16), none merged:
-  - #69, `@getpaseo/plugin` 0.21.4 to 0.21.5 (Renovate): not merged; it touches the Paseo SDK, so it waits for a review and a
-    load test in a real Paseo.
-  - #70, pause polling while another route covers the Fleet screen: not merged; the last review found that the
-    screen could stay frozen after returning to it, so it is not a fix yet.
+- Open pull requests (checked with `gh` and `git log origin/main` on 2026-12-16): none.
   Merged since the 2026-12-14 check: #63 (client known limits: errors read by cause, Save disabled during a settings
   conflict, Reset asks first, polling pauses on iOS while `inactive`), #64 (the weekly budget card reads a ceiling of up
   to 15 integer digits), #65 (the mutation check runs in its own sharded workflow), #66 (the tested Meute commit moved
-  to `baf73a6`), #67 (`typescript-eslint` 8.76.0) and #68 (`@getpaseo/plugin` 0.21.4). Earlier: #48 (the Renovate
+  to `baf73a6`), #67 (`typescript-eslint` 8.76.0), #68 (`@getpaseo/plugin` 0.21.4), #69 (`@getpaseo/plugin` 0.21.5, no load test in a real Paseo), #70 (polling pauses while another route covers the Fleet screen; unverified in a real Paseo) and #71 (this roadmap and the changelog refreshed). Earlier: #48 (the Renovate
   `@getpaseo/plugin` update) was closed, superseded by #62 (SDK 0.21.3, merged). The Renovate dependency dashboard,
   issue #6, is open.
 
@@ -36,7 +32,7 @@ Known limits to fix or accept (source: README, Known limits):
   plugin's private HOME has no timer unit. [bearyjd/meute#92](https://github.com/bearyjd/meute/issues/92) is closed
   (Meute #108, in the pinned `baf73a6`); not exercised through the plugin against a configured scan, and an older
   Meute still behaves the old way. Source: README known limit 6, meute#92.
-- Client rough edges: polling pauses while another route covers the screen only when the sidebar item reports it, and that is unverified in a real Paseo (#70); the
+- Client rough edges: polling pauses while another route covers the screen only when the sidebar item reports it, and that is unverified in a real Paseo (#70, merged); the
   managed run and budget actions show one message for every thrown error; a stale Health headline keeps its text;
   monospace font on iOS needs a real-device check. The error causes, conflict Save, Reset confirmation and iOS
   `inactive` items were merged in #63 and tested in unit tests only, not on a phone. Source: README known limits 10, 12, 13.

@@ -407,7 +407,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
    does a queue of more than 10 000 entries.
 10. **Client (low)**: polling pauses while another route covers the Fleet screen, and refetches when it returns, but
-    only when the plugin can tell. `@getpaseo/plugin` 0.21.4 documents no focus or visibility signal for a screen
+    only when the plugin can tell. `@getpaseo/plugin` 0.21.5 documents no focus or visibility signal for a screen
     (`useActionScope` tracks keybinding scopes, not routes, so it is not used). The plugin's sidebar item is told which
     of its screens is open on its host (`currentScreen`) and publishes that; polling pauses only when the item reports
     another route on top. Failing open: the item's first report counts only if it says "on top" (a first "not on top"
@@ -435,7 +435,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 13. **Client staleness (low)**: an open finding detail never ages (it shows "as of" only, it is not marked
     stale); on resume, one frame of old data is drawn before it is marked stale.
 14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
-    and 0.86.3); `@getpaseo/plugin` 0.21.4 (the current dependency) lists peer ranges of `react` `>=19.1.0 <20` and
+    and 0.86.3); `@getpaseo/plugin` 0.21.5 (the current dependency; its peer ranges are the same as 0.21.4's per `npm view`, checked 2026-12-16) lists peer ranges of `react` `>=19.1.0 <20` and
     `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (`package.json` declares `^4.6.7`, and the lockfile resolves 4.6.7). The pins are not tied to the 0.21 app. `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
     The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).
