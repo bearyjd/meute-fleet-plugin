@@ -16,6 +16,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsInput: (p: object) => createElement("Input", p),
   SettingsAction: (p: object) => createElement("Action", p),
   SettingsSwitch: (p: object) => createElement("Switch", p),
+  SidebarRow: (p: object) => createElement("SidebarRow", p),
 }));
 vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
 vi.mock("../client/inbox", () => ({ Inbox: () => createElement("Marker", { name: "inbox" }) }));
@@ -24,6 +25,7 @@ vi.mock("../client/readiness", () => ({ Readiness: () => createElement("Marker",
 vi.mock("../client/run", () => ({ HealthAndRun: () => createElement("Marker", { name: "run" }) }));
 import { FleetScreen } from "../client/fleet-screen";
 import contribute from "../index.client";
+import { clearFleetOnTop, FleetHostContext, useScreenVisible } from "../client/screen-cover";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const values = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false };
@@ -117,5 +119,25 @@ describe("index.client", () => {
     const openSettings = vi.fn();
     item.onSelect({ openSettings });
     expect(openSettings).toHaveBeenCalledWith(settingsId);
+  });
+
+  it("keeps a covered report after the sidebar item unmounts, and a mounted screen corrects it", async () => {
+    clearFleetOnTop("h9");
+    const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
+    contribute(client as never);
+    const Item = (client.addSidebarHeaderItem.mock.calls[0]![0] as { Component: (p: never) => ReactNode }).Component;
+    let visible = true;
+    const Probe = () => { visible = useScreenVisible(); return null; };
+    await act(async () => { TestRenderer.create(createElement(FleetHostContext.Provider, { value: "h9" }, createElement(Probe))); });
+    const item = await (async () => {
+      let r!: Renderer;
+      await act(async () => { r = TestRenderer.create(createElement(Item as never, { host: { id: "h9" }, currentScreen: { screenId: "other" }, openScreen: vi.fn() } as never)); });
+      return r;
+    })();
+    expect(visible).toBe(false);
+    await act(async () => item.unmount());
+    expect(visible).toBe(false);
+    await act(async () => { TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true }, host: { id: "h9" } } as never)); });
+    expect(visible).toBe(true);
   });
 });

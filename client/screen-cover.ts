@@ -3,8 +3,9 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 // Whether the Fleet screen is the route on top, per Paseo host. Paseo gives a screen no
 // focus signal, but the sidebar item is told which of this plugin's screens is open on its
 // host (`currentScreen`). The item publishes that here and polling reads it. The signal fails
-// open: a host that never published (sidebar item not mounted) counts as visible, so polling
-// is paused only when the item positively reports another route on top.
+// open: a host that never published counts as visible, so polling is paused only when the item
+// positively reports another route on top. The last report is kept after the item unmounts
+// (a phone drawer closing), and a newly mounted Fleet screen publishes true.
 const current = new Map<string, boolean>();
 const listeners = new Set<() => void>();
 const emit = () => { for (const listener of [...listeners]) listener(); };
@@ -16,7 +17,7 @@ export function publishFleetOnTop(hostId: string, onTop: boolean): void {
   emit();
 }
 
-/** Forget a host's signal (the publisher unmounted); its screens count as visible again. */
+/** Forget a host's signal (reset); its screens count as visible again. */
 export function clearFleetOnTop(hostId: string): void {
   if (current.delete(hostId)) emit();
 }
