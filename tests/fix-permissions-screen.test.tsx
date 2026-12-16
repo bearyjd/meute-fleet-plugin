@@ -21,6 +21,7 @@ vi.mock("@getpaseo/plugin/client", () => ({
     new Promise((resolve, reject) => host.pending.push({ name: contract.name, input, resolve, reject })),
 }));
 
+import { resetFixNotice } from "../client/fix-permissions";
 import { Readiness } from "../client/readiness";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -58,6 +59,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 25, 9, 0));
   host.pending = [];
+  resetFixNotice();
 });
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
@@ -101,6 +103,46 @@ describe("Fix permissions", () => {
     await answer("fleet.permissions.fix", data({ mode: "apply", applied: true, safe: true, message: "" }));
     expect(texts().some((t) => /^Fixed: 1 changed/.test(t))).toBe(true);
     expect(calls("fleet.readiness.get").length).toBe(1); // the screen asked again
+    // The refresh succeeds: the refusal's banner (and the card inside it) is gone, but the confirmation stays.
+    await answer("fleet.readiness.get", { ok: true, observedAt: new Date().toISOString(), data: { verdict: "ready", exitCode: 0, version: 1, checks: [{ check: "a", status: "passed", reason: "ok" }] } });
+    expect(texts()).toContain("READY");
+    expect(texts().some((t) => t.includes(REFUSAL))).toBe(false);
+    expect(button("Fix permissions…")).toBeUndefined();
+    const kept = texts().find((t) => t.startsWith("Permissions fixed: 1 entry changed"));
+    expect(kept).toMatch(/can differ from the preview/);
+    expect(kept).toMatch(/accepted now/);
+    // A new refusal replaces the confirmation: it is never shown next to a refusal.
+    await press("Refresh");
+    await answer("fleet.readiness.get", refused(false));
+    expect(texts().some((t) => t.startsWith("Permissions fixed"))).toBe(false);
+  });
+
+  it("the confirmation can be dismissed", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    await press("Apply");
+    await answer("fleet.permissions.fix", data({ mode: "apply", applied: true, safe: true, message: "" }));
+    await answer("fleet.readiness.get", { ok: true, observedAt: new Date().toISOString(), data: { verdict: "ready", exitCode: 0, version: 1, checks: [{ check: "a", status: "passed", reason: "ok" }] } });
+    await press("Dismiss");
+    expect(texts().some((t) => t.startsWith("Permissions fixed"))).toBe(false);
+  });
+
+  it("the lasting confirmation is not kept when the apply did not clear the refusal", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    await press("Apply");
+    await answer("fleet.permissions.fix", data({ mode: "apply", applied: true, safe: false, message: "Unsafe configuration: still" }));
+    await answer("fleet.readiness.get", refused(true));
+    expect(texts().some((t) => t.startsWith("Permissions fixed"))).toBe(false);
+  });
+
+  it("says in the preview that the apply scans again", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    expect(texts().some((t) => /scans again when you press Apply, so the count may differ/.test(t))).toBe(true);
   });
 
   it("a double press on Apply sends one request", async () => {

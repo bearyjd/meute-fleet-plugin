@@ -3,7 +3,7 @@
 // sent back. Success is shown only when the host's own re-check passes.
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
-import { useRef, useState } from "react";
+import { useRef, useState, useSyncExternalStore } from "react";
 import { Text, View } from "react-native";
 import { fixPermissionsRpc, type FixPermissionsData } from "../shared/contracts";
 import { ActionButton, Card } from "./common";
@@ -18,10 +18,39 @@ export const REMAINING_REASON: Record<FixPermissionsData["remaining"][number]["r
   symbolic_link: "is a symbolic link: remove it on the host",
   special_file: "is not a regular file or directory: remove it on the host",
   changed_during_fix: "changed while fixing: try again",
-  not_openable: "cannot be opened by the daemon user: fix on the host",
+  not_openable: "the daemon user cannot open it (no owner read access): fix on the host",
+  multiple_links: "has another hard link, so it is not changed: fix on the host",
+  time_budget: "not reached before the time limit: try again",
   above_root: "a directory above MEUTE_ROOT: fix on the host",
   path_directory: "a configured PATH directory: fix on the host",
 };
+
+// The banner that holds the button disappears as soon as the refresh succeeds, taking its state with it, so the
+// confirmation of an apply lives here (module level, read by FreshnessBanner) until it is closed.
+let notice: string | null = null;
+const listeners = new Set<() => void>();
+const setNotice = (next: string | null) => {
+  notice = next;
+  listeners.forEach((listener) => listener());
+};
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
+/** For tests: forget a confirmation left by an earlier test. */
+export const resetFixNotice = () => setNotice(null);
+
+/** The lasting confirmation after an apply whose own re-check passed. Shown only when nothing is refused now. */
+export function FixNotice({ theme }: { theme: PluginTheme }) {
+  const text = useSyncExternalStore(subscribe, () => notice);
+  if (text === null) return null;
+  return (
+    <View style={{ borderColor: theme.colors.statusSuccess, borderWidth: 1, borderRadius: 8, padding: 8, gap: 4 }}>
+      <Text style={{ color: theme.colors.statusSuccess }}>{text}</Text>
+      <ActionButton theme={theme} label="Dismiss" onPress={() => setNotice(null)} />
+    </View>
+  );
+}
 
 type Step =
   | { at: "idle" }
@@ -69,6 +98,10 @@ export function FixPermissions({ theme, onFixed }: Props) {
       else if (mode === "preview") setStep({ at: "confirm", preview: answer.data });
       else {
         setStep({ at: "done", result: answer.data });
+        if (answer.data.safe) {
+          const n = answer.data.changeCount;
+          setNotice(`Permissions fixed: ${n} ${n === 1 ? "entry" : "entries"} changed (the host scanned again when you applied, so this can differ from the preview). The Meute configuration is accepted now.`);
+        }
         onFixed();
       }
     } catch (error) {
@@ -97,7 +130,7 @@ export function FixPermissions({ theme, onFixed }: Props) {
         {preview.changeCount > 0 ? (
           <>
             <Text style={{ color: theme.colors.foreground }}>
-              {`Remove group and other write access from ${preview.changeCount} ${preview.changeCount === 1 ? "entry" : "entries"} owned by the daemon user (paths relative to MEUTE_ROOT). Nothing else is changed.`}
+              {`Remove group and other write access from ${preview.changeCount} ${preview.changeCount === 1 ? "entry" : "entries"} owned by the daemon user (paths relative to MEUTE_ROOT). Nothing else is changed. The host scans again when you press Apply, so the count may differ from this preview.`}
             </Text>
             <Lists theme={theme} data={preview} />
             <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
@@ -119,7 +152,7 @@ export function FixPermissions({ theme, onFixed }: Props) {
   return (
     <Card theme={theme} title="Fix permissions">
       {result.safe ? (
-        <Text style={{ color: theme.colors.statusSuccess }}>{`Fixed: ${result.changeCount} changed. The Meute configuration is accepted now.`}</Text>
+        <Text style={{ color: theme.colors.statusSuccess }}>{`Fixed: ${result.changeCount} changed (counted when applying: it can differ from the preview). The Meute configuration is accepted now.`}</Text>
       ) : (
         <>
           <Text style={{ color: theme.colors.statusWarning }}>

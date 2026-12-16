@@ -4,7 +4,7 @@ import type { FleetSettingsValues } from "../shared/settings";
 import { isSafeAbsolutePath, isSafePathList } from "../shared/validate";
 import type { Result } from "./parsers";
 import type { RunnerConfig } from "./runner";
-import { checkCodeTree } from "./tree";
+import { checkCodeTree, fixableByOwner } from "./tree";
 
 export interface FleetConfig extends RunnerConfig {
   readonly readinessRecordPath?: string;
@@ -83,7 +83,7 @@ export async function checkExecutable(config: RunnerConfig, uid: number = daemon
     const binary = await lstat(config.meutePath);
     if (!binary.isFile() || (binary.mode & 0o111) === 0) return unsafe("the Meute binary is not an executable file");
     if ((binary.mode & WRITABLE_BY_OTHERS) !== 0) {
-      return binary.uid === uid
+      return fixableByOwner(binary, uid)
         ? { ok: false, message: "Unsafe configuration: the Meute binary is writable by group or others", fixable: true }
         : unsafe("the Meute binary is writable by group or others");
     }

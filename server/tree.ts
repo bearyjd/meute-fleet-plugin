@@ -3,7 +3,7 @@
 // before each spawn, except the data meute writes itself (state/, reports/, .worktrees/ at the
 // top) and git's object/ref/log data (no allowlisted command runs git in
 // MEUTE_ROOT; .git/config, hooks/ and info/ are still walked).
-import type { BigIntStats } from "node:fs";
+import type { BigIntStats, Stats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { sanitizeText } from "../shared/validate";
@@ -13,6 +13,19 @@ export const MAX_TREE_ENTRIES = 20_000;
 export const SKIP_AT_TOP = new Set(["state", "reports", ".worktrees"]);
 export const SKIP_IN_GIT = new Set(["objects", "refs", "logs"]);
 const WRITABLE_BY_OTHERS = 0o022n;
+
+/**
+ * Whether fleet.permissions.fix can clear the "writable by group or others" refusal of this entry: it must be the
+ * daemon user's own, the daemon user must not be root, and the fix must be able to open it without a second link
+ * (a file with another hard link shares its inode with a path outside the tree) and without extra rights (a file
+ * needs the owner read bit; a directory the owner read and search bits). Anything else is only reported.
+ */
+export function fixableByOwner(info: Stats | BigIntStats, uid: number): boolean {
+  if (BigInt(info.uid) !== BigInt(uid) || uid === 0) return false;
+  const mode = BigInt(info.mode);
+  if (info.isFile()) return BigInt(info.nlink) === 1n && (mode & 0o400n) !== 0n;
+  return info.isDirectory() && (mode & 0o500n) === 0o500n;
+}
 
 const unsafe = (reason: string, fixable = false): SafetyCheck =>
   fixable ? { ok: false, message: `Unsafe configuration: ${reason}`, fixable: true } : { ok: false, message: `Unsafe configuration: ${reason}` };
@@ -49,7 +62,7 @@ export async function checkCodeTree(root: string, uid: number, cap: number = MAX
   const top = await lstat(root, { bigint: true });
   if (!top.isDirectory()) return unsafe("MEUTE_ROOT itself is not a directory");
   if (top.uid !== owner && top.uid !== 0n) return unsafe("MEUTE_ROOT itself is owned by another user");
-  if ((top.mode & WRITABLE_BY_OTHERS) !== 0n) return unsafe("MEUTE_ROOT itself is writable by group or others", top.uid === owner);
+  if ((top.mode & WRITABLE_BY_OTHERS) !== 0n) return unsafe("MEUTE_ROOT itself is writable by group or others", fixableByOwner(top, uid));
   const pending: Array<{ path: string; rel: string; info: BigIntStats }> = [{ path: root, rel: "", info: top }];
   for (let next = pending.pop(); next; next = pending.pop()) {
     const names = (await list(next.path, stampOf(next.info))).filter((name) =>
@@ -67,7 +80,7 @@ export async function checkCodeTree(root: string, uid: number, cap: number = MAX
       if (info.isSymbolicLink()) return named("the Meute code tree contains a symbolic link", rel);
       if (!info.isFile() && !info.isDirectory()) return named("the Meute code tree contains a special file", rel);
       if (info.uid !== owner && info.uid !== 0n) return named("an entry of the Meute code tree is owned by another user", rel);
-      if ((info.mode & WRITABLE_BY_OTHERS) !== 0n) return named("an entry of the Meute code tree is writable by group or others", rel, info.uid === owner);
+      if ((info.mode & WRITABLE_BY_OTHERS) !== 0n) return named("an entry of the Meute code tree is writable by group or others", rel, fixableByOwner(info, uid));
       if (info.isDirectory()) pending.push(entry);
     }
   }

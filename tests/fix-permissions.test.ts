@@ -2,15 +2,15 @@
 // refuses for that reason, and from nothing else. Entries "of another user" are made by passing a different uid
 // to the code under test (a test cannot chown to one).
 import { execFileSync } from "node:child_process";
-import { chmodSync, lstatSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, linkSync, lstatSync, mkdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import contribute from "../index.server";
 import { checkExecutable, resolveConfig } from "../server/config";
 import { fixPermissions } from "../server/fixperms";
-import { MAX_TREE_ENTRIES } from "../server/tree";
+import { fixableByOwner, MAX_TREE_ENTRIES } from "../server/tree";
 import { readFileSync } from "node:fs";
-import { fixPermissionsRpc } from "../shared/contracts";
+import { ALL_RPCS, fixPermissionsRpc } from "../shared/contracts";
 import { fleetSettings } from "../shared/settings";
 import { hashTree, makeSandbox, type Sandbox } from "./helpers";
 
@@ -293,6 +293,163 @@ describe("a swap between the scan and the change", () => {
   });
 });
 
+describe("hard links: the inode is shared with a path that may be outside the tree", () => {
+  function outsideLink(b: Sandbox, rel: string): string {
+    const outside = join(b.dir, "outside-file");
+    writeFileSync(outside, "x");
+    chmodSync(outside, 0o666);
+    linkSync(outside, join(b.root, rel));
+    return outside;
+  }
+
+  it("a linked, group/other-writable file is reported and left alone, and the refusal does not promise a fix", async () => {
+    box = meuteLike();
+    const outside = outsideLink(box, "lib/hl.sh");
+    const refusal = await resolveConfig(settingsFor(box));
+    expect(refusal).toMatchObject({ ok: false, error: { code: "invalid_config", message: expect.stringMatching(/writable by group or others: lib\/hl\.sh$/) } });
+    expect(JSON.stringify(refusal)).not.toContain("fixable");
+    const preview = await ok(box, "preview");
+    expect(preview).toMatchObject({ changeCount: 0, remainingCount: 1, remaining: [{ path: "lib/hl.sh", reason: "multiple_links" }] });
+    const applied = await ok(box, "apply");
+    expect(applied).toMatchObject({ changeCount: 0, safe: false, remaining: [{ path: "lib/hl.sh", reason: "multiple_links" }] });
+    expect(mode(outside)).toBe(0o666);
+    expect(mode(join(box.root, "lib/hl.sh"))).toBe(0o666);
+  });
+
+  it("a linked binary is not fixable either, and a linked file that is not writable is not mentioned", async () => {
+    box = meuteLike();
+    chmodSync(box.meute, 0o775);
+    linkSync(box.meute, join(box.dir, "bin-alias"));
+    const check = await checkExecutable(box.config);
+    expect(check).toMatchObject({ ok: false, message: expect.stringMatching(/binary is writable/) });
+    expect(JSON.stringify(check)).not.toContain("fixable");
+    expect(await ok(box, "apply")).toMatchObject({ changeCount: 0, remaining: [{ path: "bin/meute", reason: "multiple_links" }] });
+    expect(mode(box.meute)).toBe(0o775);
+    rmSync(join(box.dir, "bin-alias"));
+    chmodSync(box.meute, 0o755);
+    linkSync(join(box.root, "repos.yaml"), join(box.dir, "repos-alias")); // 0644: nothing to fix, nothing to say
+    expect(await ok(box, "preview")).toMatchObject({ changeCount: 0, remainingCount: 0, safe: true });
+  });
+
+  it("a link made after the scan is caught on the descriptor", async () => {
+    const b = box = meuteLike();
+    chmodSync(join(b.root, "lib/health.sh"), 0o666);
+    const outside = join(b.dir, "late-outside");
+    const result = await fixPermissions(b.config, "apply", uid, MAX_TREE_ENTRIES, async () => {
+      linkSync(join(b.root, "lib/health.sh"), outside);
+    });
+    expect(result.ok && result.data.changeCount).toBe(0);
+    expect(result.ok && result.data.remaining).toEqual([{ path: "lib/health.sh", reason: "multiple_links" }]);
+    expect(mode(outside)).toBe(0o666);
+  });
+});
+
+describe("entries the owner cannot open are reported, not promised", () => {
+  it("an owner-write-only file: not fixable, listed as not_openable, nothing changed", async () => {
+    box = meuteLike();
+    chmodSync(join(box.root, "lib/health.sh"), 0o222);
+    const refusal = await resolveConfig(settingsFor(box));
+    expect(refusal).toMatchObject({ ok: false, error: { code: "invalid_config" } });
+    expect(JSON.stringify(refusal)).not.toContain("fixable");
+    const data = await ok(box, "apply");
+    expect(data).toMatchObject({ changeCount: 0, safe: false, remaining: [{ path: "lib/health.sh", reason: "not_openable" }] });
+    expect(mode(join(box.root, "lib/health.sh"))).toBe(0o222);
+    chmodSync(join(box.root, "lib/health.sh"), 0o644);
+  });
+
+  it("fixableByOwner: own, not root, one link, and the bits needed to open it", () => {
+    box = meuteLike();
+    const file = join(box.root, "lib/health.sh");
+    const dir = join(box.root, "lib");
+    const info = (path: string) => lstatSync(path, { bigint: true });
+    chmodSync(file, 0o666);
+    expect(fixableByOwner(info(file), uid)).toBe(true);
+    expect(fixableByOwner(info(file), uid + 1)).toBe(false);
+    expect(fixableByOwner(info(file), 0)).toBe(false);
+    chmodSync(file, 0o266);
+    expect(fixableByOwner(info(file), uid)).toBe(false);
+    chmodSync(file, 0o666);
+    linkSync(file, join(box.dir, "alias"));
+    expect(fixableByOwner(info(file), uid)).toBe(false);
+    chmodSync(dir, 0o777);
+    expect(fixableByOwner(info(dir), uid)).toBe(true);
+    chmodSync(dir, 0o677);
+    expect(fixableByOwner(info(dir), uid)).toBe(false); // no search
+    chmodSync(dir, 0o377);
+    expect(fixableByOwner(info(dir), uid)).toBe(false); // no read
+    chmodSync(dir, 0o755);
+    // A root-owned entry seen by a root daemon (a test cannot create one): still not fixable.
+    const asRoot = { uid: 0n, mode: 0o100666n, nlink: 1n, isFile: () => true, isDirectory: () => false } as never;
+    expect(fixableByOwner(asRoot, 0)).toBe(false);
+    expect(fixableByOwner(asRoot, 1000)).toBe(false);
+    expect(fixableByOwner(lstatSync(file), uid)).toBe(false); // plain Stats work too (the binary check)
+  });
+});
+
+describe("where it refuses to run at all", () => {
+  it("as root: no fix is offered, nothing is changed", async () => {
+    box = meuteLike();
+    chmodSync(box.meute, 0o775);
+    expect(await fixPermissions(box.config, "apply", 0)).toMatchObject({ ok: false, error: { code: "invalid_config", message: expect.stringMatching(/runs as root/) } });
+    expect(await fixPermissions(box.config, "preview", 0)).toMatchObject({ ok: false });
+    expect(mode(box.meute)).toBe(0o775);
+  });
+
+  it("without /proc: one clear unsupported message, not 'try again' on every entry", async () => {
+    box = meuteLike();
+    chmodSync(box.meute, 0o775);
+    const result = await fixPermissions(box.config, "apply", uid, MAX_TREE_ENTRIES, undefined, { proc: join(box.dir, "no-proc") });
+    expect(result).toMatchObject({ ok: false, error: { code: "unavailable", message: expect.stringMatching(/not supported on this host \(it needs Linux \/proc\)/) } });
+    expect(mode(box.meute)).toBe(0o775);
+    expect(await fixPermissions(box.config, "preview", uid, MAX_TREE_ENTRIES, undefined, { proc: join(box.dir, "no-proc") })).toMatchObject({ ok: false });
+  });
+});
+
+describe("it cannot be used to pile up work", () => {
+  it("one running and one waiting; a third is refused as busy and the slot frees up afterwards", async () => {
+    box = meuteLike();
+    chmodSync(box.meute, 0o775);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const first = fixPermissions(box.config, "apply", uid, MAX_TREE_ENTRIES, () => gate);
+    const second = fixPermissions(box.config, "preview");
+    const third = await fixPermissions(box.config, "preview");
+    expect(third).toMatchObject({ ok: false, error: { code: "unavailable", message: expect.stringMatching(/already running/) } });
+    release();
+    expect(await first).toMatchObject({ ok: true, data: { changeCount: 1 } });
+    expect(await second).toMatchObject({ ok: true });
+    expect(await fixPermissions(box.config, "preview")).toMatchObject({ ok: true }); // the slots were given back
+  });
+
+  it("a failed call also gives its slot back", async () => {
+    box = meuteLike();
+    for (let i = 0; i < 5; i += 1) {
+      expect(await fixPermissions({ meuteRoot: "relative", meutePath: "relative/bin/meute" }, "apply")).toMatchObject({ ok: false, error: { code: "invalid_config" } });
+    }
+  });
+
+  it("a scan past its time budget fails closed and changes nothing", async () => {
+    box = meuteLike();
+    chmodSync(box.meute, 0o775);
+    let tick = 0;
+    const result = await fixPermissions(box.config, "apply", uid, MAX_TREE_ENTRIES, undefined, { budgetMs: 0, now: () => (tick += 3) });
+    expect(result).toMatchObject({ ok: false, error: { code: "timeout", message: expect.stringMatching(/nothing was changed/) } });
+    expect(mode(box.meute)).toBe(0o775);
+  });
+
+  it("past the budget during the apply, no further entry is touched and each is reported", async () => {
+    const b = box = meuteLike();
+    chmodSync(b.meute, 0o775);
+    chmodSync(join(b.root, "lib/health.sh"), 0o666);
+    let clock = 0;
+    const result = await fixPermissions(b.config, "apply", uid, MAX_TREE_ENTRIES, async () => { clock = 10_000; }, { budgetMs: 100, now: () => clock });
+    expect(result.ok && result.data.changeCount).toBe(0);
+    expect(result.ok && result.data.remaining.map((r) => r.reason)).toEqual(["time_budget", "time_budget"]);
+    expect(mode(b.meute)).toBe(0o775);
+    expect(mode(join(b.root, "lib/health.sh"))).toBe(0o666);
+  });
+});
+
 describe("input is never trusted", () => {
   it("refuses a binary that is not <root>/bin/meute and a symlinked root", async () => {
     box = meuteLike();
@@ -329,6 +486,30 @@ describe("the RPC", () => {
     expect(await map.get("fleet.health.get")!({})).not.toMatchObject({ error: { code: "invalid_config" } });
   });
 
+  it("every OTHER handler still refuses an unsafe configuration (only fleet.permissions.fix resolves without the safety check)", async () => {
+    box = meuteLike();
+    chmodSync(box.meute, 0o775);
+    const map = new Map<string, (input: unknown) => Promise<unknown>>();
+    contribute({
+      registerSettings: () => ({
+        read: async () => ({ status: "ready", revision: "1", values: { ...settingsFor(box!), allowDecisions: true, allowManagedRuns: true } }),
+        subscribe: () => () => {},
+      }),
+      handle: (contract: { name: string }, handler: (input: unknown) => Promise<unknown>) => map.set(contract.name, handler),
+    } as never);
+    const others = ALL_RPCS.filter((rpc) => rpc.name !== fixPermissionsRpc.name);
+    expect(others.map((rpc) => rpc.name).sort()).toEqual([
+      "fleet.finding.decide", "fleet.finding.get", "fleet.findings.list", "fleet.health.get", "fleet.managed.budget", "fleet.managed.budget.set",
+      "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.start", "fleet.managed.stop", "fleet.readiness.get", "fleet.run.status",
+    ]);
+    for (const rpc of others) {
+      const answer = await map.get(rpc.name)!({});
+      // fixable is set only by resolveConfig: a handler that skipped it would still be refused by the runner, without it.
+      expect(answer, rpc.name).toMatchObject({ ok: false, error: { code: "invalid_config", fixable: true, message: expect.stringMatching(/^Unsafe configuration: .*writable by group or others/) } });
+    }
+    expect(mode(box.meute)).toBe(0o775); // and none of them fixed anything
+  });
+
   it("the contract takes only a mode: a list of paths from a client is rejected", () => {
     expect(fixPermissionsRpc.input.safeParse({ mode: "apply" }).success).toBe(true);
     expect(fixPermissionsRpc.input.safeParse({ mode: "apply", paths: ["/etc"] }).success).toBe(false);
@@ -353,6 +534,12 @@ describe("the documents say what the code does (no setting gates it)", () => {
     expect(flat("README.md")).toMatch(/\| `fleet\.permissions\.fix` \| [^|]+ \| none \|/);
     expect(flat("README.md")).toMatch(/Any client with `daemon\.manage` can call it, as it can already install plugins/);
     expect(flat("OVERVIEW.md")).toMatch(/It is not behind a setting; any client with daemon\.manage can call it, as it can already install plugins/);
+    expect(flat("README.md")).toMatch(/for a daemon that runs as an ordinary \(non-root\) user it is no new privilege/);
+    expect(flat("README.md")).toMatch(/regular files with more than one hard link \(`multiple_links`/);
+    expect(flat("README.md")).toMatch(/refusal about such an entry is \*\*not\*\* marked `fixable`/);
+    expect(flat("README.md")).toMatch(/a further call is refused as busy/);
+    expect(flat("README.md")).toMatch(/\*\*Linux only\*\* \(`\/proc\/self\/fd`\)/);
+    expect(flat("OVERVIEW.md")).toMatch(/never on a file with another hard link, and never when the daemon runs as root/);
     expect(Object.keys(fleetSettings.schema.shape).sort()).toEqual([
       "allowDecisions", "allowManagedRuns", "meutePath", "meuteRoot", "readinessPolicyPath", "readinessRecordPath", "runnerPath", "xdgRuntimeDir",
     ]);

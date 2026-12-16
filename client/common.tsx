@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
-import { FixPermissions } from "./fix-permissions";
+import { FixNotice, FixPermissions } from "./fix-permissions";
 import { freshness, type PollState, type Tone } from "./viewmodel";
 
 export function toneColor(theme: PluginTheme, tone: Tone): string {
@@ -85,8 +85,11 @@ export function FreshnessBanner({ theme, state, now, baseMs, onFixed }: Props & 
   onFixed?: () => void;
 }) {
   const view = freshness(state, now, baseMs);
+  // The confirmation of a fix outlives the refusal's banner, but not a new refusal.
+  const notice = onFixed && !state.error ? <FixNotice theme={theme} /> : null;
   if (view.label === null) {
-    return view.asOf ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{view.asOf}</Text> : null;
+    const asOf = view.asOf ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{view.asOf}</Text> : null;
+    return notice ? <>{notice}{asOf}</> : asOf;
   }
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ borderColor: theme.colors.statusWarning, borderWidth: 1, borderRadius: 8, padding: 8, gap: 2 }}>

@@ -9,7 +9,16 @@
 //    O_NOFOLLOW (as server/safefs.ts reads), whose device and inode must equal what the scan saw and
 //    which must still be owned by the daemon user, so a swap after the scan changes nothing;
 //  - same skip lists and entry cap as checkCodeTree; past the cap nothing is changed;
-//  - calls are serialized, and an apply ends with a fresh checkExecutable whose answer is returned.
+//  - a regular file with another hard link is never changed (its inode is shared with a path that may be
+//    outside the tree): it is reported as multiple_links, on the scan and again on the descriptor;
+//  - a file the owner cannot open (no owner read bit) and a directory without owner read+search are not
+//    "fixable": they are reported (not_openable), and the refusal does not carry fixable for them;
+//  - never as root (then "owned by the daemon user" would mean root: no fix is offered), and never without
+//    /proc (the descriptor path check needs it): both say so plainly instead of failing entry by entry;
+//  - calls are serialized, at most one runs and one waits (a third is refused as busy), and one call has a
+//    time budget: past it during the scan nothing was changed, past it during the apply no further entry is
+//    touched (those are reported as time_budget);
+//  - an apply ends with a fresh checkExecutable whose answer is returned.
 import { constants, type BigIntStats } from "node:fs";
 import { lstat, open, readdir, readlink, realpath, type FileHandle } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -20,7 +29,7 @@ import { isSafeAbsolutePath, sanitizeText } from "../shared/validate";
 import { checkAncestors, checkExecutable, checkRunnerPath, type SafetyCheck } from "./config";
 import type { Result } from "./parsers";
 import type { RunnerConfig } from "./runner";
-import { MAX_TREE_ENTRIES, SKIP_AT_TOP, SKIP_IN_GIT } from "./tree";
+import { fixableByOwner, MAX_TREE_ENTRIES, SKIP_AT_TOP, SKIP_IN_GIT } from "./tree";
 
 type Remaining = FixPermissionsData["remaining"][number];
 type Change = FixPermissionsData["changes"][number];
@@ -29,7 +38,10 @@ const GROUP_OTHER_WRITE = 0o022;
 const MODE_BITS = 0o7777;
 const DIR_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const FILE_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
-const viaFd = (handle: FileHandle, name: string) => `/proc/self/fd/${handle.fd}/${name}`;
+const PROC_FD = "/proc/self/fd";
+export const MAX_CALLS_IN_FLIGHT = 2; // one running, one waiting
+export const TIME_BUDGET_MS = 60_000;
+const viaFd = (proc: string, handle: FileHandle, name: string) => `${proc}/${handle.fd}/${name}`;
 const octal = (mode: number) => (mode & MODE_BITS).toString(8).padStart(4, "0");
 const shown = (rel: string) => (rel === "" ? "." : sanitizeText(rel, 200).replace(/\s+/g, " "));
 
@@ -49,7 +61,7 @@ interface Scan {
 }
 
 /** One walk of MEUTE_ROOT with lstat only (nothing is opened or changed), by the rules of checkCodeTree. */
-async function scan(root: string, uid: number, cap: number): Promise<Result<Scan>> {
+async function scan(root: string, uid: number, cap: number, late: () => boolean): Promise<Result<Scan>> {
   const owner = BigInt(uid);
   const candidates: Candidate[] = [];
   const remaining: Remaining[] = [];
@@ -71,9 +83,13 @@ async function scan(root: string, uid: number, cap: number): Promise<Result<Scan
       if (info.uid !== 0n) remaining.push({ path: shown(rel), reason: "owned_by_other_user" });
       else if (writable) remaining.push({ path: shown(rel), reason: "owned_by_root" });
     } else if (writable) {
-      candidates.push({
-        segments, kind: info.isDirectory() ? "directory" : "file", dev: info.dev, ino: info.ino, mode: Number(info.mode) & MODE_BITS,
-      });
+      if (fixableByOwner(info, uid)) {
+        candidates.push({
+          segments, kind: info.isDirectory() ? "directory" : "file", dev: info.dev, ino: info.ino, mode: Number(info.mode) & MODE_BITS,
+        });
+      } else {
+        remaining.push({ path: shown(rel), reason: info.isFile() && info.nlink > 1n ? "multiple_links" : "not_openable" });
+      }
     }
     return info.isDirectory();
   };
@@ -83,6 +99,7 @@ async function scan(root: string, uid: number, cap: number): Promise<Result<Scan
   consider([], top);
   const pending: Array<readonly string[]> = [[]];
   for (let next = pending.pop(); next && !overCap; next = pending.pop()) {
+    if (late()) return fail("timeout", "Scanning the Meute tree took too long; nothing was changed");
     const dir = join(root, ...next);
     const rel = next.join("/");
     const names = (await readdir(dir)).filter((name) =>
@@ -93,6 +110,7 @@ async function scan(root: string, uid: number, cap: number): Promise<Result<Scan
       break;
     }
     for (const name of names) {
+      if (late()) return fail("timeout", "Scanning the Meute tree took too long; nothing was changed");
       const segments = [...next, name];
       const info = await lstat(join(dir, name), { bigint: true });
       if (consider(segments, info) && !info.isSymbolicLink()) pending.push(segments);
@@ -103,23 +121,23 @@ async function scan(root: string, uid: number, cap: number): Promise<Result<Scan
 }
 
 /** The entry's own descriptor, reached by O_NOFOLLOW opens of every component below an open root handle. */
-async function openEntry(rootReal: string, segments: readonly string[], directory: boolean): Promise<FileHandle | null> {
+async function openEntry(proc: string, rootReal: string, segments: readonly string[], directory: boolean): Promise<FileHandle | null> {
   let dir = await open(rootReal, DIR_FLAGS);
   try {
-    if ((await readlink(`/proc/self/fd/${dir.fd}`)) !== rootReal) return null; // no /proc, or the root moved
+    if ((await readlink(`${proc}/${dir.fd}`)) !== rootReal) return null; // no /proc, or the root moved
     if (segments.length === 0) {
       const same = dir;
       dir = undefined as never; // ownership passes to the caller
       return same;
     }
     for (const name of segments.slice(0, -1)) {
-      const next = await open(viaFd(dir, name), DIR_FLAGS);
+      const next = await open(viaFd(proc, dir, name), DIR_FLAGS);
       await dir.close().catch(() => undefined);
       dir = next;
     }
     const last = segments[segments.length - 1] as string;
-    const handle = await open(viaFd(dir, last), directory ? DIR_FLAGS : FILE_FLAGS);
-    if ((await readlink(`/proc/self/fd/${handle.fd}`)) !== join(rootReal, ...segments)) {
+    const handle = await open(viaFd(proc, dir, last), directory ? DIR_FLAGS : FILE_FLAGS);
+    if ((await readlink(`${proc}/${handle.fd}`)) !== join(rootReal, ...segments)) {
       await handle.close().catch(() => undefined);
       return null;
     }
@@ -130,10 +148,10 @@ async function openEntry(rootReal: string, segments: readonly string[], director
 }
 
 /** Removes the group/other write bits of one candidate. Returns the change, or why it was not made. */
-async function change(rootReal: string, entry: Candidate, uid: number): Promise<Change | Remaining["reason"]> {
+async function change(proc: string, rootReal: string, entry: Candidate, uid: number): Promise<Change | Remaining["reason"]> {
   let handle: FileHandle | null;
   try {
-    handle = await openEntry(rootReal, entry.segments, entry.kind === "directory");
+    handle = await openEntry(proc, rootReal, entry.segments, entry.kind === "directory");
   } catch (error) {
     // ELOOP/ENOTDIR: swapped for a link or another type after the scan. EACCES: the owner cannot read it.
     const code = (error as NodeJS.ErrnoException).code;
@@ -144,6 +162,7 @@ async function change(rootReal: string, entry: Candidate, uid: number): Promise<
     const before = await handle.stat({ bigint: true });
     const typeOk = entry.kind === "directory" ? before.isDirectory() : before.isFile();
     if (!typeOk || before.dev !== entry.dev || before.ino !== entry.ino || before.uid !== BigInt(uid)) return "changed_during_fix";
+    if (before.isFile() && before.nlink > 1n) return "multiple_links"; // the inode is shared with another path
     const mode = Number(before.mode) & MODE_BITS;
     if ((mode & GROUP_OTHER_WRITE) === 0) return "changed_during_fix";
     const to = mode & ~GROUP_OTHER_WRITE;
@@ -172,10 +191,39 @@ async function outside(config: RunnerConfig, uid: number): Promise<Remaining[]> 
   return found;
 }
 
+interface Limits {
+  /** A test seam: the milliseconds one call may take (default TIME_BUDGET_MS). */
+  readonly budgetMs?: number;
+  /** A test seam: the clock the budget is measured on. */
+  readonly now?: () => number;
+  /** A test seam: where the descriptors' paths are (default /proc/self/fd). */
+  readonly proc?: string;
+  /** A test seam: how many calls may be in flight (default MAX_CALLS_IN_FLIGHT). */
+  readonly inFlight?: number;
+}
+
+/** True when this host resolves /proc/self/fd/N to the open file's path (Linux), which every change relies on. */
+async function procWorks(proc: string, root: string): Promise<boolean> {
+  try {
+    const handle = await open(root, DIR_FLAGS);
+    try {
+      return (await readlink(`${proc}/${handle.fd}`)) === root;
+    } finally {
+      await handle.close().catch(() => undefined);
+    }
+  } catch {
+    return false;
+  }
+}
+
 async function run(
-  config: RunnerConfig, mode: "preview" | "apply", uid: number, cap: number, afterScan?: () => Promise<void>,
+  config: RunnerConfig, mode: "preview" | "apply", uid: number, cap: number, afterScan: (() => Promise<void>) | undefined, limits: Limits,
 ): Promise<Result<FixPermissionsData>> {
   const { meuteRoot, meutePath } = config;
+  const now = limits.now ?? Date.now;
+  const deadline = now() + (limits.budgetMs ?? TIME_BUDGET_MS);
+  const late = () => now() > deadline;
+  const proc = limits.proc ?? PROC_FD;
   if (!isSafeAbsolutePath(meuteRoot) || meutePath !== join(meuteRoot, "bin", "meute")) {
     return fail("invalid_config", "The Meute binary must be <MEUTE_ROOT>/bin/meute");
   }
@@ -184,7 +232,12 @@ async function run(
     if ((await realpath(meuteRoot)) !== meuteRoot || (await realpath(meutePath)) !== meutePath) {
       return fail("unsafe_path", "Refusing a path that goes through a symbolic link");
     }
-    const found = await scan(meuteRoot, uid, cap);
+    // As root, "owned by the daemon user" would mean owned by root and every refusal is unfixable by design.
+    if (uid === 0) return fail("invalid_config", "Fixing permissions is not offered when the daemon runs as root; change the modes on the host");
+    if (!(await procWorks(proc, meuteRoot))) {
+      return fail("unavailable", "Fixing permissions is not supported on this host (it needs Linux /proc); change the modes on the host");
+    }
+    const found = await scan(meuteRoot, uid, cap, late);
     if (!found.ok) return found;
     const remaining: Remaining[] = [...found.data.remaining];
     const changes: Change[] = [];
@@ -193,7 +246,7 @@ async function run(
       await afterScan?.();
       changeCount = 0;
       for (const entry of found.data.candidates) {
-        const result = await change(meuteRoot, entry, uid);
+        const result = late() ? "time_budget" : await change(proc, meuteRoot, entry, uid);
         if (typeof result === "string") remaining.push({ path: shown(entry.segments.join("/")), reason: result });
         else {
           changeCount += 1;
@@ -229,6 +282,7 @@ async function run(
 }
 
 let queue: Promise<unknown> = Promise.resolve();
+let inFlight = 0;
 
 /**
  * preview: lists what apply would change and what it cannot fix; changes nothing.
@@ -241,8 +295,14 @@ export function fixPermissions(
   cap: number = MAX_TREE_ENTRIES,
   /** A test seam: runs between the scan and the changes, where a swap would have to happen. */
   afterScan?: () => Promise<void>,
+  limits: Limits = {},
 ): Promise<Result<FixPermissionsData>> {
-  const turn = queue.then(() => run(config, mode, uid, cap, afterScan));
+  // A walk of 20 000 entries per call: past one running and one waiting, more calls are refused, not queued.
+  if (inFlight >= (limits.inFlight ?? MAX_CALLS_IN_FLIGHT)) {
+    return Promise.resolve(fail("unavailable", "Another permissions check is already running; try again in a moment"));
+  }
+  inFlight += 1;
+  const turn = queue.then(() => run(config, mode, uid, cap, afterScan, limits)).finally(() => { inFlight -= 1; });
   queue = turn.catch(() => undefined);
   return turn;
 }

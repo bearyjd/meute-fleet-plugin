@@ -363,7 +363,7 @@ export const PermissionChangeSchema = z.object({
 });
 export const PERMISSION_REMAINING_REASONS = [
   "owned_by_other_user", "owned_by_root", "symbolic_link", "special_file", "changed_during_fix",
-  "not_openable", "above_root", "path_directory",
+  "not_openable", "multiple_links", "time_budget", "above_root", "path_directory",
 ] as const;
 export const PermissionRemainingSchema = z.object({
   path: z.string().max(210),

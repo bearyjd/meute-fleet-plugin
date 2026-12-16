@@ -45,8 +45,11 @@ Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18
   writable by group or others` for the binary, MEUTE_ROOT or an entry of the code tree, and the entry belongs to the
   daemon user, the screen offers a button that removes the group and other write bits there (`fleet.permissions.fix`,
   [below](#fix-permissions)). Any client with `daemon.manage` can call it, as it can already install plugins and write
-  the settings, so it is no new privilege; it only ever removes write bits (`mode & ~0o022`) from regular files and
-  directories the daemon user owns under the configured MEUTE_ROOT, and a client that points MEUTE_ROOT at another
+  the settings, so for a daemon that runs as an ordinary (non-root) user it is no new privilege; it only ever removes
+  write bits (`mode & ~0o022`) from regular files and directories the daemon user owns under the configured MEUTE_ROOT
+  (and never from a file that has another hard link). That statement holds only for a non-root daemon: when the daemon
+  runs as root the action refuses to run at all and no refusal is marked fixable, because "owned by the daemon user"
+  would then mean "owned by root" and the plugin does not want root-wide chmod reachable from a settings write. A client that points MEUTE_ROOT at another
   directory holding an executable `bin/meute` can have that tree's group/other write bits removed too (at most 20 000
   entries).
 
@@ -107,12 +110,26 @@ count) and what it cannot fix, with the reason, so you know what to do by hand o
   `bin/meute` and the entries `checkCodeTree` refuses for that reason). The same skip lists (`state/`, `reports/`,
   `.worktrees/`, `.git/{objects,refs,logs}`) and the same 20 000-entry cap apply, and past the cap nothing is changed.
 - **Never touched, only reported**: symlinks and special files (never opened), entries owned by another user or by root,
-  directories above MEUTE_ROOT, PATH directories. The client sends only `preview` or `apply`, never a path: every call scans
+  regular files with more than one hard link (`multiple_links`: the inode is shared with a path that may be outside the
+  tree, so a change would reach it; checked on the scan and again on the open descriptor), files the owner cannot read
+  and directories the owner cannot read and search (`not_openable`), directories above MEUTE_ROOT, PATH directories. An
+  entry that is only reported still makes the plain refusal fail, so a refusal about such an entry is **not** marked
+  `fixable` and the button is not offered for it; after an apply that left such an entry, the screen shows it with the
+  reason and does not say "Fixed". The client sends only `preview` or `apply`, never a path: every call scans
   the tree again on the host.
 - Each change goes through a descriptor opened one component at a time with `O_NOFOLLOW` from MEUTE_ROOT; the descriptor's
   device and inode must be the ones the scan saw and it must still be owned by the daemon user, or the entry is skipped and
   reported as `changed_during_fix`. The same path preconditions as for every call apply (`<MEUTE_ROOT>/bin/meute`, clean
-  absolute paths, no symlink in MEUTE_ROOT or the binary's path). Calls run one at a time and are idempotent.
+  absolute paths, no symlink in MEUTE_ROOT or the binary's path). The action works only on the currently saved settings
+  (the handler reads them on every call and derives MEUTE_ROOT from them; nothing from the call selects a path), so
+  "MEUTE_ROOT is not the configured root" cannot occur and needs no separate refusal. Calls run one at a time and are
+  idempotent. At most one call runs and one waits: a further call is refused as busy (`unavailable`), not queued. One call
+  has a 60 second budget: past it during the scan nothing was changed (`timeout`); past it during an apply no further
+  entry is touched and each is listed as `time_budget`.
+- **Linux only** (`/proc/self/fd`): without it the action says so in one message (`unavailable`) instead of failing entry
+  by entry. As root it refuses (see the threat model above).
+- The apply scans again, so the number it changed can differ from the preview's; the screen says so, and the confirmation
+  "Permissions fixed: N changed" stays on screen after the refresh until you dismiss it.
 - After an apply the host re-runs the executable check and returns its result; the screen says "Fixed" only when that
   check passes, otherwise it shows what is still refused.
 - Not behind a setting, deliberately: it is wanted exactly when the refusal appears, only removes access, and any client with
