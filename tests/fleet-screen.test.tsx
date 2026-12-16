@@ -16,6 +16,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   SettingsInput: (p: object) => createElement("Input", p),
   SettingsAction: (p: object) => createElement("Action", p),
   SettingsSwitch: (p: object) => createElement("Switch", p),
+  SidebarRow: (p: object) => createElement("SidebarRow", p),
 }));
 vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
 vi.mock("../client/inbox", () => ({ Inbox: () => createElement("Marker", { name: "inbox" }) }));
@@ -24,6 +25,7 @@ vi.mock("../client/readiness", () => ({ Readiness: () => createElement("Marker",
 vi.mock("../client/run", () => ({ HealthAndRun: () => createElement("Marker", { name: "run" }) }));
 import { FleetScreen } from "../client/fleet-screen";
 import contribute from "../index.client";
+import { clearFleetOnTop, FleetHostContext, useScreenVisible } from "../client/screen-cover";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const values = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false };
@@ -117,5 +119,68 @@ describe("index.client", () => {
     const openSettings = vi.fn();
     item.onSelect({ openSettings });
     expect(openSettings).toHaveBeenCalledWith(settingsId);
+  });
+
+  it("resumes polling after the sidebar item unmounts while the screen stays mounted", async () => {
+    clearFleetOnTop("h9");
+    const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
+    contribute(client as never);
+    const Item = (client.addSidebarHeaderItem.mock.calls[0]![0] as { Component: (p: never) => ReactNode }).Component;
+    let visible = true;
+    const Probe = () => { visible = useScreenVisible(); return null; };
+    let screen!: Renderer;
+    await act(async () => { screen = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true }, host: { id: "h9" } } as never)); });
+    let probe!: Renderer;
+    await act(async () => { probe = TestRenderer.create(createElement(FleetHostContext.Provider, { value: "h9" }, createElement(Probe))); });
+    expect(visible).toBe(true);
+    let item!: Renderer;
+    const itemProps = (screenId: string) => createElement(Item as never, { host: { id: "h9" }, currentScreen: { screenId }, openScreen: vi.fn() } as never);
+    await act(async () => { item = TestRenderer.create(itemProps("fleet")); });
+    await act(async () => { item.update(itemProps("other")); });
+    expect(visible).toBe(false);
+    await act(async () => item.unmount());
+    expect(visible).toBe(true);
+    await act(async () => { probe.unmount(); screen.unmount(); });
+  });
+
+  it("a screen that mounts after the item reported covered reads as on top", async () => {
+    clearFleetOnTop("h8");
+    const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
+    contribute(client as never);
+    const Item = (client.addSidebarHeaderItem.mock.calls[0]![0] as { Component: (p: never) => ReactNode }).Component;
+    const itemProps = (screenId: string) => createElement(Item as never, { host: { id: "h8" }, currentScreen: { screenId }, openScreen: vi.fn() } as never);
+    let item!: Renderer;
+    await act(async () => { item = TestRenderer.create(itemProps("fleet")); });
+    await act(async () => { item.update(itemProps("other")); });
+    let visible = true;
+    const Probe = () => { visible = useScreenVisible(); return null; };
+    let probe!: Renderer;
+    await act(async () => { probe = TestRenderer.create(createElement(FleetHostContext.Provider, { value: "h8" }, createElement(Probe))); });
+    expect(visible).toBe(false);
+    let screen!: Renderer;
+    await act(async () => { screen = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true }, host: { id: "h8" } } as never)); });
+    expect(visible).toBe(true);
+    await act(async () => { probe.unmount(); screen.unmount(); item.unmount(); });
+  });
+
+  it("ignores an item whose first report is not-on-top, but honours a later covering", async () => {
+    clearFleetOnTop("h7");
+    const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
+    contribute(client as never);
+    const Item = (client.addSidebarHeaderItem.mock.calls[0]![0] as { Component: (p: never) => ReactNode }).Component;
+    const itemProps = (screenId: string) => createElement(Item as never, { host: { id: "h7" }, currentScreen: { screenId }, openScreen: vi.fn() } as never);
+    let visible = true;
+    const Probe = () => { visible = useScreenVisible(); return null; };
+    let screen!: Renderer;
+    await act(async () => { screen = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true }, host: { id: "h7" } } as never)); });
+    let probe!: Renderer;
+    await act(async () => { probe = TestRenderer.create(createElement(FleetHostContext.Provider, { value: "h7" }, createElement(Probe))); });
+    let item!: Renderer;
+    await act(async () => { item = TestRenderer.create(itemProps("other")); });
+    expect(visible).toBe(true);
+    await act(async () => { item.update(itemProps("fleet")); });
+    await act(async () => { item.update(itemProps("other")); });
+    expect(visible).toBe(false);
+    await act(async () => { probe.unmount(); screen.unmount(); item.unmount(); });
   });
 });

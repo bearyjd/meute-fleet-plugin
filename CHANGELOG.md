@@ -19,6 +19,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- Polling pauses while another route covers the Fleet screen and refetches when it returns (README limit 10). The
+  signal is the sidebar item's `currentScreen`; the report is cleared when the item unmounts, so it cannot outlive its publisher and leave polling paused after the user returns, and a newly mounted screen reports itself on top, and the item's first "not on top" report is ignored; with no report there is no signal and polling continues. Unverified in a real Paseo: that `currentScreen` reports Fleet on every entry path (Command Center, deep link); see README limit 10.
 - Client known limits (#63, merged 2026-12-15): a thrown RPC error on the polled screens and the decision panel is
   classified by cause (no answer, could not read, host not running the plugin, host timeout, daemon error, unknown)
   instead of always "the daemon did not answer"; Save is disabled during a settings conflict; Reset asks before

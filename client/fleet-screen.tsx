@@ -1,8 +1,9 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { Chip } from "./common";
+import { FleetHostContext, publishFleetOnTop } from "./screen-cover";
 import { FindingDetail } from "./finding-detail";
 import { Inbox } from "./inbox";
 import { Readiness } from "./readiness";
@@ -23,8 +24,12 @@ export function FleetScreen(props: PluginScreenProps) {
   const [section, setSection] = useState<Section>("inbox");
   const [selected, setSelected] = useState<string | null>(null);
   const compact = layout.compact;
+  const hostId = props.host?.id ?? null;
+  // A freshly mounted screen is on top; this corrects a leftover "covered" report.
+  useEffect(() => { if (hostId !== null) publishFleetOnTop(hostId, true); }, [hostId]);
 
   return (
+    <FleetHostContext.Provider value={props.host?.id ?? null}>
     <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
       <View style={{ paddingHorizontal: compact ? 12 : 20, paddingTop: compact ? 12 : 20, gap: 8 }}>
         <Text accessibilityRole="header" style={{ color: theme.colors.foreground, fontSize: compact ? 18 : 22 }}>
@@ -55,5 +60,6 @@ export function FleetScreen(props: PluginScreenProps) {
         ) : null}
       </View>
     </View>
+    </FleetHostContext.Provider>
   );
 }

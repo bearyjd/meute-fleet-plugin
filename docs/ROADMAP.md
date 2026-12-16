@@ -36,7 +36,7 @@ Known limits to fix or accept (source: README, Known limits):
   plugin's private HOME has no timer unit. [bearyjd/meute#92](https://github.com/bearyjd/meute/issues/92) is closed
   (Meute #108, in the pinned `baf73a6`); not exercised through the plugin against a configured scan, and an older
   Meute still behaves the old way. Source: README known limit 6, meute#92.
-- Client rough edges: polling continues while the screen is covered by another route (#70 is open for this); the
+- Client rough edges: polling pauses while another route covers the screen only when the sidebar item reports it, and that is unverified in a real Paseo (#70); the
   managed run and budget actions show one message for every thrown error; a stale Health headline keeps its text;
   monospace font on iOS needs a real-device check. The error causes, conflict Save, Reset confirmation and iOS
   `inactive` items were merged in #63 and tested in unit tests only, not on a phone. Source: README known limits 10, 12, 13.
