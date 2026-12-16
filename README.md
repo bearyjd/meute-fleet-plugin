@@ -407,13 +407,16 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
    does a queue of more than 10 000 entries.
 10. **Client (low)**: polling pauses while another route covers the Fleet screen, and refetches when it returns, but
-    only when the plugin can tell. `@getpaseo/plugin` 0.21.4 has no documented screen focus or visibility signal for a
-    screen (`useActionScope` tracks keybinding scopes, not routes, so it is not used). The plugin's sidebar item is told
-    which of its screens is open on its host (`currentScreen`) and publishes that; polling pauses only when the item
-    reports another route on top. The report is cleared when the item unmounts (a phone drawer closing), so a report
-    never outlives its publisher, and a newly mounted Fleet screen reports itself on top. If the item never reported there is no signal and polling continues
-    as before. While the sidebar is closed on a phone nothing reports, so a covered
-    Fleet screen polls as before; the cost is that polling resumes then, not that it stays paused after returning. `client/screen-cover.ts`. A stale Health headline
+    only when the plugin can tell. `@getpaseo/plugin` 0.21.4 documents no focus or visibility signal for a screen
+    (`useActionScope` tracks keybinding scopes, not routes, so it is not used). The plugin's sidebar item is told which
+    of its screens is open on its host (`currentScreen`) and publishes that; polling pauses only when the item reports
+    another route on top. Failing open: the item's first report counts only if it says "on top" (a first "not on top"
+    may be an item that mounted before navigation settled), the report is cleared when the item unmounts (a phone
+    drawer closing), and a newly mounted Fleet screen reports itself on top. With no report there is no signal and
+    polling continues as before. Unverified in a real Paseo: that `currentScreen` reports the Fleet screen on every
+    entry path (Command Center, deep link). If it does not, a covered report that arrives after the screen mounted could
+    leave polling paused until the next route change; the screen only re-reports on mount. While the sidebar is closed
+    on a phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. A stale Health headline
     keeps its text (only the colour changes). On polled screens and the decision panel a thrown RPC error is
     classified first by the error name the Paseo daemon client sets, then by the daemon's text: a connection
     error, a disconnected Paseo host or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not available", "is

@@ -20,7 +20,7 @@ file was reconstructed from `git log` and the merged pull requests only.
 ### Changed
 
 - Polling pauses while another route covers the Fleet screen and refetches when it returns (README limit 10). The
-  signal is the sidebar item's `currentScreen`; the report is cleared when the item unmounts, so it cannot outlive its publisher and leave polling paused after the user returns, and a newly mounted screen reports itself on top; with no report there is no signal and polling continues.
+  signal is the sidebar item's `currentScreen`; the report is cleared when the item unmounts, so it cannot outlive its publisher and leave polling paused after the user returns, and a newly mounted screen reports itself on top, and the item's first "not on top" report is ignored; with no report there is no signal and polling continues. Unverified in a real Paseo: that `currentScreen` reports Fleet on every entry path (Command Center, deep link); see README limit 10.
 - The Meute commit the plugin is tested against moved from `592efcf` to `baf73a6` (Meute main), in CI,
   `scripts/load-test.sh`, the mutation check's README mutant, the docs test, and the README, OVERVIEW, WHY, INSTALL and
   ROADMAP. The diff from `592efcf` changes `lib/health.sh`, `lib/scan.py`, `lib/scan.sh`, `lib/gh_triage.py`,
