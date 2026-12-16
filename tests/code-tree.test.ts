@@ -202,6 +202,7 @@ describe("re-review 08: the root, the named entry, the .git skip and the listing
     expect(await checkCodeTree(box.root, uid)).toEqual({
       ok: false,
       message: "Unsafe configuration: an entry of the Meute code tree is writable by group or others: lib/deep/er/b.sh",
+      fixable: true,
     });
   });
 });

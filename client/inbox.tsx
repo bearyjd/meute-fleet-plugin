@@ -102,7 +102,7 @@ export function Inbox({ theme, compact, onSelect }: Props) {
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: compact ? 12 : 20 }}>
-        <FreshnessBanner theme={theme} state={state} now={now} baseMs={INBOX_POLL_MS} />
+        <FreshnessBanner theme={theme} state={state} now={now} baseMs={INBOX_POLL_MS} onFixed={refresh} />
       </View>
       <FlatList
         data={visible}

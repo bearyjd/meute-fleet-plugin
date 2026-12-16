@@ -24,7 +24,7 @@ function HealthCard({ theme }: { theme: PluginTheme }) {
   const stale = freshness(state, now, HEALTH_POLL_MS).stale;
   return (
     <Card theme={theme} title="Fleet health">
-      <FreshnessBanner theme={theme} state={state} now={now} baseMs={HEALTH_POLL_MS} />
+      <FreshnessBanner theme={theme} state={state} now={now} baseMs={HEALTH_POLL_MS} onFixed={refresh} />
       {view ? (
         <>
           <Text style={{ color: toneColor(theme, stale ? "muted" : view.tone), fontSize: 20, fontWeight: "600" }}>{view.headline}</Text>
@@ -49,7 +49,7 @@ function RunCard({ theme }: { theme: PluginTheme }) {
   const tone = (value: Tone): Tone => (stale ? "muted" : value);
   return (
     <Card theme={theme} title="Run status (from lock-info, log and plan queue)">
-      <FreshnessBanner theme={theme} state={state} now={now} baseMs={RUN_POLL_MS} />
+      <FreshnessBanner theme={theme} state={state} now={now} baseMs={RUN_POLL_MS} onFixed={refresh} />
       {view ? (
         <View style={{ gap: 8, opacity: dim }}>
           <Text style={{ color: toneColor(theme, tone(view.lock.tone)) }}>{view.lock.text}</Text>

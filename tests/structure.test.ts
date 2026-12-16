@@ -44,7 +44,7 @@ describe("process spawning is confined to server/runner.ts", () => {
 
   it("no module outside safefs.ts opens files", () => {
     const offenders = sources().filter((p) => /node:fs/.test(text(p))).map(rel).sort();
-    expect(offenders).toEqual(["server/config.ts", "server/safefs.ts", "server/session.ts", "server/tree.ts"]);
+    expect(offenders).toEqual(["server/config.ts", "server/fixperms.ts", "server/safefs.ts", "server/session.ts", "server/tree.ts"]);
     // session.ts creates exactly one thing, the child's private HOME (mkdtemp), and removes only
     // the HOMEs it made (rm/rmdir in discard, removePrivateHomes and the refused-HOME path).
     const session = text(join(ROOT, "server/session.ts"));
@@ -53,6 +53,12 @@ describe("process spawning is confined to server/runner.ts", () => {
     for (const inspector of ["server/config.ts", "server/tree.ts"]) {
       expect(text(join(ROOT, inspector))).not.toMatch(/writeFile|appendFile|mkdir|unlink|rename|rm\(|chmod|open\(/);
     }
+    // fixperms.ts is the one module that changes a mode: through an open descriptor, and nothing else.
+    const fixperms = text(join(ROOT, "server/fixperms.ts")).replace(/\/\/.*$/gm, "");
+    expect(fixperms).not.toMatch(/writeFile|appendFile|mkdir|unlink|rename|\brm\(|rmdir|chown|symlink|O_WRONLY|O_RDWR|O_CREAT|O_APPEND|O_TRUNC/);
+    expect(fixperms).not.toMatch(/import[^;]*\b(chmod|lchmod|fchmod)\b/);
+    expect(fixperms.match(/\.chmod\(/g)).toEqual([".chmod("]);
+    expect(fixperms.match(/O_NOFOLLOW/g)?.length).toBeGreaterThanOrEqual(3);
     expect(text(join(ROOT, "server/safefs.ts"))).not.toMatch(/writeFile|appendFile|mkdir|unlink|rename|\brm\(|chmod|O_WRONLY|O_RDWR|O_CREAT|O_APPEND|O_TRUNC/);
   });
 });
@@ -90,14 +96,14 @@ describe("plugin registration", () => {
     expect(typeof cleanup).toBe("function");
     expect(handled.sort()).toEqual([
       "fleet.finding.decide", "fleet.finding.get", "fleet.findings.list", "fleet.health.get",
-      "fleet.managed.budget", "fleet.managed.budget.set", "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.start", "fleet.managed.stop", "fleet.readiness.get", "fleet.run.status",
+      "fleet.managed.budget", "fleet.managed.budget.set", "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.start", "fleet.managed.stop", "fleet.permissions.fix", "fleet.readiness.get", "fleet.run.status",
     ]);
     expect(handled.sort()).toEqual(ALL_RPCS.map((rpc) => rpc.name).sort());
     expect(new Set(calls)).toEqual(new Set(["registerSettings", "handle"]));
   });
 
-  it("only finding decisions and explicit managed actions have write RPCs", () => {
-    const writes = new Set(["fleet.finding.decide", "fleet.managed.budget.set", "fleet.managed.start", "fleet.managed.stop", "fleet.managed.reconcile"]);
+  it("only finding decisions, explicit managed actions and the permission fix have write RPCs", () => {
+    const writes = new Set(["fleet.permissions.fix", "fleet.finding.decide", "fleet.managed.budget.set", "fleet.managed.start", "fleet.managed.stop", "fleet.managed.reconcile"]);
     for (const rpc of ALL_RPCS.filter((entry) => !writes.has(entry.name))) {
       expect(rpc.name).not.toMatch(/resolve|dismiss|promote|claim|\.(start|stop|reconcile)|enqueue|receipt|decision|write|set\b/);
     }

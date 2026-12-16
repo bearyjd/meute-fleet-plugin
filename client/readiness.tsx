@@ -22,7 +22,7 @@ export function Readiness({ theme, compact }: Props) {
 
   return (
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
-      <FreshnessBanner theme={theme} state={state} now={now} baseMs={READINESS_POLL_MS} />
+      <FreshnessBanner theme={theme} state={state} now={now} baseMs={READINESS_POLL_MS} onFixed={refresh} />
       {current ? (
         <Card theme={theme} title="Readiness">
           <Text accessibilityRole="header" style={{ color: toneColor(theme, current.tone), fontSize: 20, fontWeight: "600" }}>

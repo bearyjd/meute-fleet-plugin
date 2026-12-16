@@ -4,7 +4,7 @@ import type { FleetSettingsValues } from "../shared/settings";
 import { isSafeAbsolutePath, isSafePathList } from "../shared/validate";
 import type { Result } from "./parsers";
 import type { RunnerConfig } from "./runner";
-import { checkCodeTree } from "./tree";
+import { checkCodeTree, fixableByOwner } from "./tree";
 
 export interface FleetConfig extends RunnerConfig {
   readonly readinessRecordPath?: string;
@@ -14,12 +14,13 @@ export interface FleetConfig extends RunnerConfig {
   readonly allowManagedRuns?: boolean;
 }
 
-const refuse = (code: "not_configured" | "invalid_config", message: string): Result<FleetConfig> => ({
+const refuse = (code: "not_configured" | "invalid_config", message: string, fixable = false): Result<FleetConfig> => ({
   ok: false,
-  error: { code, message },
+  error: fixable ? { code, message, fixable: true } : { code, message },
 });
 
-export type SafetyCheck = { ok: true } | { ok: false; message: string };
+/** `fixable`: removing group/other write bits from entries the daemon user owns (fleet.permissions.fix) may clear it. */
+export type SafetyCheck = { ok: true } | { ok: false; message: string; fixable?: true };
 
 const unsafe = (reason: string): SafetyCheck => ({ ok: false, message: `Unsafe configuration: ${reason}` });
 const WRITABLE_BY_OTHERS = 0o022;
@@ -47,6 +48,20 @@ export async function checkAncestors(start: string, uid: number): Promise<Safety
   }
 }
 
+/** Each configured PATH directory: a real directory, owned by the daemon user or root, not group/other writable, safe chain above. */
+export async function checkRunnerPath(runnerPath: string | undefined, uid: number): Promise<SafetyCheck> {
+  for (const dir of runnerPath ? runnerPath.split(":") : []) {
+    if ((await realpath(dir)) !== dir) return unsafe("a PATH directory goes through a symbolic link");
+    const info = await lstat(dir);
+    if (!info.isDirectory()) return unsafe("a PATH entry is not a directory");
+    if ((info.mode & WRITABLE_BY_OTHERS) !== 0) return unsafe("a PATH directory is writable by group or others");
+    if (info.uid !== uid && info.uid !== 0) return unsafe("a PATH directory is owned by another user");
+    const parents = dir === "/" ? ({ ok: true } as const) : await checkAncestors(dirname(dir), uid);
+    if (!parents.ok) return unsafe("a directory above a PATH directory can be changed by others");
+  }
+  return { ok: true };
+}
+
 /**
  * The allowlist pins argv; this pins the executable. Run before EVERY spawn (settings are written
  * by any client with daemon.manage, so they are input, not trusted configuration):
@@ -67,7 +82,11 @@ export async function checkExecutable(config: RunnerConfig, uid: number = daemon
     }
     const binary = await lstat(config.meutePath);
     if (!binary.isFile() || (binary.mode & 0o111) === 0) return unsafe("the Meute binary is not an executable file");
-    if ((binary.mode & WRITABLE_BY_OTHERS) !== 0) return unsafe("the Meute binary is writable by group or others");
+    if ((binary.mode & WRITABLE_BY_OTHERS) !== 0) {
+      return fixableByOwner(binary, uid)
+        ? { ok: false, message: "Unsafe configuration: the Meute binary is writable by group or others", fixable: true }
+        : unsafe("the Meute binary is writable by group or others");
+    }
     if (binary.uid !== uid && binary.uid !== 0) return unsafe("the Meute binary is owned by another user");
     // The tree first: it holds bin/ and MEUTE_ROOT to the strict entry rule and names what failed;
     // the ancestor rule (sticky allowed) then covers only the directories above MEUTE_ROOT.
@@ -75,15 +94,8 @@ export async function checkExecutable(config: RunnerConfig, uid: number = daemon
     if (!tree.ok) return tree;
     const chain = await checkAncestors(dirname(config.meutePath), uid);
     if (!chain.ok) return chain;
-    for (const dir of config.runnerPath ? config.runnerPath.split(":") : []) {
-      if ((await realpath(dir)) !== dir) return unsafe("a PATH directory goes through a symbolic link");
-      const info = await lstat(dir);
-      if (!info.isDirectory()) return unsafe("a PATH entry is not a directory");
-      if ((info.mode & WRITABLE_BY_OTHERS) !== 0) return unsafe("a PATH directory is writable by group or others");
-      if (info.uid !== uid && info.uid !== 0) return unsafe("a PATH directory is owned by another user");
-      const parents = dir === "/" ? ({ ok: true } as const) : await checkAncestors(dirname(dir), uid);
-      if (!parents.ok) return unsafe("a directory above a PATH directory can be changed by others");
-    }
+    const paths = await checkRunnerPath(config.runnerPath, uid);
+    if (!paths.ok) return paths;
   } catch {
     return unsafe("the Meute binary or a PATH directory cannot be inspected");
   }
@@ -97,6 +109,19 @@ export async function checkExecutable(config: RunnerConfig, uid: number = daemon
  * could look at different trees.
  */
 export async function resolveConfig(values: FleetSettingsValues): Promise<Result<FleetConfig>> {
+  const resolved = await resolveUnchecked(values);
+  if (!resolved.ok) return resolved;
+  const safety = await checkExecutable(resolved.data);
+  if (!safety.ok) return refuse("invalid_config", safety.message, safety.fixable === true);
+  return resolved;
+}
+
+/**
+ * Every precondition of resolveConfig except the safety check (checkExecutable): clean absolute paths,
+ * meutePath exactly <root>/bin/meute, a plain executable file, an existing MEUTE_ROOT directory. The result is
+ * NOT safe to run: only fleet.permissions.fix may use it, and it inspects the tree itself.
+ */
+export async function resolveUnchecked(values: FleetSettingsValues): Promise<Result<FleetConfig>> {
   if (values.meutePath === "" || values.meuteRoot === "") {
     return refuse("not_configured", "Set the Meute binary path and MEUTE_ROOT in the plugin settings");
   }
@@ -122,12 +147,6 @@ export async function resolveConfig(values: FleetSettingsValues): Promise<Result
   } catch {
     return refuse("invalid_config", "The Meute binary or MEUTE_ROOT does not exist");
   }
-  const safety = await checkExecutable({
-    meutePath: values.meutePath,
-    meuteRoot: values.meuteRoot,
-    ...(values.runnerPath !== "" ? { runnerPath: values.runnerPath } : {}),
-  });
-  if (!safety.ok) return refuse("invalid_config", safety.message);
   return {
     ok: true,
     data: {

@@ -138,7 +138,7 @@ describe("each enforcement claim in the README holds in the code", () => {
     expect(flat(OVERVIEW)).toMatch(/re-checks the binary, MEUTE_ROOT and the whole Meute code tree, and refuses any of them owned by another user or writable by group or others; a directory above MEUTE_ROOT must be owned by the daemon user or root and not writable by group or others unless it has the sticky bit/);
     const box = sandbox();
     chmodSync(box.root, 0o1777);
-    expect(await checkExecutable(box.config)).toEqual({ ok: false, message: "Unsafe configuration: MEUTE_ROOT itself is writable by group or others" });
+    expect(await checkExecutable(box.config)).toEqual({ ok: false, message: "Unsafe configuration: MEUTE_ROOT itself is writable by group or others", fixable: true });
     chmodSync(box.root, 0o755);
     const parent = join(box.dir, "sticky");
     mkdirSync(parent);
@@ -154,7 +154,7 @@ describe("each enforcement claim in the README holds in the code", () => {
     writeFileSync(join(box.root, "lib", "health.sh"), "");
     chmodSync(join(box.root, "lib", "health.sh"), 0o666);
     const result = await checkExecutable(box.config);
-    expect(result).toEqual({ ok: false, message: "Unsafe configuration: an entry of the Meute code tree is writable by group or others: lib/health.sh" });
+    expect(result).toEqual({ ok: false, message: "Unsafe configuration: an entry of the Meute code tree is writable by group or others: lib/health.sh", fixable: true });
   });
 
   it("sticky exempts only the writable rule, never the owner check", async () => {

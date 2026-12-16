@@ -41,6 +41,8 @@ export const ApiErrorSchema = z.object({
   code: z.enum(ERROR_CODES),
   // Never contains an absolute host path or environment value.
   message: z.string(),
+  // Set only on an "Unsafe configuration" refusal that fleet.permissions.fix may help with.
+  fixable: z.boolean().optional(),
 });
 export type ApiError = z.infer<typeof ApiErrorSchema>;
 
@@ -349,7 +351,51 @@ export const budgetSetRpc = defineRpc({
   output: envelope(BudgetSetSchema),
 });
 
+/** The most paths one answer lists; the counts are always the full totals. */
+export const MAX_LISTED_PATHS = 200;
+const OCTAL_MODE = z.string().regex(/^[0-7]{4}$/);
+export const PermissionChangeSchema = z.object({
+  // Relative to MEUTE_ROOT, "." for MEUTE_ROOT itself; sanitized and capped.
+  path: z.string().max(210),
+  kind: z.enum(["file", "directory"]),
+  from: OCTAL_MODE,
+  to: OCTAL_MODE,
+});
+export const PERMISSION_REMAINING_REASONS = [
+  "owned_by_other_user", "owned_by_root", "symbolic_link", "special_file", "changed_during_fix",
+  "not_openable", "multiple_links", "time_budget", "above_root", "path_directory",
+] as const;
+export const PermissionRemainingSchema = z.object({
+  path: z.string().max(210),
+  reason: z.enum(PERMISSION_REMAINING_REASONS),
+});
+export const FixPermissionsDataSchema = z.object({
+  mode: z.enum(["preview", "apply"]),
+  // True only for an apply call that finished its walk (entries may still be listed as remaining).
+  applied: z.boolean(),
+  // preview: what would change. apply: what was changed.
+  changes: z.array(PermissionChangeSchema).max(MAX_LISTED_PATHS),
+  changeCount: z.number().int().min(0),
+  // What this action cannot or did not fix: fix these by hand on the host.
+  remaining: z.array(PermissionRemainingSchema).max(MAX_LISTED_PATHS),
+  remainingCount: z.number().int().min(0),
+  // The result of the executable check: after an apply, the one that decides whether the refusal is gone.
+  safe: z.boolean(),
+  message: z.string(),
+});
+export type FixPermissionsData = z.infer<typeof FixPermissionsDataSchema>;
+
+/**
+ * Removes group/other write bits from what MEUTE_ROOT's code tree refuses for that reason (nothing else).
+ * Input is the mode only: what is changed is always found by a fresh scan on the host, never sent by the client.
+ */
+export const fixPermissionsRpc = defineRpc({
+  name: "fleet.permissions.fix",
+  input: z.object({ mode: z.enum(["preview", "apply"]) }).strict(),
+  output: envelope(FixPermissionsDataSchema),
+});
+
 export const ALL_RPCS = [
   listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc,
-  managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc, budgetRpc, budgetSetRpc,
+  managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc, budgetRpc, budgetSetRpc, fixPermissionsRpc,
 ];

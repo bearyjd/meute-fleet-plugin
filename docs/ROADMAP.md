@@ -24,6 +24,11 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   `@getpaseo/plugin` update) was closed, superseded by #62 (SDK 0.21.3, merged). The Renovate dependency dashboard,
   issue #6, is open.
 
+- A "Fix permissions" button for the writable-by-group-or-others refusal (`fleet.permissions.fix`, in review; hard-linked files, root daemons,
+  missing `/proc`, queue depth and a time budget are handled): tested on real
+  files and in screen tests, not yet run in a real Paseo or on a real Meute host; root-owned entries cannot be created by
+  the tests.
+
 ## Planned / open
 
 Known limits to fix or accept (source: README, Known limits):

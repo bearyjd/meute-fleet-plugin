@@ -1,6 +1,8 @@
 import type { PluginTheme } from "@getpaseo/plugin";
-import type { ReactNode } from "react";
+import { useContext, useId, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { FixNotice, FixPermissions } from "./fix-permissions";
+import { FleetHostContext } from "./screen-cover";
 import { freshness, type PollState, type Tone } from "./viewmodel";
 
 export function toneColor(theme: PluginTheme, tone: Tone): string {
@@ -78,15 +80,24 @@ export function Chip({
  * (failed call, older than 2x the poll period, or resumed from background before the new answer),
  * so old data is never presented as current.
  */
-export function FreshnessBanner({ theme, state, now, baseMs }: Props & { state: PollState<unknown>; now: number; baseMs: number | null }) {
+export function FreshnessBanner({ theme, state, now, baseMs, onFixed }: Props & {
+  state: PollState<unknown>; now: number; baseMs: number | null;
+  /** Refresh the screen's own data; the "Fix permissions" button is offered only when this is given. */
+  onFixed?: () => void;
+}) {
   const view = freshness(state, now, baseMs);
+  const scope = { owner: useId(), hostId: useContext(FleetHostContext) };
+  // The confirmation of a fix outlives the refusal's banner, but not a new refusal, and only this banner shows it.
+  const notice = onFixed && !state.error ? <FixNotice theme={theme} scope={scope} lastOkAt={state.lastOkAt} /> : null;
   if (view.label === null) {
-    return view.asOf ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{view.asOf}</Text> : null;
+    const asOf = view.asOf ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{view.asOf}</Text> : null;
+    return notice ? <>{notice}{asOf}</> : asOf;
   }
   return (
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ borderColor: theme.colors.statusWarning, borderWidth: 1, borderRadius: 8, padding: 8, gap: 2 }}>
       <Text style={{ color: theme.colors.statusWarning }}>{view.label}</Text>
       {state.error ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{state.error.message}</Text> : null}
+      {state.error?.fixable === true && onFixed ? <FixPermissions theme={theme} onFixed={onFixed} scope={scope} /> : null}
     </View>
   );
 }
