@@ -10,13 +10,15 @@ import { sanitizeText } from "../shared/validate";
 import type { SafetyCheck } from "./config";
 
 export const MAX_TREE_ENTRIES = 20_000;
-const SKIP_AT_TOP = new Set(["state", "reports", ".worktrees"]);
-const SKIP_IN_GIT = new Set(["objects", "refs", "logs"]);
+export const SKIP_AT_TOP = new Set(["state", "reports", ".worktrees"]);
+export const SKIP_IN_GIT = new Set(["objects", "refs", "logs"]);
 const WRITABLE_BY_OTHERS = 0o022n;
 
-const unsafe = (reason: string): SafetyCheck => ({ ok: false, message: `Unsafe configuration: ${reason}` });
+const unsafe = (reason: string, fixable = false): SafetyCheck =>
+  fixable ? { ok: false, message: `Unsafe configuration: ${reason}`, fixable: true } : { ok: false, message: `Unsafe configuration: ${reason}` };
 /** L3: which entry, relative to MEUTE_ROOT (names are tree content: sanitized and capped). */
-const named = (reason: string, rel: string): SafetyCheck => unsafe(`${reason}: ${sanitizeText(rel, 200).replace(/\s+/g, " ")}`);
+const named = (reason: string, rel: string, fixable = false): SafetyCheck =>
+  unsafe(`${reason}: ${sanitizeText(rel, 200).replace(/\s+/g, " ")}`, fixable);
 
 // Directory listings keyed by (path, ino, mtime, ctime, size): a listing only changes with the
 // directory's mtime. Entries are NOT cached: a mode or owner change of a file changes only that file's
@@ -47,7 +49,7 @@ export async function checkCodeTree(root: string, uid: number, cap: number = MAX
   const top = await lstat(root, { bigint: true });
   if (!top.isDirectory()) return unsafe("MEUTE_ROOT itself is not a directory");
   if (top.uid !== owner && top.uid !== 0n) return unsafe("MEUTE_ROOT itself is owned by another user");
-  if ((top.mode & WRITABLE_BY_OTHERS) !== 0n) return unsafe("MEUTE_ROOT itself is writable by group or others");
+  if ((top.mode & WRITABLE_BY_OTHERS) !== 0n) return unsafe("MEUTE_ROOT itself is writable by group or others", top.uid === owner);
   const pending: Array<{ path: string; rel: string; info: BigIntStats }> = [{ path: root, rel: "", info: top }];
   for (let next = pending.pop(); next; next = pending.pop()) {
     const names = (await list(next.path, stampOf(next.info))).filter((name) =>
@@ -65,7 +67,7 @@ export async function checkCodeTree(root: string, uid: number, cap: number = MAX
       if (info.isSymbolicLink()) return named("the Meute code tree contains a symbolic link", rel);
       if (!info.isFile() && !info.isDirectory()) return named("the Meute code tree contains a special file", rel);
       if (info.uid !== owner && info.uid !== 0n) return named("an entry of the Meute code tree is owned by another user", rel);
-      if ((info.mode & WRITABLE_BY_OTHERS) !== 0n) return named("an entry of the Meute code tree is writable by group or others", rel);
+      if ((info.mode & WRITABLE_BY_OTHERS) !== 0n) return named("an entry of the Meute code tree is writable by group or others", rel, info.uid === owner);
       if (info.isDirectory()) pending.push(entry);
     }
   }

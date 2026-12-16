@@ -71,7 +71,7 @@ export function BudgetCard({ theme }: { theme: PluginTheme }) {
   const muted = { color: theme.colors.foregroundMuted };
   return (
     <Card theme={theme} title="Weekly budget">
-      <FreshnessBanner theme={theme} state={state} now={now} baseMs={POLL_MS} />
+      <FreshnessBanner theme={theme} state={state} now={now} baseMs={POLL_MS} onFixed={refresh} />
       {message ? <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.foreground }}>{message}</Text> : null}
       {data ? (
         <View style={{ gap: 4 }}>

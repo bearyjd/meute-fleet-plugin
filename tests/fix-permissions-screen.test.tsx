@@ -1,0 +1,160 @@
+// The "Fix permissions" button: offered only for a refusal the host marks fixable, preview before apply,
+// explicit confirmation, and never "fixed" unless the host's own re-check passes.
+import { createElement, type ReactNode } from "react";
+import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Envelope, FixPermissionsData } from "../shared/contracts";
+
+const host = vi.hoisted(() => ({ pending: [] as Array<{ name: string; input: unknown; resolve(answer: unknown): void; reject(error: unknown): void }> }));
+vi.mock("react-native", () => {
+  const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
+  return {
+    AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+    Text: element("Text"), View: element("View"), Pressable: element("Pressable"),
+  };
+});
+vi.mock("@getpaseo/plugin/client/ui", () => ({
+  ScrollView: (props: { children?: ReactNode }) => createElement("ScrollView", null, props.children),
+}));
+vi.mock("@getpaseo/plugin/client", () => ({
+  useRpc: (contract: { name: string }) => (input: unknown) =>
+    new Promise((resolve, reject) => host.pending.push({ name: contract.name, input, resolve, reject })),
+}));
+
+import { Readiness } from "../client/readiness";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const theme = {
+  colors: {
+    statusSuccess: "SUCCESS", statusWarning: "WARNING", statusDanger: "DANGER", foreground: "FG", foregroundMuted: "MUTED",
+    surface1: "S1", border: "B", accent: "A", accentForeground: "AF",
+  },
+} as never;
+const REFUSAL = "Unsafe configuration: the Meute binary is writable by group or others";
+const refused = (fixable: boolean): Envelope<never> => ({
+  ok: false, observedAt: new Date().toISOString(),
+  error: { code: "invalid_config", message: REFUSAL, ...(fixable ? { fixable: true } : {}) },
+});
+const data = (over: Partial<FixPermissionsData>): Envelope<FixPermissionsData> => ({
+  ok: true, observedAt: new Date().toISOString(),
+  data: {
+    mode: "preview", applied: false, changes: [{ path: "bin/meute", kind: "file", from: "0775", to: "0755" }], changeCount: 1,
+    remaining: [], remainingCount: 0, safe: false, message: REFUSAL, ...over,
+  },
+});
+
+let root: Renderer | undefined;
+const texts = () => root!.root.findAll((n: TestInstance) => n.type === "Text").map((n) => [n.props["children"]].flat().join(""));
+const button = (label: string) => root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0];
+const press = (label: string) => act(async () => (button(label)!.props["onPress"] as () => void)());
+const answer = async (name: string, value: unknown) => {
+  const index = host.pending.findIndex((entry) => entry.name === name);
+  const [entry] = host.pending.splice(index, 1);
+  await act(async () => entry!.resolve(value));
+};
+const calls = (name: string) => host.pending.filter((entry) => entry.name === name);
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date(2026, 10, 25, 9, 0));
+  host.pending = [];
+});
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
+  root = undefined;
+  vi.useRealTimers();
+});
+
+async function mount(fixable: boolean) {
+  await act(async () => { root = TestRenderer.create(createElement(Readiness, { theme, compact: true })); });
+  await answer("fleet.readiness.get", refused(fixable));
+}
+
+describe("Fix permissions", () => {
+  it("is not offered when the host does not call the refusal fixable", async () => {
+    await mount(false);
+    expect(texts()).toContain("Unavailable");
+    expect(button("Fix permissions…")).toBeUndefined();
+  });
+
+  it("previews first and changes nothing until Apply is pressed", async () => {
+    await mount(true);
+    expect(texts().some((t) => t.includes(REFUSAL))).toBe(true);
+    await press("Fix permissions…");
+    expect(calls("fleet.permissions.fix")).toMatchObject([{ input: { mode: "preview" } }]);
+    await answer("fleet.permissions.fix", data({ remaining: [{ path: "lib/x", reason: "owned_by_other_user" }], remainingCount: 1 }));
+    expect(texts()).toContain("bin/meute  0775 -> 0755");
+    expect(texts().some((t) => t.startsWith("lib/x: owned by another user"))).toBe(true);
+    expect(calls("fleet.permissions.fix")).toEqual([]); // no apply yet
+    await press("Cancel");
+    expect(calls("fleet.permissions.fix")).toEqual([]);
+    expect(button("Fix permissions…")).toBeDefined();
+  });
+
+  it("applies after confirmation, sends only the mode, and refreshes the screen", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    await press("Apply");
+    expect(calls("fleet.permissions.fix")).toMatchObject([{ input: { mode: "apply" } }]);
+    expect(Object.keys(calls("fleet.permissions.fix")[0]!.input as object)).toEqual(["mode"]);
+    await answer("fleet.permissions.fix", data({ mode: "apply", applied: true, safe: true, message: "" }));
+    expect(texts().some((t) => /^Fixed: 1 changed/.test(t))).toBe(true);
+    expect(calls("fleet.readiness.get").length).toBe(1); // the screen asked again
+  });
+
+  it("a double press on Apply sends one request", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    const apply = button("Apply")!.props["onPress"] as () => void;
+    await act(async () => { apply(); apply(); });
+    expect(calls("fleet.permissions.fix").length).toBe(1);
+  });
+
+  it("never says fixed while the host's re-check still fails", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    await press("Apply");
+    await answer("fleet.permissions.fix", data({
+      mode: "apply", applied: true, safe: false, message: "Unsafe configuration: a directory above the Meute binary is writable by group or others",
+      remaining: [{ path: "(above MEUTE_ROOT)", reason: "above_root" }], remainingCount: 1,
+    }));
+    const shown = texts();
+    expect(shown.some((t) => /^Fixed:/.test(t) || /accepted now/.test(t))).toBe(false);
+    expect(shown.some((t) => /1 changed, but the configuration is still refused: Unsafe configuration: a directory above/.test(t))).toBe(true);
+    expect(shown.some((t) => t.startsWith("(above MEUTE_ROOT): a directory above MEUTE_ROOT: fix on the host"))).toBe(true);
+  });
+
+  it("with nothing fixable it offers no Apply", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({ changes: [], changeCount: 0, remaining: [{ path: "lib/l", reason: "symbolic_link" }], remainingCount: 1 }));
+    expect(texts()).toContain("Nothing can be fixed from here.");
+    expect(button("Apply")).toBeUndefined();
+  });
+
+  it("truncates long lists and says how many more", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    const many = Array.from({ length: 30 }, (_v, i) => ({ path: `lib/f${i}`, kind: "file" as const, from: "0666", to: "0644" }));
+    await answer("fleet.permissions.fix", data({ changes: many, changeCount: 500 }));
+    expect(texts().filter((t) => t.startsWith("lib/f")).length).toBe(8);
+    expect(texts()).toContain("and 492 more");
+  });
+
+  it("a host error and a thrown error are shown, not hidden", async () => {
+    await mount(true);
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", { ok: false, observedAt: "x", error: { code: "too_large", message: "The Meute code tree has more than 20000 entries; nothing was changed" } });
+    expect(texts().some((t) => t.includes("more than 20000 entries"))).toBe(true);
+    await press("Close");
+    await press("Fix permissions…");
+    await answer("fleet.permissions.fix", data({}));
+    await press("Apply");
+    const [entry] = host.pending.splice(host.pending.findIndex((e) => e.name === "fleet.permissions.fix"), 1);
+    await act(async () => entry!.reject(new Error("lost")));
+    expect(texts().some((t) => t.includes("Some permissions may have changed."))).toBe(true);
+  });
+});

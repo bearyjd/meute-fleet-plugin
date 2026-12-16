@@ -1,0 +1,248 @@
+// fleet.permissions.fix: the one place the plugin changes the host's file modes, and only to REMOVE
+// group/other write bits (mode & ~0o022, every other bit kept) from an entry that the code-tree check
+// (server/tree.ts, server/config.ts) refuses for exactly that reason. Settings are client input, so:
+//  - what is changed is always found by a scan made inside the call, never taken from the client;
+//  - only regular files and directories owned by the daemon user, only inside MEUTE_ROOT (MEUTE_ROOT
+//    itself included). Symlinks and special files are never opened; entries of another user or of root,
+//    directories above MEUTE_ROOT and PATH directories are only reported;
+//  - every change is made through a descriptor opened one component at a time from the root with
+//    O_NOFOLLOW (as server/safefs.ts reads), whose device and inode must equal what the scan saw and
+//    which must still be owned by the daemon user, so a swap after the scan changes nothing;
+//  - same skip lists and entry cap as checkCodeTree; past the cap nothing is changed;
+//  - calls are serialized, and an apply ends with a fresh checkExecutable whose answer is returned.
+import { constants, type BigIntStats } from "node:fs";
+import { lstat, open, readdir, readlink, realpath, type FileHandle } from "node:fs/promises";
+import { dirname, join } from "node:path";
+import {
+  MAX_LISTED_PATHS, type ApiError, type FixPermissionsData,
+} from "../shared/contracts";
+import { isSafeAbsolutePath, sanitizeText } from "../shared/validate";
+import { checkAncestors, checkExecutable, checkRunnerPath, type SafetyCheck } from "./config";
+import type { Result } from "./parsers";
+import type { RunnerConfig } from "./runner";
+import { MAX_TREE_ENTRIES, SKIP_AT_TOP, SKIP_IN_GIT } from "./tree";
+
+type Remaining = FixPermissionsData["remaining"][number];
+type Change = FixPermissionsData["changes"][number];
+
+const GROUP_OTHER_WRITE = 0o022;
+const MODE_BITS = 0o7777;
+const DIR_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+const FILE_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
+const viaFd = (handle: FileHandle, name: string) => `/proc/self/fd/${handle.fd}/${name}`;
+const octal = (mode: number) => (mode & MODE_BITS).toString(8).padStart(4, "0");
+const shown = (rel: string) => (rel === "" ? "." : sanitizeText(rel, 200).replace(/\s+/g, " "));
+
+const fail = (code: ApiError["code"], message: string): Result<never> => ({ ok: false, error: { code, message } });
+
+interface Candidate {
+  readonly segments: readonly string[];
+  readonly kind: "file" | "directory";
+  readonly dev: bigint;
+  readonly ino: bigint;
+  readonly mode: number;
+}
+
+interface Scan {
+  readonly candidates: Candidate[];
+  readonly remaining: Remaining[];
+}
+
+/** One walk of MEUTE_ROOT with lstat only (nothing is opened or changed), by the rules of checkCodeTree. */
+async function scan(root: string, uid: number, cap: number): Promise<Result<Scan>> {
+  const owner = BigInt(uid);
+  const candidates: Candidate[] = [];
+  const remaining: Remaining[] = [];
+  let seen = 0;
+  let overCap = false;
+
+  const consider = (segments: readonly string[], info: BigIntStats): boolean => {
+    const rel = segments.join("/");
+    if (info.isSymbolicLink()) {
+      remaining.push({ path: shown(rel), reason: "symbolic_link" });
+      return false;
+    }
+    if (!info.isFile() && !info.isDirectory()) {
+      remaining.push({ path: shown(rel), reason: "special_file" });
+      return false;
+    }
+    const writable = (info.mode & BigInt(GROUP_OTHER_WRITE)) !== 0n;
+    if (info.uid !== owner) {
+      if (info.uid !== 0n) remaining.push({ path: shown(rel), reason: "owned_by_other_user" });
+      else if (writable) remaining.push({ path: shown(rel), reason: "owned_by_root" });
+    } else if (writable) {
+      candidates.push({
+        segments, kind: info.isDirectory() ? "directory" : "file", dev: info.dev, ino: info.ino, mode: Number(info.mode) & MODE_BITS,
+      });
+    }
+    return info.isDirectory();
+  };
+
+  const top = await lstat(root, { bigint: true });
+  if (!top.isDirectory()) return fail("invalid_config", "MEUTE_ROOT must be a directory");
+  consider([], top);
+  const pending: Array<readonly string[]> = [[]];
+  for (let next = pending.pop(); next && !overCap; next = pending.pop()) {
+    const dir = join(root, ...next);
+    const rel = next.join("/");
+    const names = (await readdir(dir)).filter((name) =>
+      !(rel === "" && SKIP_AT_TOP.has(name)) && !(rel === ".git" && SKIP_IN_GIT.has(name)));
+    seen += names.length;
+    if (seen > cap) {
+      overCap = true;
+      break;
+    }
+    for (const name of names) {
+      const segments = [...next, name];
+      const info = await lstat(join(dir, name), { bigint: true });
+      if (consider(segments, info) && !info.isSymbolicLink()) pending.push(segments);
+    }
+  }
+  if (overCap) return fail("too_large", `The Meute code tree has more than ${cap} entries; nothing was changed`);
+  return { ok: true, data: { candidates, remaining } };
+}
+
+/** The entry's own descriptor, reached by O_NOFOLLOW opens of every component below an open root handle. */
+async function openEntry(rootReal: string, segments: readonly string[], directory: boolean): Promise<FileHandle | null> {
+  let dir = await open(rootReal, DIR_FLAGS);
+  try {
+    if ((await readlink(`/proc/self/fd/${dir.fd}`)) !== rootReal) return null; // no /proc, or the root moved
+    if (segments.length === 0) {
+      const same = dir;
+      dir = undefined as never; // ownership passes to the caller
+      return same;
+    }
+    for (const name of segments.slice(0, -1)) {
+      const next = await open(viaFd(dir, name), DIR_FLAGS);
+      await dir.close().catch(() => undefined);
+      dir = next;
+    }
+    const last = segments[segments.length - 1] as string;
+    const handle = await open(viaFd(dir, last), directory ? DIR_FLAGS : FILE_FLAGS);
+    if ((await readlink(`/proc/self/fd/${handle.fd}`)) !== join(rootReal, ...segments)) {
+      await handle.close().catch(() => undefined);
+      return null;
+    }
+    return handle;
+  } finally {
+    if (dir !== undefined) await dir.close().catch(() => undefined);
+  }
+}
+
+/** Removes the group/other write bits of one candidate. Returns the change, or why it was not made. */
+async function change(rootReal: string, entry: Candidate, uid: number): Promise<Change | Remaining["reason"]> {
+  let handle: FileHandle | null;
+  try {
+    handle = await openEntry(rootReal, entry.segments, entry.kind === "directory");
+  } catch (error) {
+    // ELOOP/ENOTDIR: swapped for a link or another type after the scan. EACCES: the owner cannot read it.
+    const code = (error as NodeJS.ErrnoException).code;
+    return code === "EACCES" ? "not_openable" : "changed_during_fix";
+  }
+  if (handle === null) return "changed_during_fix";
+  try {
+    const before = await handle.stat({ bigint: true });
+    const typeOk = entry.kind === "directory" ? before.isDirectory() : before.isFile();
+    if (!typeOk || before.dev !== entry.dev || before.ino !== entry.ino || before.uid !== BigInt(uid)) return "changed_during_fix";
+    const mode = Number(before.mode) & MODE_BITS;
+    if ((mode & GROUP_OTHER_WRITE) === 0) return "changed_during_fix";
+    const to = mode & ~GROUP_OTHER_WRITE;
+    await handle.chmod(to);
+    const after = await handle.stat({ bigint: true });
+    if (after.dev !== before.dev || after.ino !== before.ino || (Number(after.mode) & GROUP_OTHER_WRITE) !== 0) return "changed_during_fix";
+    return { path: shown(entry.segments.join("/")), kind: entry.kind, from: octal(mode), to: octal(to) };
+  } catch {
+    return "changed_during_fix";
+  } finally {
+    await handle.close().catch(() => undefined);
+  }
+}
+
+const safetyFields = (safety: SafetyCheck): Pick<FixPermissionsData, "safe" | "message"> =>
+  safety.ok ? { safe: true, message: "" } : { safe: false, message: safety.message };
+
+async function outside(config: RunnerConfig, uid: number): Promise<Remaining[]> {
+  const found: Remaining[] = [];
+  try {
+    if (!(await checkAncestors(dirname(config.meuteRoot), uid)).ok) found.push({ path: "(above MEUTE_ROOT)", reason: "above_root" });
+    if (!(await checkRunnerPath(config.runnerPath, uid)).ok) found.push({ path: "(a PATH directory)", reason: "path_directory" });
+  } catch {
+    found.push({ path: "(above MEUTE_ROOT)", reason: "above_root" });
+  }
+  return found;
+}
+
+async function run(
+  config: RunnerConfig, mode: "preview" | "apply", uid: number, cap: number, afterScan?: () => Promise<void>,
+): Promise<Result<FixPermissionsData>> {
+  const { meuteRoot, meutePath } = config;
+  if (!isSafeAbsolutePath(meuteRoot) || meutePath !== join(meuteRoot, "bin", "meute")) {
+    return fail("invalid_config", "The Meute binary must be <MEUTE_ROOT>/bin/meute");
+  }
+  try {
+    // No symlink in any component of MEUTE_ROOT or of the binary, as checkExecutable requires.
+    if ((await realpath(meuteRoot)) !== meuteRoot || (await realpath(meutePath)) !== meutePath) {
+      return fail("unsafe_path", "Refusing a path that goes through a symbolic link");
+    }
+    const found = await scan(meuteRoot, uid, cap);
+    if (!found.ok) return found;
+    const remaining: Remaining[] = [...found.data.remaining];
+    const changes: Change[] = [];
+    let changeCount = found.data.candidates.length;
+    if (mode === "apply") {
+      await afterScan?.();
+      changeCount = 0;
+      for (const entry of found.data.candidates) {
+        const result = await change(meuteRoot, entry, uid);
+        if (typeof result === "string") remaining.push({ path: shown(entry.segments.join("/")), reason: result });
+        else {
+          changeCount += 1;
+          changes.push(result);
+        }
+      }
+    } else {
+      for (const entry of found.data.candidates) {
+        changes.push({
+          path: shown(entry.segments.join("/")), kind: entry.kind, from: octal(entry.mode), to: octal(entry.mode & ~GROUP_OTHER_WRITE),
+        });
+      }
+    }
+    remaining.push(...await outside(config, uid));
+    const safety = await checkExecutable(config, uid);
+    return {
+      ok: true,
+      data: {
+        mode,
+        applied: mode === "apply",
+        changes: changes.slice(0, MAX_LISTED_PATHS),
+        changeCount,
+        remaining: remaining.slice(0, MAX_LISTED_PATHS),
+        remainingCount: remaining.length,
+        ...safetyFields(safety),
+      },
+    };
+  } catch (error) {
+    // Only the error's name is kept (never its message, which holds a host path).
+    console.error("meute-fleet permissions scan failed:", error instanceof Error ? error.name : "unknown");
+    return fail("unavailable", "The Meute tree could not be inspected");
+  }
+}
+
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * preview: lists what apply would change and what it cannot fix; changes nothing.
+ * apply: changes it, then re-runs checkExecutable. Calls run one at a time.
+ */
+export function fixPermissions(
+  config: RunnerConfig,
+  mode: "preview" | "apply",
+  uid: number = process.getuid?.() ?? 0,
+  cap: number = MAX_TREE_ENTRIES,
+  /** A test seam: runs between the scan and the changes, where a swap would have to happen. */
+  afterScan?: () => Promise<void>,
+): Promise<Result<FixPermissionsData>> {
+  const turn = queue.then(() => run(config, mode, uid, cap, afterScan));
+  queue = turn.catch(() => undefined);
+  return turn;
+}

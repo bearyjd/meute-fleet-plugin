@@ -1,6 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import type { ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
+import { FixPermissions } from "./fix-permissions";
 import { freshness, type PollState, type Tone } from "./viewmodel";
 
 export function toneColor(theme: PluginTheme, tone: Tone): string {
@@ -78,7 +79,11 @@ export function Chip({
  * (failed call, older than 2x the poll period, or resumed from background before the new answer),
  * so old data is never presented as current.
  */
-export function FreshnessBanner({ theme, state, now, baseMs }: Props & { state: PollState<unknown>; now: number; baseMs: number | null }) {
+export function FreshnessBanner({ theme, state, now, baseMs, onFixed }: Props & {
+  state: PollState<unknown>; now: number; baseMs: number | null;
+  /** Refresh the screen's own data; the "Fix permissions" button is offered only when this is given. */
+  onFixed?: () => void;
+}) {
   const view = freshness(state, now, baseMs);
   if (view.label === null) {
     return view.asOf ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{view.asOf}</Text> : null;
@@ -87,6 +92,7 @@ export function FreshnessBanner({ theme, state, now, baseMs }: Props & { state: 
     <View accessibilityRole="alert" accessibilityLiveRegion="polite" style={{ borderColor: theme.colors.statusWarning, borderWidth: 1, borderRadius: 8, padding: 8, gap: 2 }}>
       <Text style={{ color: theme.colors.statusWarning }}>{view.label}</Text>
       {state.error ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{state.error.message}</Text> : null}
+      {state.error?.fixable === true && onFixed ? <FixPermissions theme={theme} onFixed={onFixed} /> : null}
     </View>
   );
 }

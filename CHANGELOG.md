@@ -11,6 +11,15 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Added
 
+- A "Fix permissions" button on the "Unsafe configuration: ... writable by group or others" refusal, and an RPC,
+  `fleet.permissions.fix` (`preview` or `apply`). It removes only the group and other write bits (`mode & ~0o022`) from
+  the Meute binary, MEUTE_ROOT and the code-tree entries that are refused for exactly that reason, only regular files and
+  directories owned by the daemon user, never through a symlink (each change is made on an `O_NOFOLLOW` descriptor whose
+  device and inode must match the scan). Symlinks, special files, entries of another user or root, directories above
+  MEUTE_ROOT and PATH directories are only reported. The client sends only the mode; the host re-scans on every call, and
+  an apply returns a fresh `checkExecutable` result, so the screen says "Fixed" only when the refusal is really gone. Refusals the
+  button can help now carry `fixable: true` in the error. Not behind a setting (documented in the README threat model).
+  Tests: real-file tests (`tests/fix-permissions.test.ts`), screen tests, and mutants. Not run in a real Paseo.
 - A "Weekly budget" card on the Run screen and two RPCs, `fleet.managed.budget` and `fleet.managed.budget.set`: read
   Meute's permanent weekly cap (with any temporary override and this week's spend), and change it with a confirmation.
   Changing it needs the `budget` scope on the Meute token (grant it with `meute managed-token create --scopes

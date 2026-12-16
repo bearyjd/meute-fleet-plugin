@@ -41,6 +41,14 @@ Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18
   reconcile Meute runs that spend the Claude subscription, using the Meute token in a connection file on the host.
   On a daemon that other plugins or devices share, managed run controls are a wider exposure than dismiss and
   resolve: any of them that can call this plugin's RPCs, or write its settings, gets the scopes of that token.
+- **The "Fix permissions" button is not behind a setting.** When the plugin refuses with `Unsafe configuration: ...
+  writable by group or others` for the binary, MEUTE_ROOT or an entry of the code tree, and the entry belongs to the
+  daemon user, the screen offers a button that removes the group and other write bits there (`fleet.permissions.fix`,
+  [below](#fix-permissions)). Any client with `daemon.manage` can call it, as it can already install plugins and write
+  the settings, so it is no new privilege; it only ever removes write bits (`mode & ~0o022`) from regular files and
+  directories the daemon user owns under the configured MEUTE_ROOT, and a client that points MEUTE_ROOT at another
+  directory holding an executable `bin/meute` can have that tree's group/other write bits removed too (at most 20 000
+  entries).
 
 ## Install
 
@@ -84,6 +92,32 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | `fleet.managed.budget` | the permanent weekly cap, any override, and this week's spend; whether the token may change it | `allowManagedRuns` |
 | `fleet.managed.budget.set` | change the weekly cap (dollars or runs); needs Meute's separate `budget` token scope and a compare-and-set against the value last read | `allowManagedRuns` |
 | `fleet.managed.start`, `fleet.managed.stop`, `fleet.managed.reconcile` | start from a staged selection, stop one run, reconcile one unconfirmed run | `allowManagedRuns` |
+| `fleet.permissions.fix` | preview, or apply, removing group/other write bits the safety check refuses (see Fix permissions) | none |
+
+## Fix permissions
+
+When a call is refused with `Unsafe configuration: ...` because the Meute binary, MEUTE_ROOT or an entry of the code
+tree is writable by group or others, and the refusing entry is owned by the daemon user, the error carries
+`fixable: true` and every screen that shows it offers **Fix permissions…**. It opens a preview, and nothing changes until
+you press **Apply**. The preview lists the changes (path relative to MEUTE_ROOT, old mode to new mode; the first 8, then a
+count) and what it cannot fix, with the reason, so you know what to do by hand on the host.
+
+- **Only write bits are removed**: `mode & ~0o022`, every other bit (execute, setuid, sticky) kept. Nothing is ever added.
+- **Only** regular files and directories **owned by the daemon user**, inside the configured MEUTE_ROOT (MEUTE_ROOT itself,
+  `bin/meute` and the entries `checkCodeTree` refuses for that reason). The same skip lists (`state/`, `reports/`,
+  `.worktrees/`, `.git/{objects,refs,logs}`) and the same 20 000-entry cap apply, and past the cap nothing is changed.
+- **Never touched, only reported**: symlinks and special files (never opened), entries owned by another user or by root,
+  directories above MEUTE_ROOT, PATH directories. The client sends only `preview` or `apply`, never a path: every call scans
+  the tree again on the host.
+- Each change goes through a descriptor opened one component at a time with `O_NOFOLLOW` from MEUTE_ROOT; the descriptor's
+  device and inode must be the ones the scan saw and it must still be owned by the daemon user, or the entry is skipped and
+  reported as `changed_during_fix`. The same path preconditions as for every call apply (`<MEUTE_ROOT>/bin/meute`, clean
+  absolute paths, no symlink in MEUTE_ROOT or the binary's path). Calls run one at a time and are idempotent.
+- After an apply the host re-runs the executable check and returns its result; the screen says "Fixed" only when that
+  check passes, otherwise it shows what is still refused.
+- Not behind a setting, deliberately: it is wanted exactly when the refusal appears, only removes access, and any client with
+  `daemon.manage` can already install plugins. Not verified: entries owned by root (the tests cannot create them; they are
+  treated as other-owned by code reading and by the uid-shifted tests), and the screen in a real Paseo.
 
 ## Managed run controls (off by default)
 
@@ -368,7 +402,8 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    plugin, the tree or the settings, and swap files between a check and the exec. The checks catch layout mistakes
    and other uids; they are not isolation.
 2. **Settings writers choose the tree.** Any `daemon.manage` client can point the plugin at another tree, PATH or
-   runtime dir that passes the checks.
+   runtime dir that passes the checks (and `fleet.permissions.fix` will remove group/other write bits from the tree it is
+   pointed at, if its `bin/meute` is an executable file there: see Fix permissions).
 3. **What the walk leaves out**: `state/`, `reports/`, `.worktrees/` and `.git/{objects,refs,logs}`. meute treats
    them as data (state files are parsed by python, never sourced); a future meute that executes from them would
    need the walk widened. The skipped top-level dirs are not checked themselves either (not even `lstat`): a

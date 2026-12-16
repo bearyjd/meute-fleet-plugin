@@ -29,7 +29,7 @@ function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string
         <ActionButton theme={theme} label="Back to inbox" onPress={onBack} />
         <ActionButton theme={theme} label="Reload" onPress={reload} />
       </View>
-      <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} />
+      <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} onFixed={refresh} />
       <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{id}</Text>
       <Decide theme={theme} id={id} reloadToken={reloads} onDecided={refresh} />
       {detail ? (

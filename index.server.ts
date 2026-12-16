@@ -1,9 +1,10 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { listManaged, readBudget, setBudget, writeManaged } from "./server/managed";
-import { resolveConfig, type FleetConfig } from "./server/config";
+import { resolveConfig, resolveUnchecked, type FleetConfig } from "./server/config";
+import { fixPermissions } from "./server/fixperms";
 import { decide, getFinding, health, listFindings, readiness, runStatus } from "./server/fleet";
 import {
-  budgetRpc, budgetSetRpc, decideRpc, type Envelope, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc,
+  budgetRpc, budgetSetRpc, decideRpc, type Envelope, type FixPermissionsData, fixPermissionsRpc, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc,
   managedReconcileRpc, managedStartRpc, managedStopRpc, readinessRpc, runStatusRpc,
 } from "./shared/contracts";
 import { fleetSettings } from "./shared/settings";
@@ -14,6 +15,12 @@ const failed = (code: "invalid_config" | "internal" | "disabled", message: strin
   error: { code, message },
 });
 
+async function runFix(config: FleetConfig, mode: "preview" | "apply"): Promise<Envelope<FixPermissionsData>> {
+  const result = await fixPermissions(config, mode);
+  const observedAt = new Date().toISOString();
+  return result.ok ? { ok: true, observedAt, data: result.data } : { ok: false, observedAt, error: result.error };
+}
+
 export default function contribute(server: PluginServerContext) {
   const settings = server.registerSettings(fleetSettings);
 
@@ -21,7 +28,9 @@ export default function contribute(server: PluginServerContext) {
   // Nothing thrown here may reach the plugin process: every failure becomes an envelope.
   const guarded =
     <Input, Output>(run: (config: FleetConfig, input: Input) => Promise<Envelope<Output>>,
-      needs?: "allowManagedRuns") =>
+      needs?: "allowManagedRuns",
+      // fleet.permissions.fix is the one handler that must run on a configuration the safety check refuses.
+      resolve: typeof resolveConfig = resolveConfig) =>
     async (input: Input): Promise<Envelope<Output>> => {
       try {
         const state = await settings.read();
@@ -30,7 +39,7 @@ export default function contribute(server: PluginServerContext) {
         if (needs !== undefined && state.values[needs] !== true) {
           return failed("disabled", "Managed run controls are turned off in the plugin settings");
         }
-        const config = await resolveConfig(state.values);
+        const config = await resolve(state.values);
         if (!config.ok) return { ok: false, observedAt: new Date().toISOString(), error: config.error };
         return await run(config.data, input);
       } catch (error) {
@@ -55,5 +64,9 @@ export default function contribute(server: PluginServerContext) {
     writeManaged(config, "reconcile", runId), "allowManagedRuns"));
   server.handle(budgetRpc, guarded((config) => readBudget(config), "allowManagedRuns"));
   server.handle(budgetSetRpc, guarded((config, input) => setBudget(config, input), "allowManagedRuns"));
+  // Settings are client input: the paths are re-validated (not re-trusted) and the handler scans the tree
+  // itself. No setting gates it: it only removes group/other write bits, only from entries the refusal
+  // names and the daemon user owns, so it grants nothing and is wanted exactly when the refusal appears.
+  server.handle(fixPermissionsRpc, guarded((config, { mode }) => runFix(config, mode), undefined, resolveUnchecked));
   return () => {};
 }

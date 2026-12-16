@@ -108,7 +108,7 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
 
   return (
     <Card theme={theme} title="Managed runs">
-      <FreshnessBanner theme={theme} state={state} now={now} baseMs={POLL_MS} />
+      <FreshnessBanner theme={theme} state={state} now={now} baseMs={POLL_MS} onFixed={refresh} />
       {message ? <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.foreground }}>{message}</Text> : null}
       {fleetHeld ? <Text style={{ color: theme.colors.statusWarning }}>
         The fleet is held while a managed run is stopping or awaits reconciliation.
