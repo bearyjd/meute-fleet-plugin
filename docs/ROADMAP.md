@@ -16,7 +16,7 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   mutation check, and Meute's side a real-systemd container run. Not yet exercised: the Meute listener dying together
   with the user manager and restarting, and a stop issued during the up-to-30-second window after a user-manager restart
   in which a dead run still reads `running`.
-- Open pull requests (checked with `gh` and `git log origin/main` on 2026-12-16): none.
+- Open pull requests (checked with `gh` and `git log origin/main` on 2026-12-16): none other than the pull request that records this.
   Merged since the 2026-12-14 check: #63 (client known limits: errors read by cause, Save disabled during a settings
   conflict, Reset asks first, polling pauses on iOS while `inactive`), #64 (the weekly budget card reads a ceiling of up
   to 15 integer digits), #65 (the mutation check runs in its own sharded workflow), #66 (the tested Meute commit moved
