@@ -121,23 +121,23 @@ describe("index.client", () => {
     expect(openSettings).toHaveBeenCalledWith(settingsId);
   });
 
-  it("keeps a covered report after the sidebar item unmounts, and a mounted screen corrects it", async () => {
+  it("resumes polling after the sidebar item unmounts while the screen stays mounted", async () => {
     clearFleetOnTop("h9");
     const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
     contribute(client as never);
     const Item = (client.addSidebarHeaderItem.mock.calls[0]![0] as { Component: (p: never) => ReactNode }).Component;
     let visible = true;
     const Probe = () => { visible = useScreenVisible(); return null; };
-    await act(async () => { TestRenderer.create(createElement(FleetHostContext.Provider, { value: "h9" }, createElement(Probe))); });
-    const item = await (async () => {
-      let r!: Renderer;
-      await act(async () => { r = TestRenderer.create(createElement(Item as never, { host: { id: "h9" }, currentScreen: { screenId: "other" }, openScreen: vi.fn() } as never)); });
-      return r;
-    })();
+    let screen!: Renderer;
+    await act(async () => { screen = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true }, host: { id: "h9" } } as never)); });
+    let probe!: Renderer;
+    await act(async () => { probe = TestRenderer.create(createElement(FleetHostContext.Provider, { value: "h9" }, createElement(Probe))); });
+    expect(visible).toBe(true);
+    let item!: Renderer;
+    await act(async () => { item = TestRenderer.create(createElement(Item as never, { host: { id: "h9" }, currentScreen: { screenId: "other" }, openScreen: vi.fn() } as never)); });
     expect(visible).toBe(false);
     await act(async () => item.unmount());
-    expect(visible).toBe(false);
-    await act(async () => { TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true }, host: { id: "h9" } } as never)); });
     expect(visible).toBe(true);
+    await act(async () => { probe.unmount(); screen.unmount(); });
   });
 });

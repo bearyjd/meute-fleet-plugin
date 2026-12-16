@@ -25,7 +25,7 @@ export function FleetScreen(props: PluginScreenProps) {
   const [selected, setSelected] = useState<string | null>(null);
   const compact = layout.compact;
   const hostId = props.host?.id ?? null;
-  // A freshly mounted screen is on top; this corrects a stale "covered" report kept by the sidebar item.
+  // A freshly mounted screen is on top; this corrects a leftover "covered" report.
   useEffect(() => { if (hostId !== null) publishFleetOnTop(hostId, true); }, [hostId]);
 
   return (

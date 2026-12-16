@@ -4,8 +4,10 @@ import { createContext, useContext, useSyncExternalStore } from "react";
 // focus signal, but the sidebar item is told which of this plugin's screens is open on its
 // host (`currentScreen`). The item publishes that here and polling reads it. The signal fails
 // open: a host that never published counts as visible, so polling is paused only when the item
-// positively reports another route on top. The last report is kept after the item unmounts
-// (a phone drawer closing), and a newly mounted Fleet screen publishes true.
+// positively reports another route on top. The report is cleared when the item unmounts
+// (a phone drawer closing): a report with no publisher alive is unknown, so it counts as visible
+// and polling resumes rather than staying paused with nothing left to correct it. A newly
+// mounted Fleet screen also publishes true.
 const current = new Map<string, boolean>();
 const listeners = new Set<() => void>();
 const emit = () => { for (const listener of [...listeners]) listener(); };
