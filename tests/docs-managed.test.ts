@@ -77,6 +77,7 @@ describe("managed run controls are documented as what they are", () => {
     ["says start, stop and reconcile were run in a sandbox, not on the live fleet", /Start, stop and reconcile were run against a real Meute at `7c49d37` in a throwaway systemd container, by direct calls to its socket with a stub in place of the agent: not through this plugin's code and never on the live fleet/],
     ["says fleet-held was seen only for an unconfirmed stop", /`fleet-held` refusal was seen only for an unconfirmed stop, never for a run that was still running/],
     ["says run-active is Meute #102 behaviour seen by direct calls", /refused with 409 `run-active`; that was seen in a throwaway container on #102's branch commits, by direct calls, not through this plugin and not on the live fleet/],
+    ["says the post-restart window needs a listener outside the user manager, and what was not tested", /A dead run can read `running` for a while only when the Meute listener survives the restart[\s\S]*under one second[\s\S]*a stop returns 200 on that already unconfirmed run[\s\S]*2026-12-16[\s\S]*Not tested: `kill -9` of the manager, a token with only the `stop` scope[\s\S]*a real live fleet, phones/],
     ["says a concurrent start is accepted, then ends with exit code 11", /ended `finished` with exit code 11 \(the fleet lock\)/],
   ])("states: %s", (_label, pattern) => expect(managed).toMatch(pattern));
   it("the limit in the README is the one the code sends", () => {
