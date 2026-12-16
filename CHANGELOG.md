@@ -147,7 +147,7 @@ file was reconstructed from `git log` and the merged pull requests only.
 - Optional managed run controls (#42): list managed runs, and start from a staged selection, stop and reconcile,
   behind a new `allowManagedRuns` setting that is off by default and checked on every call. Needs Meute from `1efd82c`
   (Meute #94). Live rows are never dropped by the 200-row cap, and an unknown run phase becomes a neutral row with no
-  actions. Known limit: after a user-manager restart a dead run can read `running` for up to 30 seconds.
+  actions. Known limit: after a user-manager restart a dead run can read `running` for up to 30 seconds (only when the listener survives the restart; see the 2026-12-16 restart test under Docs).
 
 ### Changed
 
