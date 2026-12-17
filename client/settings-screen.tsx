@@ -8,12 +8,13 @@ import { FIELD_LABELS, FIELD_ORDER, validateDraft } from "./settings-form";
 const trimmed = (values: FleetSettingsValues): FleetSettingsValues => ({
   ...(Object.fromEntries(FIELD_ORDER.map((field) => [field, values[field].trim()])) as Omit<FleetSettingsValues, "allowDecisions" | "allowManagedRuns" | "allowPromote">),
   allowDecisions: values.allowDecisions === true,
-  allowManagedRuns: values.allowManagedRuns === true,
   allowPromote: values.allowPromote === true,
+  allowManagedRuns: values.allowManagedRuns === true,
 });
 const sameValues = (a: FleetSettingsValues, b: FleetSettingsValues): boolean =>
   FIELD_ORDER.every((field) => a[field] === b[field]) && a.allowDecisions === b.allowDecisions
-  && a.allowManagedRuns === b.allowManagedRuns && a.allowPromote === b.allowPromote;
+  && a.allowPromote === b.allowPromote
+  && a.allowManagedRuns === b.allowManagedRuns;
 
 function Form({ values, revision, save, saving, saveError, onReload, warningColor }: {
   values: FleetSettingsValues; revision: string; saving: boolean; saveError: string | null; warningColor: string;
