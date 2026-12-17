@@ -19,6 +19,16 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Added
 
+- Promote a finding to a Meute ticket: a "Promote to ticket…" button on a `new` finding and an RPC,
+  `fleet.finding.promote`, behind a new setting "Allow promoting findings to tickets" (`allowPromote`, off by default,
+  separate from dismiss and resolve because a ticket is later acted on by Meute's unattended code-writing tier). One
+  allowlisted command, `promote_ticket` (`meute promote <report> -f <n>`, exit 0 or 1; `-t` never sent). Meute's promote
+  has no request key, expected revision or JSON, so the plugin checks the displayed revision and that the finding is
+  still `new` before it spawns, allows one promote per finding at a time, reads Meute's own stderr against a fixed table
+  (never shown), reports "recorded" only after Meute's ticket line and a re-read showing the finding actioned with a new
+  revision, and offers no retry after an answer that may have written. A second writer (`meute web`, the CLI) can still race
+  it: documented in the README. Tests: real-Meute tests (`tests/promote.test.ts`, with `MEUTE_SOURCE_DIR`), screen tests, mutants. Not run in
+  a real Paseo. Design: docs/proposals/promote.md.
 - A "Fix permissions" button on the "Unsafe configuration: ... writable by group or others" refusal, and an RPC,
   `fleet.permissions.fix` (`preview` or `apply`). It removes only the group and other write bits (`mode & ~0o022`) from
   the Meute binary, MEUTE_ROOT and the code-tree entries that are refused for exactly that reason, only regular files and

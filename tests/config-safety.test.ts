@@ -15,7 +15,7 @@ afterEach(() => {
 
 const settingsFor = (b: Sandbox, extra: Record<string, string> = {}) => ({
   meutePath: b.config.meutePath, meuteRoot: b.config.meuteRoot, readinessRecordPath: "", readinessPolicyPath: "",
-  runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, ...extra,
+  runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false, ...extra,
 });
 
 async function expectRefused(b: Sandbox, overrides: Record<string, string> = {}, reason: RegExp = /./) {

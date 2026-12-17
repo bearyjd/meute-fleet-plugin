@@ -2,7 +2,8 @@
 
 An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x to 0.21.x
 (`requirements.paseo: ">=0.17.0 <0.22.0"`). [Finding decisions](#dismiss-and-resolve-off-by-default)
-and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, both off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
+[promoting a finding to a ticket](#promote-a-finding-to-a-ticket-off-by-default)
+and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, all off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
 Tested against Meute commit `baf73a6` (the pin in CI and in `scripts/load-test.sh`; other commits are untested here).
@@ -36,11 +37,17 @@ Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18
 - **Settings are writable by any client with `daemon.manage`**, so the binary path, MEUTE_ROOT, PATH and
   XDG_RUNTIME_DIR are a trust decision. They are re-checked on every call (see "Enforced before every spawn"),
   but a writer of the settings chooses which Meute tree runs.
-- **Two independent opt-ins, both off by default.** With both off the plugin only reads. "Allow dismiss and resolve"
+- **Three independent opt-ins, all off by default.** With all three off the plugin only reads. "Allow dismiss and resolve"
   lets a paired device record finding decisions in Meute. "Allow managed run controls" lets it start, stop and
   reconcile Meute runs that spend the Claude subscription, using the Meute token in a connection file on the host.
   On a daemon that other plugins or devices share, managed run controls are a wider exposure than dismiss and
   resolve: any of them that can call this plugin's RPCs, or write its settings, gets the scopes of that token.
+  "Allow promoting findings to tickets" lets it turn a finding into a ticket in Meute's `state/tickets.yaml`
+  ([below](#promote-a-finding-to-a-ticket-off-by-default)). It is separate from dismiss and resolve on purpose: those are labels in the
+  inbox, but a ticket is later acted on by Meute's own unattended, quota-spending tier that writes code on a local
+  branch, from a prompt that contains text taken from the report (which can be attacker-influenced, for example in a
+  repo you audit). Meute's promote is the human gate for that; with this switch on, a paired device is that human. Any
+  client with `daemon.manage` can turn the switch on and promote, and nothing is pushed by Meute at the tested commit.
 - **The "Fix permissions" button is not behind a setting.** When the plugin refuses with `Unsafe configuration: ...
   writable by group or others` for the binary, MEUTE_ROOT or an entry of the code tree, and the entry belongs to the
   daemon user, the screen offers a button that removes the group and other write bits there (`fleet.permissions.fix`,
@@ -91,6 +98,7 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | `fleet.findings.list`, `fleet.finding.get` | read findings | none |
 | `fleet.readiness.get`, `fleet.health.get`, `fleet.run.status` | read readiness, health, run status | none |
 | `fleet.finding.decide` | dismiss or resolve one finding | `allowDecisions` |
+| `fleet.finding.promote` | promote one finding to a Meute ticket | `allowPromote` |
 | `fleet.managed.list` | list managed runs and the token's scopes | `allowManagedRuns` |
 | `fleet.managed.budget` | the permanent weekly cap, any override, and this week's spend; whether the token may change it | `allowManagedRuns` |
 | `fleet.managed.budget.set` | change the weekly cap (dollars or runs); needs Meute's separate `budget` token scope and a compare-and-set against the value last read | `allowManagedRuns` |
@@ -221,6 +229,37 @@ request URL, or both. Notes are one line of at most 500 characters.
 - Leaving the finding while a decision is unanswered drops its request key. Reload and check the finding's state
   before deciding again.
 
+## Promote a finding to a ticket (off by default)
+
+Turn on "Allow promoting findings to tickets" (`allowPromote`) in the settings. A finding that is `new` then offers
+"Promote to ticket…" on its screen, with a confirmation that says what follows. Promoting runs `meute promote <report> -f
+<n>`: Meute writes a specced ticket to `state/tickets.yaml` and marks the finding `actioned` ("promoted -> SA-1").
+Meute's own weekly run may later draft a fix on a local branch `meute/<task>-<date>`, using the Claude subscription;
+at the tested commit nothing is pushed (its review and publish phases are not built). The plugin does not run that
+draft, start it, or show its result.
+
+- **Meute's promote has no `--request-key`, no `--expected-revision` and no `--json`**, answers on stderr, and is not
+  idempotent: running it twice makes two tickets (tried against `baf73a6`: SA-1 and SA-2, same title). The plugin does
+  not invent a flag. Its own guards, in order: the setting is checked first; the revision the operator was looking at
+  must still be the finding's revision and the finding must still be `new` (else the answer is "stale" and nothing is
+  spawned; the revision changes once a promote succeeds, so it is the idempotency token and a second send of the same
+  request reads as stale); one promote per finding at a time in the daemon; the `-t/--title` option is never sent.
+- **"Recorded" needs Meute's ticket line and a re-read.** After exit 0 the plugin lists the findings again and requires
+  the finding to be `actioned` with a changed revision. Anything else, including exit 0 with no ticket line, is
+  "indeterminate". Meute's exit 1 is ambiguous (a refusal, or a failure after the ticket was written), so exit 1 is never
+  read as "nothing written" unless its message is one of Meute's own refusals made before any write: a run holds the lock
+  (the answer is "try again", the only one that offers it), a GitHub triage report, the in-flight cap, no such finding or
+  report, or a ticket that could not be written (the repo may not be enrolled). The messages are matched against a fixed
+  table pinned to `baf73a6`; an unknown message is "indeterminate". Meute's text is never shown, only the plugin's own.
+- **"Indeterminate" has no retry button**: a blind retry could make a second ticket. The text says to check
+  `state/tickets.yaml` on the Meute host. A timeout or a lost reply reads the same way.
+- If no task in the repo consumes tickets, Meute warns that the ticket will "sit unpicked"; the plugin says so.
+- **Known limit: a second writer.** The check and Meute's own lock are not one step. Someone using `meute web` or the
+  CLI at the same moment can create a duplicate ticket. Closing it needs `--request-key` and `--expected-revision` on
+  Meute's promote; see [docs/proposals/promote.md](docs/proposals/promote.md).
+- Meute writes `state/tickets.yaml`, `state/reports` and their lock files; `tests/promote.test.ts` checks which files in the
+  Meute root a promotion changes, against a real copy of Meute. Not run in a real Paseo.
+
 ## Allowlisted meute commands (the complete list, `server/runner.ts`)
 
 | id | argv (exec'd directly, no shell) | accepted exit codes |
@@ -230,11 +269,12 @@ request URL, or both. Notes are one line of at most 500 characters.
 | `readiness_validate` | `meute readiness validate <record> --owner-policy <policy>` | 0, 1, 2 |
 | `decide_dismiss` | `meute dismiss <report> -f <n> -r <reason> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>]` | 0, 2, 3, 4, 5, 70, 75 |
 | `decide_resolve` | `meute resolve <report> -f <n> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>] [--pr <url>]` | 0, 2, 3, 4, 5, 70, 75 |
+| `promote_ticket` | `meute promote <report> -f <n>` (never `-t`) | 0, 1 |
 
 `<record>` and `<policy>` come from the plugin settings (which any `daemon.manage` client can write, see the threat
 model), never from RPC input, and must pass a strict absolute-path validator. The values of the two `decide_` commands
-do come from RPC input; each passes its own validator (`shared/decisions.ts`) and is one argument, with no shell. They
-are refused unless the setting is on. Everything else (show, `findings verify`, `branches --prune`, promote, claim, run, drain,
+and of `promote_ticket` do come from RPC input; each passes its own validator (`shared/decisions.ts`) and is one argument, with no shell. They
+are refused unless their setting is on. Everything else (show, `findings verify`, `branches --prune`, claim, run, drain,
 plan/enqueue, pause/policy, install-timers, doctor, image, discover, evidence export, status, reports, tui/web) is
 unreachable; `tests/runner.test.ts` enumerates them.
 
@@ -312,7 +352,7 @@ Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md
 
 ## Configure
 
-Settings, Meute Fleet (host scope). Nothing is searched for, and every path is empty until you enter it (the one default is the decision switch, off).
+Settings, Meute Fleet (host scope). Nothing is searched for, and every path is empty until you enter it (the defaults are the three action switches, all off).
 
 - `MEUTE_ROOT`: absolute path of the Meute checkout. `meute binary`: must be exactly `<MEUTE_ROOT>/bin/meute`
   (meute derives its root from its own location, so the CLI and the file reads cannot diverge). The checkout and
@@ -321,6 +361,8 @@ Settings, Meute Fleet (host scope). Nothing is searched for, and every path is e
 - Readiness record and owner policy JSON paths (optional; without them readiness says `NOT CONFIGURED`).
 - "Allow dismiss and resolve" (`allowDecisions`): off by default; see
   [Dismiss and resolve](#dismiss-and-resolve-off-by-default).
+- "Allow promoting findings to tickets" (`allowPromote`): off by default; see
+  [Promote a finding to a ticket](#promote-a-finding-to-a-ticket-off-by-default).
 - Optional PATH and XDG_RUNTIME_DIR for meute. `meute health` calls `systemctl --user`, which needs the daemon
   user's own runtime dir (for example `/run/user/<uid>`, with `loginctl enable-linger` for a user without a login
   session). Without it health reads `unknown`. There is no HOME setting (see above); a stored `homeDir` from an
@@ -512,6 +554,13 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     integer digits. Meute does not limit a ceiling written into the manifest by hand or set by `meute policy set`; a
     wider one is refused as a malformed answer, so the card shows an error and cannot change the cap. Fix it on the
     Meute host.
+16. **Promote can duplicate under a second writer, and shows no result (medium)**: Meute's `promote` has no request
+    key or expected revision, so the plugin's check (displayed revision, state `new`) and Meute's own lock are two
+    steps. A second operator using `meute web` or the CLI at the same moment can create a second ticket for the same
+    finding. After an unclear answer (timeout, lost reply, exit 1 with a ticket line, an unknown message) there is no
+    retry, and the plugin cannot tell whether a ticket exists: look in `state/tickets.yaml` on the Meute host. The
+    refusal table matches Meute's wording at `baf73a6`. The plugin shows nothing about what happens to a ticket later: at
+    that commit Meute links no ticket to a run, a branch or a review, and its review and publish phases are not built.
 
 ## License and provenance
 

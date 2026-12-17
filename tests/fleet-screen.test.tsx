@@ -68,7 +68,7 @@ describe("fleet screen settings section", () => {
     expect(markers(r)).toEqual([]);
     expect(find(r, "ScrollView")).toHaveLength(1);
     expect(find(r, "ScrollView")[0]!.findAll((n) => n.type === "Input").length).toBeGreaterThan(0);
-    expect(find(r, "Switch").map((n) => n.props["value"])).toEqual([false, false]);
+    expect(find(r, "Switch").map((n) => n.props["value"])).toEqual([false, false, false]);
     const texts = find(r, "Text").map((n) => [n.props["children"]].flat().join(""));
     expect(texts).toContain("These are the same settings as Settings > Plugins > Meute Fleet.");
     expect(chip(r, "Settings")!.props["accessibilityState"]).toEqual({ selected: true });

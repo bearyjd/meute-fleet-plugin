@@ -56,14 +56,15 @@ These are expectations, not measurements.
 - **A stopped fleet may be seen sooner**, because health sits next to the findings you came for. The plugin only checks
   while it is open; for alerts, set Meute's `policy.alert_cmd`.
 - **A decision can be made where the finding is read**, if you turn that on. Out of the box the plugin changes
-  nothing, and it never promotes anything. Managed runs are a second, separate switch (off by default); with it on, a
+  nothing, and it never promotes anything. Promoting a finding to a Meute ticket is a third switch (off by default). Managed runs are another, separate switch (off by default); are a second, separate switch (off by default); with it on, a
   paired device can start and stop runs that spend the subscription. Reaching it still means running a Paseo daemon that its clients
   fully control.
 
 ## What it does not do yet
 
-- **For findings you can only dismiss or resolve,** one at a time, and only once turned on. Promoting and claiming
-  are done with Meute's own tools (the `meute` command line, or its `meute web` inbox). Run control (start, stop,
+- **For findings you can dismiss, resolve or promote to a ticket,** one at a time, and only once turned on. The plugin
+  does not show what becomes of a promoted ticket (a draft branch, a review, a pull request). Claiming
+  is done with Meute's own tools (the `meute` command line, or its `meute web` inbox). Run control (start, stop,
   reconcile) exists only behind its own setting and only against a Meute build with the managed API.
 - **It shows one Meute checkout on one machine** per configured Paseo host.
 - **Nothing here is proven at scale.** The plugin has been checked against sample data only, on Paseo 0.19.1, 0.19.3, 0.20.2 and 0.21.1 (0.18.1 only loaded). Nobody

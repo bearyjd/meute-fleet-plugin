@@ -7,6 +7,7 @@ import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
 import { ActionButton, Badge, Card, FreshnessBanner } from "./common";
 import { Decide } from "./decide";
+import { Promote } from "./promote";
 import { usePolled } from "./use-polled";
 import { severityTone } from "./viewmodel";
 
@@ -32,6 +33,7 @@ function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string
       <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} onFixed={refresh} />
       <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{id}</Text>
       <Decide theme={theme} id={id} reloadToken={reloads} onDecided={refresh} />
+      <Promote theme={theme} id={id} reloadToken={reloads} onPromoted={refresh} />
       {detail ? (
         <Card theme={theme}>
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>

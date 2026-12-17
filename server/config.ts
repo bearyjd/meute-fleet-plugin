@@ -12,6 +12,8 @@ export interface FleetConfig extends RunnerConfig {
   /** The operator turned dismiss and resolve on. */
   readonly allowDecisions?: boolean;
   readonly allowManagedRuns?: boolean;
+  /** The operator turned "promote a finding to a ticket" on. */
+  readonly allowPromote?: boolean;
 }
 
 const refuse = (code: "not_configured" | "invalid_config", message: string, fixable = false): Result<FleetConfig> => ({
@@ -158,6 +160,7 @@ export async function resolveUnchecked(values: FleetSettingsValues): Promise<Res
       ...(values.readinessPolicyPath !== "" ? { readinessPolicyPath: values.readinessPolicyPath } : {}),
       ...(values.allowDecisions === true ? { allowDecisions: true } : {}),
       ...(values.allowManagedRuns === true ? { allowManagedRuns: true } : {}),
+      ...(values.allowPromote === true ? { allowPromote: true } : {}),
     },
   };
 }

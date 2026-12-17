@@ -6,12 +6,14 @@ import { fleetSettings, type FleetSettingsValues } from "../shared/settings";
 import { FIELD_LABELS, FIELD_ORDER, validateDraft } from "./settings-form";
 
 const trimmed = (values: FleetSettingsValues): FleetSettingsValues => ({
-  ...(Object.fromEntries(FIELD_ORDER.map((field) => [field, values[field].trim()])) as Omit<FleetSettingsValues, "allowDecisions" | "allowManagedRuns">),
+  ...(Object.fromEntries(FIELD_ORDER.map((field) => [field, values[field].trim()])) as Omit<FleetSettingsValues, "allowDecisions" | "allowManagedRuns" | "allowPromote">),
   allowDecisions: values.allowDecisions === true,
+  allowPromote: values.allowPromote === true,
   allowManagedRuns: values.allowManagedRuns === true,
 });
 const sameValues = (a: FleetSettingsValues, b: FleetSettingsValues): boolean =>
   FIELD_ORDER.every((field) => a[field] === b[field]) && a.allowDecisions === b.allowDecisions
+  && a.allowPromote === b.allowPromote
   && a.allowManagedRuns === b.allowManagedRuns;
 
 function Form({ values, revision, save, saving, saveError, onReload, warningColor }: {
@@ -81,6 +83,13 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
           value={draft.allowManagedRuns === true}
           disabled={saving}
           onValueChange={(allowManagedRuns) => setDraft((current) => ({ ...current, allowManagedRuns }))}
+        />
+        <SettingsSwitch
+          label="Allow promoting findings to tickets"
+          hint="Off: no promote button. On: anyone who can manage this daemon can turn a finding into a Meute ticket. Meute's own weekly run later drafts a fix for it on a local branch, which spends the Claude subscription. Nothing is pushed. There is no undo."
+          value={draft.allowPromote === true}
+          disabled={saving}
+          onValueChange={(allowPromote) => setDraft((current) => ({ ...current, allowPromote }))}
         />
         <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid || conflict} onPress={() => void onSave()} error={saveError} />
       </SettingsCard>

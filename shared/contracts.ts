@@ -1,6 +1,7 @@
 import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { DECISION_ACTIONS, MAX_NOTE_LENGTH, MAX_PR_LENGTH } from "./decisions";
+import { isTicketId } from "./promote";
 
 export const ERROR_CODES = [
   "not_configured",
@@ -80,6 +81,8 @@ export const FindingsDataSchema = z.object({
   skipped: z.number().int(),
   // True only when the operator has turned actions on in the settings.
   decisions: z.boolean().default(false),
+  // True only when the operator has turned "promote a finding to a ticket" on.
+  promote: z.boolean().default(false),
 });
 export type FindingsData = z.infer<typeof FindingsDataSchema>;
 
@@ -213,6 +216,30 @@ export const decideRpc = defineRpc({
     requestKey: z.string().max(128),
   }),
   output: envelope(DecisionResultSchema),
+});
+
+export const PromoteResultSchema = z.object({
+  // recorded: Meute wrote a ticket AND the finding reads as actioned afterwards.
+  // stale: the finding is not the one that was on screen; nothing was written.
+  // refused: Meute refused; nothing was written.
+  // retry: Meute was busy; nothing was written, the same request is safe to send again.
+  // indeterminate: a ticket may or may not exist. There is no retry: a blind retry makes a second ticket.
+  outcome: z.enum(["recorded", "stale", "refused", "retry", "indeterminate"]),
+  ticketId: z.string().refine(isTicketId).optional(),
+  // Meute warned that no task in this repo consumes tickets, so the ticket will sit.
+  unpicked: z.boolean().default(false),
+  message: z.string(),
+});
+export type PromoteResult = z.infer<typeof PromoteResultSchema>;
+
+/** Disabled unless the settings turn promoting on. Meute has no request key for it: see docs/proposals/promote.md. */
+export const promoteRpc = defineRpc({
+  name: "fleet.finding.promote",
+  input: z.object({
+    id: z.string().max(300),
+    expectedRevision: z.string().max(80),
+  }).strict(),
+  output: envelope(PromoteResultSchema),
 });
 
 export const ManagedIdSchema = z.string().regex(/^[a-f0-9]{32}$/);
@@ -396,6 +423,6 @@ export const fixPermissionsRpc = defineRpc({
 });
 
 export const ALL_RPCS = [
-  listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc,
+  listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc, promoteRpc,
   managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc, budgetRpc, budgetSetRpc, fixPermissionsRpc,
 ];

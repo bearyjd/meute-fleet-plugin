@@ -86,7 +86,7 @@ describe("managed run controls are documented as what they are", () => {
   });
   it("the threat model names both opt-ins", () => {
     const top = flat(README.split("\n").slice(0, 50).join("\n"));
-    expect(top).toMatch(/Two independent opt-ins, both off by default/);
+    expect(top).toMatch(/Three independent opt-ins, all off by default/);
     expect(top).toMatch(/wider exposure than dismiss and\s+resolve/);
   });
   it.each([
@@ -103,7 +103,7 @@ describe("managed run controls are documented as what they are", () => {
     for (const name of ["README.md", "OVERVIEW.md", "WHY.md", "INSTALL.md"]) {
       expect(flat(read(name)), name).not.toMatch(/read-only unless you turn on dismiss/i);
     }
-    expect(flat(read("OVERVIEW.md"))).toMatch(/both off by default/);
+    expect(flat(read("OVERVIEW.md"))).toMatch(/all off by default/);
   });
   it("the manifest says managed runs are opt-in", () => {
     const manifest = JSON.parse(read("paseo-plugin.json")) as { description: string };
