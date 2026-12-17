@@ -29,7 +29,7 @@ export async function listFindings(config: FleetConfig): Promise<Envelope<Findin
   if (!outcome.ok) return failure(fromRun(outcome));
   const parsed = parseFindings(outcome.stdout, outcome.stderr);
   if (!parsed.ok) return fromResult(parsed);
-  return success({ ...parsed.data, decisions: config.allowDecisions === true });
+  return success({ ...parsed.data, decisions: config.allowDecisions === true, promote: config.allowPromote === true });
 }
 
 /** Records one decision through meute, which checks the revision and the request key itself. */

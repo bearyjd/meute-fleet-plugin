@@ -4,7 +4,7 @@
 //  - commands come from a frozen ALLOWLIST table: command id -> exact argv template;
 //  - every interpolated value passed the validator its slot names (an absolute path, or one of the
 //    decision values in shared/decisions.ts) and is one argv element of its own;
-//  - only the decide_* commands write, and only through meute;
+//  - only the decide_* commands and promote_ticket write, and only through meute;
 //  - the child is exec'd directly (shell: false), never through a shell;
 //  - the environment is built from scratch, nothing is inherited from the daemon; HOME is a
 //    private empty directory and XDG_RUNTIME_DIR is passed only while it is safe (session.ts);
@@ -43,7 +43,7 @@ interface CommandSpec {
   readonly okExitCodes: readonly number[];
 }
 
-export type CommandId = "findings_list" | "health" | "readiness_validate" | "decide_dismiss" | "decide_resolve";
+export type CommandId = "findings_list" | "health" | "readiness_validate" | "decide_dismiss" | "decide_resolve" | "promote_ticket";
 
 // Fixed: it records which tool wrote, not which person (Paseo gives no caller identity).
 const OPERATOR = "paseo-plugin";
@@ -79,6 +79,14 @@ export const ALLOWLIST: Readonly<Record<CommandId, CommandSpec>> = Object.freeze
     slots: Object.freeze({ ...decisionSlots, note: isNote, pr: isPrUrl }),
     optional: Object.freeze([Object.freeze(["-m", "{note}"] as const), Object.freeze(["--pr", "{pr}"] as const)]),
     okExitCodes: DECISION_EXIT_CODES,
+  }),
+  // The third writer. Meute's promote has no --json, no --request-key and no --expected-revision, and
+  // answers on stderr. Exit 1 is a refusal OR a failure after the write, so it must reach the caller
+  // (server/promote.ts), which never treats it as "nothing written". `-t/--title` is never sent.
+  promote_ticket: Object.freeze({
+    argv: Object.freeze(["promote", "{id}", "-f", "{finding}"]),
+    slots: Object.freeze({ id: isReportId, finding: isFindingNumber }),
+    okExitCodes: Object.freeze([0, 1]),
   }),
 });
 

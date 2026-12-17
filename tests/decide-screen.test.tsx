@@ -184,9 +184,10 @@ describe("decision panel", () => {
   it("the finding screen's Reload button fetches the decision state again", async () => {
     await act(async () => { r = TestRenderer.create(<FindingDetail theme={theme} compact id="a/b#1" onBack={() => undefined} />); });
     await answerList({});
+    await answerList({}); // the promote panel reads the same list
     expect(h.list).toHaveLength(0);
     await press("Reload");
-    expect(h.list).toHaveLength(1);
+    expect(h.list).toHaveLength(2);
   });
 
   it("says nothing about actions when they were never known to be on", async () => {

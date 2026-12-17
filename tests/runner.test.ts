@@ -19,7 +19,7 @@ afterEach(() => {
 const ALLOWED_IDS = Object.keys(ALLOWLIST);
 
 describe("allowlist table", () => {
-  it("is exactly the three read commands and the two decisions, with fixed argv", () => {
+  it("is exactly the three read commands, the two decisions and promote, with fixed argv", () => {
     const tail = ["--request-key", "{key}", "--expected-revision", "{revision}", "--operator", "paseo-plugin"];
     expect(Object.fromEntries(Object.entries(ALLOWLIST).map(([id, spec]) => [id, spec.argv]))).toEqual({
       findings_list: ["findings", "--all", "--json"],
@@ -27,6 +27,7 @@ describe("allowlist table", () => {
       readiness_validate: ["readiness", "validate", "{record}", "--owner-policy", "{policy}"],
       decide_dismiss: ["dismiss", "{id}", "-f", "{finding}", "-r", "{reason}", ...tail],
       decide_resolve: ["resolve", "{id}", "-f", "{finding}", ...tail],
+      promote_ticket: ["promote", "{id}", "-f", "{finding}"],
     });
   });
 
@@ -42,11 +43,19 @@ describe("allowlist table", () => {
       "run", "drain", "enqueue", "--enqueue", "plan", "install-timers", "timers", "--fix",
       "pause", "resume", "policy", "evidence", "branches", "doctor", "status", "reports", "web", "tui", "discover"]);
     for (const [id, spec] of Object.entries(ALLOWLIST)) {
-      // The two decision commands are the only writers; each is pinned to its verb and a request key.
+      // The decision commands and promote are the only writers; each is pinned to its verb and a request key.
       if (id.startsWith("decide_")) {
         expect(spec.argv[0]).toBe(id.slice("decide_".length));
         expect(spec.argv).toContain("--request-key");
         expect(spec.argv).toContain("-f");
+        continue;
+      }
+      // promote is the third writer: pinned to its verb and -f, and never given a title.
+      if (id === "promote_ticket") {
+        expect(spec.argv).toEqual(["promote", "{id}", "-f", "{finding}"]);
+        expect(spec.argv).not.toContain("-t");
+        expect(spec.argv).not.toContain("--title");
+        expect(Object.keys(spec.slots).sort()).toEqual(["finding", "id"]);
         continue;
       }
       for (const token of spec.argv) expect(banned.has(token)).toBe(false);
@@ -295,6 +304,6 @@ describe("timeout, size cap, exit mapping", () => {
   });
 
   it("ids come from a fixed table", () => {
-    expect(ALLOWED_IDS.sort()).toEqual(["decide_dismiss", "decide_resolve", "findings_list", "health", "readiness_validate"]);
+    expect(ALLOWED_IDS.sort()).toEqual(["decide_dismiss", "decide_resolve", "findings_list", "health", "promote_ticket", "readiness_validate"]);
   });
 });

@@ -37,6 +37,12 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   files and in screen tests, not yet run in a real Paseo or on a real Meute host; root-owned entries cannot be created by
   the tests.
 
+- Promote a finding to a ticket (`fleet.finding.promote`, behind `allowPromote`, in review): tested against a real copy of Meute `baf73a6`
+  and in screen tests, with mutants; not run in a real Paseo. Meute's promote has no request key or expected revision,
+  so a second writer can still create a duplicate ticket (README, Known limits; docs/proposals/promote.md). Not built: showing
+  what happens to a ticket afterwards (Meute has no linkage from a ticket to a run, a branch or a review, and its
+  review and publish phases are not built).
+
 ## Planned / open
 
 Known limits to fix or accept (source: README, Known limits):
@@ -50,8 +56,8 @@ Known limits to fix or accept (source: README, Known limits):
   monospace font on iOS needs a real-device check. The error causes, conflict Save, Reset confirmation and iOS
   `inactive` items were merged in #63 and tested in unit tests only, not on a phone. Source: README known limits 10, 12, 13.
 - A weekly ceiling wider than 15 integer digits is refused as malformed; fix it on the Meute host (README known limit 15).
-- The plugin shows one Meute checkout per configured host, and decides one finding at a time. Promote, claim and run
-  control are not in the plugin (a later decision, none made). Source: WHY.md "What it does not do yet",
+- The plugin shows one Meute checkout per configured host, and decides one finding at a time. Claim and run
+  control are not in the plugin (a later decision, none made); promote is, behind its own setting (see below). Source: WHY.md "What it does not do yet",
   docs/proposals/dismiss-resolve.md.
 - Meute commits other than `baf73a6` are untested; moving the pin has been its own pull request each time (#32). The install steps were last run at `bda9141` and not at `baf73a6`.
   Source: INSTALL.md, README.

@@ -52,7 +52,7 @@ export function parseFindings(stdout: string, stderr: string): Result<FindingsDa
     revision: clean(item.revision, 80),
   }));
   const skipped = stderr.split("\n").filter((line) => line.startsWith("meute: skipping")).length;
-  return { ok: true, data: { findings, skipped, decisions: false } };
+  return { ok: true, data: { findings, skipped, decisions: false, promote: false } };
 }
 
 // --------------------------------------------------------------- readiness
