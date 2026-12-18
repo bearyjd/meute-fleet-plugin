@@ -4,8 +4,10 @@
 import { z } from "zod";
 import {
   type ApiError, type DecisionResult, type ErrorCode, type FindingDetail, type FindingsData, type HealthData,
-  type ReadinessData, FindingSchema, LockSchema, QueueSchema, ReadinessCheckSchema,
+  type ReadinessData, type ResultRow, type ResultsData, FindingSchema, LockSchema, QueueSchema, ReadinessCheckSchema,
+  ResultSchema,
 } from "../shared/contracts";
+import { isGithubPullUrl, isHeadSha, MAX_RESULTS, RESULT_TEXT_MAX, RESULTS_SCHEMA } from "../shared/results";
 import { redactPaths, sanitizeText } from "../shared/validate";
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError };
@@ -53,6 +55,53 @@ export function parseFindings(stdout: string, stderr: string): Result<FindingsDa
   }));
   const skipped = stderr.split("\n").filter((line) => line.startsWith("meute: skipping")).length;
   return { ok: true, data: { findings, skipped, decisions: false, promote: false } };
+}
+
+// ----------------------------------------------------------------- results
+
+const RawResults = z.object({
+  schema: z.number().int(),
+  truncated: z.boolean(),
+  results: z.array(z.unknown()).max(MAX_RESULTS),
+}).loose();
+
+const RAW_FIELDS = [
+  "key", "repo", "ticket", "phase", "stage", "outcome", "verdict", "reviewed_head", "branch", "pr_url", "checks", "updated",
+] as const;
+
+/**
+ * `meute results --json` (Meute lib/results.py, schema 1). Everything in it is untrusted: the document is bounded,
+ * each row is read on its own and a row that is not exactly what the contract allows is counted, never shown or
+ * guessed at. Unknown extra fields are ignored. A null stays null ("not reported"). A PR link must be a github.com
+ * pull request, and a checks value other than "none" without a PR is refused: green is never shown for nothing.
+ */
+export function parseResults(stdout: string, known: string | readonly string[]): Result<ResultsData> {
+  const knownPaths = knownList(known);
+  const json = parseJson(stdout);
+  if (!json.ok) return bad("malformed", "Results output was not valid JSON");
+  const doc = RawResults.safeParse(json.value);
+  if (!doc.success) return bad("malformed", "Results output had an unexpected shape");
+  if (doc.data.schema !== RESULTS_SCHEMA) return bad("unsupported_version", `Results schema ${doc.data.schema} is not supported`);
+  // Text is cut one character short of the contract's bound so the ellipsis sanitizeText adds still fits.
+  const text = (value: unknown): string | null | undefined =>
+    value === null ? null : typeof value === "string" ? redactPaths(clean(value, RESULT_TEXT_MAX - 1), knownPaths) : undefined;
+  const rows: ResultRow[] = [];
+  let unreadable = 0;
+  for (const raw of doc.data.results) {
+    const item = typeof raw === "object" && raw !== null && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+    const row = item === null || !RAW_FIELDS.every((field) => Object.hasOwn(item, field)) ? undefined : ResultSchema.safeParse({
+      key: text(item["key"]), repo: text(item["repo"]), ticket: text(item["ticket"]),
+      phase: item["phase"], stage: item["stage"], outcome: item["outcome"] ?? null, verdict: item["verdict"] ?? null,
+      reviewedHead: isHeadSha(item["reviewed_head"]) || item["reviewed_head"] === null ? item["reviewed_head"] : undefined,
+      branch: text(item["branch"]),
+      prUrl: isGithubPullUrl(item["pr_url"]) || item["pr_url"] === null ? item["pr_url"] : undefined,
+      checks: item["checks"],
+      updated: text(item["updated"]),
+    });
+    if (row?.success !== true || (row.data.prUrl === null && row.data.checks !== "none")) unreadable += 1;
+    else rows.push(row.data);
+  }
+  return { ok: true, data: { results: rows, truncated: doc.data.truncated, unreadable } };
 }
 
 // --------------------------------------------------------------- readiness

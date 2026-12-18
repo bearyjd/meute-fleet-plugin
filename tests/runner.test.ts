@@ -19,10 +19,11 @@ afterEach(() => {
 const ALLOWED_IDS = Object.keys(ALLOWLIST);
 
 describe("allowlist table", () => {
-  it("is exactly the three read commands, the two decisions and promote, with fixed argv", () => {
+  it("is exactly the four read commands, the two decisions and promote, with fixed argv", () => {
     const tail = ["--request-key", "{key}", "--expected-revision", "{revision}", "--operator", "paseo-plugin"];
     expect(Object.fromEntries(Object.entries(ALLOWLIST).map(([id, spec]) => [id, spec.argv]))).toEqual({
       findings_list: ["findings", "--all", "--json"],
+      results_list: ["results", "--json", "--limit", "200"],
       health: ["health"],
       readiness_validate: ["readiness", "validate", "{record}", "--owner-policy", "{policy}"],
       decide_dismiss: ["dismiss", "{id}", "-f", "{finding}", "-r", "{reason}", ...tail],
@@ -304,6 +305,6 @@ describe("timeout, size cap, exit mapping", () => {
   });
 
   it("ids come from a fixed table", () => {
-    expect(ALLOWED_IDS.sort()).toEqual(["decide_dismiss", "decide_resolve", "findings_list", "health", "promote_ticket", "readiness_validate"]);
+    expect(ALLOWED_IDS.sort()).toEqual(["decide_dismiss", "decide_resolve", "findings_list", "health", "promote_ticket", "readiness_validate", "results_list"]);
   });
 });
