@@ -11,8 +11,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Docs
 
-- Dependencies: `@getpaseo/plugin` 0.21.6 (#76, merged 2026-12-18 UTC) and `@tanstack/react-query` 5.108.8 (#77, a dev
-  dependency, merged 2026-12-18 UTC). No load test of the 0.21.6 SDK in a real Paseo is recorded. A comparison of the
+- Dependencies: `@getpaseo/plugin` 0.21.6 (#76, merged 2026-12-18 UTC) and `@tanstack/react-query` 5.108.8 (#77) and
+  5.108.9 (#79), both dev-dependency updates merged 2026-12-18 UTC. No load test of the 0.21.6 SDK in a real Paseo is recorded. A comparison of the
   published 0.21.5 and 0.21.6 packages found one new exported function in `@getpaseo/protocol` (`pluginLocalizedOverview`, an
   additive `.d.ts` change) that this plugin does not use, and no other change to the published files except the version
   bump. The `react`, `react-native` and `zod` peer ranges are unchanged; the exact pins on `@getpaseo/client` and
