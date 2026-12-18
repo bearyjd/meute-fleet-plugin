@@ -551,7 +551,7 @@ describe("the RPC", () => {
     const others = ALL_RPCS.filter((rpc) => rpc.name !== fixPermissionsRpc.name);
     expect(others.map((rpc) => rpc.name).sort()).toEqual([
       "fleet.finding.decide", "fleet.finding.get", "fleet.finding.promote", "fleet.findings.list", "fleet.health.get", "fleet.managed.budget", "fleet.managed.budget.set",
-      "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.start", "fleet.managed.stop", "fleet.readiness.get", "fleet.run.status",
+      "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.start", "fleet.managed.stop", "fleet.readiness.get", "fleet.results.list", "fleet.run.status",
     ]);
     for (const rpc of others) {
       const answer = await map.get(rpc.name)!({});

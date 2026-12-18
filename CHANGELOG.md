@@ -19,6 +19,19 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Added
 
+- A read-only **Results** view: a "Results" chip on the Fleet screen and an RPC, `fleet.results.list`, that list each
+  tier-3 ticket's stage (`review`, `resolve`, `review-2`, `publish`, `done`), review verdict (`approve`, `changes`,
+  `reject`), reviewed commit (short), branch, draft PR and checks snapshot, with "No runs have reached review yet." for
+  an empty list, "not reported" for a null field and a label that the checks are a snapshot taken when the PR was
+  opened, not live CI. One new allowlisted command, `results_list` (`meute results --json --limit 200`, exit 0, no
+  parameters), chosen over Meute's managed `GET results` because it needs no token, no connection file and no setting
+  (no new write switch; it is read-only). The output is parsed with a bounded zod schema and read row by row (an
+  unreadable row is counted, never guessed; a checks value without a PR is refused; the PR is shown only if it is
+  exactly a `https://github.com/<owner>/<repo>/pull/<n>` URL, as selectable text and not a tappable link). Polling every
+  30 s, paused while another route covers the Fleet screen, with the freshness banner. Needs Meute from `ec8a523` (#125);
+  an older Meute is reported as such. Tested against fixtures of Meute `ec8a523` (Meute's own `tests/fixtures/results/`
+  and the real CLI's output on them, also run through the plugin with `MEUTE_SOURCE_DIR`), screen tests and mutants. **Not
+  tested against a live fleet** and not run in a real Paseo.
 - Promote a finding to a Meute ticket: a "Promote to ticket…" button on a `new` finding and an RPC,
   `fleet.finding.promote`, behind a new setting "Allow promoting findings to tickets" (`allowPromote`, off by default,
   separate from dismiss and resolve because a ticket is later acted on by Meute's unattended code-writing tier). One

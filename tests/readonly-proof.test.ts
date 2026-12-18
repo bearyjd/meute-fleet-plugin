@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { getFinding, health, listFindings, readiness, runStatus } from "../server/fleet";
+import { getFinding, health, listFindings, listResults, readiness, runStatus } from "../server/fleet";
 import { privateHome } from "../server/session";
 import { allowOutsideTestRoot, copyRealMeute, hashTree, makeFixtureRoot, realMeuteSource, waitForNoProcessWith, type FixtureRoot } from "./helpers";
 
@@ -40,6 +40,7 @@ async function exerciseEveryRpc(box: FixtureRoot) {
   const ids = ["sample/audit-2026-11-20#1", "other/audit-2026-11-21#2", "sample/missing#1", "../x#1", "sample/audit-2026-11-20#9"];
   for (let round = 0; round < 2; round++) {
     await listFindings(config);
+    await listResults(config);
     for (const id of ids) await getFinding(config, { id });
     for (const name of ["ready", "pending", "invalid"]) {
       await readiness({ ...config, readinessRecordPath: `/records/record-${name}.json` });
@@ -47,7 +48,7 @@ async function exerciseEveryRpc(box: FixtureRoot) {
     await readiness({ ...config, readinessRecordPath: undefined });
     await health(config);
     await runStatus(config, { lines: 20 });
-    await Promise.all([listFindings(config), health(config), runStatus(config, { lines: 1 })]);
+    await Promise.all([listFindings(config), listResults(config), health(config), runStatus(config, { lines: 1 })]);
   }
 }
 
