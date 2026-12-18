@@ -7,14 +7,16 @@ import { FleetHostContext, publishFleetOnTop } from "./screen-cover";
 import { FindingDetail } from "./finding-detail";
 import { Inbox } from "./inbox";
 import { Readiness } from "./readiness";
+import { Results } from "./results";
 import { HealthAndRun } from "./run";
 import { FleetSettings } from "./settings-screen";
 
-type Section = "inbox" | "finding" | "readiness" | "run" | "settings";
+type Section = "inbox" | "finding" | "readiness" | "results" | "run" | "settings";
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "inbox", label: "Inbox" },
   { id: "finding", label: "Finding" },
   { id: "readiness", label: "Readiness" },
+  { id: "results", label: "Results" },
   { id: "run", label: "Health & run" },
   { id: "settings", label: "Settings" },
 ];
@@ -49,6 +51,7 @@ export function FleetScreen(props: PluginScreenProps) {
           <FindingDetail theme={theme} compact={compact} id={selected} onBack={() => setSection("inbox")} />
         ) : null}
         {section === "readiness" ? <Readiness theme={theme} compact={compact} /> : null}
+        {section === "results" ? <Results theme={theme} compact={compact} /> : null}
         {section === "run" ? <HealthAndRun theme={theme} compact={compact} /> : null}
         {section === "settings" ? (
           <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>

@@ -96,7 +96,7 @@ describe("plugin registration", () => {
     expect(typeof cleanup).toBe("function");
     expect(handled.sort()).toEqual([
       "fleet.finding.decide", "fleet.finding.get", "fleet.finding.promote", "fleet.findings.list", "fleet.health.get",
-      "fleet.managed.budget", "fleet.managed.budget.set", "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.start", "fleet.managed.stop", "fleet.permissions.fix", "fleet.readiness.get", "fleet.run.status",
+      "fleet.managed.budget", "fleet.managed.budget.set", "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.start", "fleet.managed.stop", "fleet.permissions.fix", "fleet.readiness.get", "fleet.results.list", "fleet.run.status",
     ]);
     expect(handled.sort()).toEqual(ALL_RPCS.map((rpc) => rpc.name).sort());
     expect(new Set(calls)).toEqual(new Set(["registerSettings", "handle"]));

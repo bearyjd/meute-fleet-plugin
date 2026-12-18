@@ -1,14 +1,14 @@
 // RPC implementations. meute is reached only through runAllowlisted, files only through safefs;
 // only decide() writes, and only by running meute. Every function answers with an envelope and never throws.
 import type {
-  ApiError, DecisionResult, Envelope, FindingDetail, FindingsData, HealthData, ReadinessData, RunStatusData,
+  ApiError, DecisionResult, Envelope, FindingDetail, FindingsData, HealthData, ReadinessData, ResultsData, RunStatusData,
 } from "../shared/contracts";
 import { decisionProblem, type DecisionRequest } from "../shared/decisions";
 import { parseFindingId } from "../shared/validate";
 import type { FleetConfig } from "./config";
 import {
   extractFindingExcerpt, parseDecision, unsure, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanQueue,
-  parseReadiness, type Result,
+  parseReadiness, parseResults, type Result,
 } from "./parsers";
 import { runAllowlisted, type RunOutcome } from "./runner";
 import { readLockInfo, readPlanQueue, readReportFile, tailLog, type FsError } from "./safefs";
@@ -30,6 +30,19 @@ export async function listFindings(config: FleetConfig): Promise<Envelope<Findin
   const parsed = parseFindings(outcome.stdout, outcome.stderr);
   if (!parsed.ok) return fromResult(parsed);
   return success({ ...parsed.data, decisions: config.allowDecisions === true, promote: config.allowPromote === true });
+}
+
+/** Where each tier-3 ticket stands (`meute results --json`). Read-only; the checks are a snapshot, not live CI. */
+export async function listResults(config: FleetConfig): Promise<Envelope<ResultsData>> {
+  const outcome = await runAllowlisted(config, "results_list");
+  if (!outcome.ok) {
+    // `results` only exists in Meute from ec8a523; an older one answers "unknown command" with exit 1.
+    if (outcome.code === "exit_nonzero") {
+      return failure({ code: "exit_nonzero", message: `${outcome.message}. This view needs a Meute with \`meute results\` (from ec8a523).` });
+    }
+    return failure(fromRun(outcome));
+  }
+  return fromResult(parseResults(outcome.stdout, knownPaths(config)));
 }
 
 /** Records one decision through meute, which checks the revision and the request key itself. */

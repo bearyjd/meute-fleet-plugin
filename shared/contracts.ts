@@ -2,6 +2,10 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { DECISION_ACTIONS, MAX_NOTE_LENGTH, MAX_PR_LENGTH } from "./decisions";
 import { isTicketId } from "./promote";
+import {
+  isGithubPullUrl, isHeadSha, MAX_RESULTS, RESULT_CHECKS, RESULT_OUTCOMES, RESULT_PHASES, RESULT_STAGES, RESULT_TEXT_MAX,
+  RESULT_VERDICTS,
+} from "./results";
 
 export const ERROR_CODES = [
   "not_configured",
@@ -378,6 +382,35 @@ export const budgetSetRpc = defineRpc({
   output: envelope(BudgetSetSchema),
 });
 
+/**
+ * One tier-3 ticket as `meute results --json` reports it, in the plugin's own field names. A null is "Meute did not
+ * report it", never "none" or "pass". `checks` is the snapshot taken when publish opened the PR, not live CI.
+ */
+export const ResultSchema = z.object({
+  key: z.string().max(RESULT_TEXT_MAX).nullable(),
+  repo: z.string().max(RESULT_TEXT_MAX).nullable(),
+  ticket: z.string().max(RESULT_TEXT_MAX).nullable(),
+  phase: z.enum(RESULT_PHASES),
+  stage: z.enum(RESULT_STAGES),
+  outcome: z.enum(RESULT_OUTCOMES).nullable(),
+  verdict: z.enum(RESULT_VERDICTS).nullable(),
+  reviewedHead: z.string().refine(isHeadSha).nullable(),
+  branch: z.string().max(RESULT_TEXT_MAX).nullable(),
+  prUrl: z.string().refine(isGithubPullUrl).nullable(),
+  checks: z.enum(RESULT_CHECKS),
+  updated: z.string().max(40).nullable(),
+});
+export type ResultRow = z.infer<typeof ResultSchema>;
+
+export const ResultsDataSchema = z.object({
+  results: z.array(ResultSchema).max(MAX_RESULTS),
+  // Meute listed only the newest tickets: more exist.
+  truncated: z.boolean(),
+  // Rows Meute sent that this plugin could not read (an unknown stage, a malformed field): shown as a count, never guessed.
+  unreadable: z.number().int().min(0).max(MAX_RESULTS),
+});
+export type ResultsData = z.infer<typeof ResultsDataSchema>;
+
 /** The most paths one answer lists; the counts are always the full totals. */
 export const MAX_LISTED_PATHS = 200;
 const OCTAL_MODE = z.string().regex(/^[0-7]{4}$/);
@@ -422,7 +455,14 @@ export const fixPermissionsRpc = defineRpc({
   output: envelope(FixPermissionsDataSchema),
 });
 
+/** Read-only: where each tier-3 ticket stands. No setting gates it, like the findings list. */
+export const resultsRpc = defineRpc({
+  name: "fleet.results.list",
+  input: empty,
+  output: envelope(ResultsDataSchema),
+});
+
 export const ALL_RPCS = [
-  listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, decideRpc, promoteRpc,
+  listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, resultsRpc, decideRpc, promoteRpc,
   managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc, budgetRpc, budgetSetRpc, fixPermissionsRpc,
 ];

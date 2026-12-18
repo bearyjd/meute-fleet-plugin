@@ -43,7 +43,7 @@ interface CommandSpec {
   readonly okExitCodes: readonly number[];
 }
 
-export type CommandId = "findings_list" | "health" | "readiness_validate" | "decide_dismiss" | "decide_resolve" | "promote_ticket";
+export type CommandId = "findings_list" | "results_list" | "health" | "readiness_validate" | "decide_dismiss" | "decide_resolve" | "promote_ticket";
 
 // Fixed: it records which tool wrote, not which person (Paseo gives no caller identity).
 const OPERATOR = "paseo-plugin";
@@ -55,6 +55,13 @@ const decisionTail = Object.freeze(["--request-key", "{key}", "--expected-revisi
 export const ALLOWLIST: Readonly<Record<CommandId, CommandSpec>> = Object.freeze({
   findings_list: Object.freeze({
     argv: Object.freeze(["findings", "--all", "--json"]),
+    slots: Object.freeze({}),
+    okExitCodes: Object.freeze([0]),
+  }),
+  // Read-only and free (Meute reads state/stages, state/prs and state/log; no model, gh, git or network). Fixed
+  // argv: `--limit 200` is Meute's own maximum, so the view lists every ticket Meute will list.
+  results_list: Object.freeze({
+    argv: Object.freeze(["results", "--json", "--limit", "200"]),
     slots: Object.freeze({}),
     okExitCodes: Object.freeze([0]),
   }),

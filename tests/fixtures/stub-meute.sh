@@ -29,6 +29,13 @@ case "$1" in
   findings)
     [ "$2 $3" = "--all --json" ] || exit 64
     cat "$CAP/findings-all.json" ;;
+  results)
+    [ "$2 $3 $4" = "--json --limit 200" ] || exit 64
+    case "$mode" in
+      results-empty) cat "$CAP/results-empty.json" ;;
+      results-old) echo "meute: unknown command: results (try: meute help)" >&2; exit 1 ;;
+      *) cat "$CAP/results.json" ;;
+    esac ;;
   health)
     if [ "$mode" = unhealthy ]; then cat "$CAP/health-unhealthy.txt"; exit 1; fi ;;
   readiness)
