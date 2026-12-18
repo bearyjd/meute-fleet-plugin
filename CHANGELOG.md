@@ -11,6 +11,10 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Docs
 
+- Dependencies: `@getpaseo/plugin` 0.21.6 (#76, merged 2026-12-18 UTC) and `@tanstack/react-query` 5.108.8 (#77, a dev
+  dependency, merged 2026-12-18 UTC). No load test of the 0.21.6 SDK in a real Paseo is recorded. A comparison of the
+  published 0.21.5 and 0.21.6 packages found one new exported function in `@getpaseo/protocol` that this plugin does not
+  use, and no change to types, contracts or peer ranges.
 - Recorded a restart test (2026-12-16, throwaway rootless-podman container, systemd 255, Meute `baf73a6`, plugin
   `d9ba834`, stub workload, graceful user-manager restart only). The "dead run reads `running` for up to 30 seconds"
   limit holds only when the Meute listener survives the restart; with the listener as a user unit the run is
