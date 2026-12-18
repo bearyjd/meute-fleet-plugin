@@ -43,6 +43,12 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   what happens to a ticket afterwards (Meute has no linkage from a ticket to a run, a branch or a review, and its
   review and publish phases are not built).
 
+- A read-only Results view (`fleet.results.list`, a "Results" chip, in review; `meute results --json --limit 200` through the
+  allowlist, no new setting): tested against fixtures of Meute `ec8a523` (Meute's own results fixtures, the real CLI on them) and in screen tests, with
+  mutants; not run against a live fleet and not in a real Paseo. It needs Meute from `ec8a523`; the pinned commit
+  `baf73a6` does not have `meute results`, so the pin has not moved and the real-Meute tests of this view need
+  `MEUTE_SOURCE_DIR` at `ec8a523` or later. The PR is shown as text, not a link. Source: README, Results.
+
 ## Planned / open
 
 Known limits to fix or accept (source: README, Known limits):

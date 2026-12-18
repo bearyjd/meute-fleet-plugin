@@ -22,6 +22,7 @@ vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
 vi.mock("../client/inbox", () => ({ Inbox: () => createElement("Marker", { name: "inbox" }) }));
 vi.mock("../client/finding-detail", () => ({ FindingDetail: () => createElement("Marker", { name: "finding" }) }));
 vi.mock("../client/readiness", () => ({ Readiness: () => createElement("Marker", { name: "readiness" }) }));
+vi.mock("../client/results", () => ({ Results: () => createElement("Marker", { name: "results" }) }));
 vi.mock("../client/run", () => ({ HealthAndRun: () => createElement("Marker", { name: "run" }) }));
 import { FleetScreen } from "../client/fleet-screen";
 import contribute from "../index.client";
@@ -53,10 +54,10 @@ afterEach(async () => {
 });
 
 describe("fleet screen settings section", () => {
-  it("has a fifth Settings chip and starts on the inbox", async () => {
+  it("has a Results chip and a last Settings chip, and starts on the inbox", async () => {
     h.state = ready;
     const r = await mount();
-    expect(find(r, "Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Inbox", "Finding", "Readiness", "Health & run", "Settings"]);
+    expect(find(r, "Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Inbox", "Finding", "Readiness", "Results", "Health & run", "Settings"]);
     expect(markers(r)).toEqual(["inbox"]);
     expect(find(r, "Input")).toHaveLength(0);
   });

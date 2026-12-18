@@ -6,7 +6,7 @@ An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https:
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, all off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
-Tested against Meute commit `baf73a6` (the pin in CI and in `scripts/load-test.sh`; other commits are untested here).
+Tested against Meute commit `baf73a6` (the pin in CI and in `scripts/load-test.sh`; other commits are untested here). The one exception is the read-only [Results](#results-read-only) section, which needs `meute results` (in Meute from `ec8a523`) and was tested against fixtures of `ec8a523` only, not a live fleet.
 Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18.1, never loaded on 0.17.x; details under
 [Load into a LOCAL dev Paseo](#load-into-a-local-dev-paseo).
 
@@ -71,16 +71,17 @@ in review and open: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
 
-A **Fleet** screen (sidebar item plus screen) with four read sections and a Settings section:
+A **Fleet** screen (sidebar item plus screen) with five read sections and a Settings section:
 
 | Section | Source | Poll |
 |---|---|---|
 | Inbox: list with filters (state new/open/dismissed, severity) and a repo picker (one or more repos, "All repos" by default; the repos are the ones in the findings answer, i.e. the `reports/<repo>/` directories meute scanned, so a repo with no report is not listed; the choice is remembered on this client only, in memory and the host's localStorage when it has one, never sent to the daemon; names that are not plain path segments are not offered or stored). A row is `repo/report#n`, title, severity, state. A list, not a table, so it works on a phone. | `meute findings --all --json` | 30 s |
 | Finding: the report excerpt as escaped plain text | `reports/<repo>/<name>.md` read directly, never `meute show` (which marks the report read) | on open |
 | Readiness: per-check status, pending vs ready, fail-closed wording | `meute readiness validate` JSON | 60 s |
+| Results: per tier-3 ticket, the stage, the review verdict, the reviewed commit, the branch, the draft PR and the checks snapshot (see [Results](#results-read-only)) | `meute results --json --limit 200` | 30 s |
 | Health & run: healthy/unhealthy, lock holder, recent log lines, queue size | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json` | 60 s / 10 s |
 
-The fifth chip, **Settings**, embeds the same form and the same settings store as Settings > Plugins > Meute Fleet (saving in one is saving in the other; both opt-ins stay off by default). It exists because a plugin screen has no way to navigate to a settings page; the Command Center item "Meute Fleet: open settings" is meant to open the settings screen itself (tested against the SDK types; not yet opened on a host).
+The last chip, **Settings**, embeds the same form and the same settings store as Settings > Plugins > Meute Fleet (saving in one is saving in the other; both opt-ins stay off by default). It exists because a plugin screen has no way to navigate to a settings page; the Command Center item "Meute Fleet: open settings" is meant to open the settings screen itself (tested against the SDK types; not yet opened on a host).
 
 Polling runs only while the section is mounted and the app is in the foreground, one loop per section (a Refresh
 during a call queues one re-run), and backs off exponentially (cap 120 s) after failures. Every section shows
@@ -90,13 +91,14 @@ stale data loses every success colour. Old data is dropped at the first failure 
 error reads `UNKNOWN: treat as NOT READY`, a stale READY reads `Last answer READY, not current: treat as NOT READY`,
 and ready with zero checks is never READY.
 
-The Fleet RPCs cover findings, readiness, health, and run status. Finding decisions and managed run controls are
+The Fleet RPCs cover findings, readiness, health, run status and results. Finding decisions and managed run controls are
 separate opt-ins (below). The plugin keeps those actions distinct from the CLI commands used to read fleet state.
 
 | RPC | What it does | Setting |
 |---|---|---|
 | `fleet.findings.list`, `fleet.finding.get` | read findings | none |
 | `fleet.readiness.get`, `fleet.health.get`, `fleet.run.status` | read readiness, health, run status | none |
+| `fleet.results.list` | read where each tier-3 ticket stands (read-only) | none |
 | `fleet.finding.decide` | dismiss or resolve one finding | `allowDecisions` |
 | `fleet.finding.promote` | promote one finding to a Meute ticket | `allowPromote` |
 | `fleet.managed.list` | list managed runs and the token's scopes | `allowManagedRuns` |
@@ -104,6 +106,48 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | `fleet.managed.budget.set` | change the weekly cap (dollars or runs); needs Meute's separate `budget` token scope and a compare-and-set against the value last read | `allowManagedRuns` |
 | `fleet.managed.start`, `fleet.managed.stop`, `fleet.managed.reconcile` | start from a staged selection, stop one run, reconcile one unconfirmed run | `allowManagedRuns` |
 | `fleet.permissions.fix` | preview, or apply, removing group/other write bits the safety check refuses (see Fix permissions) | none |
+
+## Results (read-only)
+
+The **Results** chip lists, for each tier-3 ticket Meute's stage machine has taken on, where it stands: its stage
+(`review`, `resolve`, `review-2`, `publish`, `done`), the review verdict (`approve`, `changes` or `reject`), the
+reviewed commit (the first 12 characters), the branch, the draft pull request and the checks snapshot. It needs a Meute
+that has `meute results` (Meute from `ec8a523`, which includes Meute #125); an older Meute answers "unknown command" and
+the screen says so and shows nothing.
+
+- **Why the CLI and not the managed API.** Meute serves the same document at `GET /api/v1/managed/results`, but that route
+  needs the managed run controls switched on, a connection file with a token, and the `read` scope. The CLI command is read-only and free
+  (Meute reads `state/stages`, `state/prs` and `state/log`, and calls no model, `gh`, git or network), goes through the same
+  runner allowlist as every other read, needs no token and no setting, and is what this plugin already uses for the inbox.
+  So the view works with all three action settings off. One command, one fixed argv, no parameters: `results_list` is
+  `meute results --json --limit 200` (200 is Meute's own maximum).
+- **Read-only, no new switch.** No setting gates it, as with the findings list, and it writes nothing. A write
+  elsewhere (dismiss, resolve, promote, managed controls) keeps its own setting. `tests/readonly-proof.test.ts` runs the RPC against a
+  hashed tree like every other read.
+- **The checks value is a snapshot, not live CI.** It is what Meute recorded when publish opened the draft PR (Meute
+  refreshes it with `meute prs --refresh`). The screen says so above the list and beside every value
+  ("pass (snapshot, not live)"). `none` also means no PR, no CI, or a value Meute did not recognise: it is never read as
+  passing. A checks value other than `none` on a ticket with no PR is refused as unreadable.
+- **Honest states.** No ticket yet: "No runs have reached review yet." A field Meute reports as `null` reads "not reported"
+  (for a ticket at `review` or `review-2` the verdict says its commit has not been reviewed yet). A failed call keeps the last
+  answer on screen marked stale (the usual freshness banner), with every colour dropped; with no answer at all it reads
+  unavailable, never empty.
+- **Meute's output is untrusted.** It is parsed with a bounded schema (at most 200 tickets, text cut at 200 characters, control and escape characters
+  removed, host paths redacted). Each ticket is read on its own: a row with an unknown stage, verdict or checks value, a
+  malformed commit, or a missing field is counted ("N ticket(s) could not be read: this list is incomplete") and never
+  shown or guessed at. A document of another `schema` is refused. The draft PR is shown only when it is exactly
+  `https://github.com/<owner>/<repo>/pull/<n>`, and then as selectable text, **not a tappable link** (this client never imports a link opener);
+  anything else reads "not reported".
+- **Polling.** Every 30 seconds while the section is mounted, with the same pause while another route covers the Fleet
+  screen (#70, unverified in a real Paseo), the same back-off and the same freshness banner as the other sections.
+- **What was tested, and what was not.** Tested against fixtures of Meute `ec8a523`: Meute's own `tests/fixtures/results/` input files and documented
+  output (copied to `tests/fixtures/meute-results/`), and the real `meute results --json` output on them (captured to
+  `tests/fixtures/captured/results.json`). With `MEUTE_SOURCE_DIR` set to a Meute from `ec8a523` or later, `tests/results.test.ts` runs that real CLI through the plugin
+  against those files and checks that nothing in the Meute root changed; with an older Meute (CI pins `baf73a6`, which has no `meute results`) those tests are reported as skipped with that reason, so CI does not run them. The screen is tested with react-test-renderer, not
+  in a real Paseo. **Not tested against a live fleet**: no real ticket, review or draft PR was read, and `meute results`
+  has not been run on any real `state/`. What a real run writes into `state/stages`, `state/prs` and `state/log` is taken
+  from Meute's documentation and fixtures. Whether the verdict, reviewed commit and PR match what Meute really did on GitHub is not checked: the plugin
+  shows what Meute's files say.
 
 ## Fix permissions
 
@@ -265,6 +309,7 @@ draft, start it, or show its result.
 | id | argv (exec'd directly, no shell) | accepted exit codes |
 |---|---|---|
 | `findings_list` | `meute findings --all --json` | 0 |
+| `results_list` | `meute results --json --limit 200` | 0 |
 | `health` | `meute health` | 0, 1 |
 | `readiness_validate` | `meute readiness validate <record> --owner-policy <policy>` | 0, 1, 2 |
 | `decide_dismiss` | `meute dismiss <report> -f <n> -r <reason> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>]` | 0, 2, 3, 4, 5, 70, 75 |
@@ -278,7 +323,7 @@ are refused unless their setting is on. Everything else (show, `findings verify`
 plan/enqueue, pause/policy, install-timers, doctor, image, discover, evidence export, status, reports, tui/web) is
 unreachable; `tests/runner.test.ts` enumerates them.
 
-Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md`, `state/lock-info`, `state/log`
+`results_list` is read-only and takes no parameters. Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md`, `state/lock-info`, `state/log`
 (last bytes only), `state/plan-queue.json`.
 
 ## Safety design
@@ -561,6 +606,12 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     retry, and the plugin cannot tell whether a ticket exists: look in `state/tickets.yaml` on the Meute host. The
     refusal table matches Meute's wording at `baf73a6`. The plugin shows nothing about what happens to a ticket later: at
     that commit Meute links no ticket to a run, a branch or a review, and its review and publish phases are not built.
+17. **Results are only as current as Meute's files, and were tested on fixtures (medium)**: the Results view shows what
+    `meute results` read from `state/stages`, `state/prs` and `state/log`; the checks value is a snapshot from when the PR
+    was opened, not live CI, and only a Meute from `ec8a523` has the command. It was tested against fixtures of that
+    commit and the real CLI on them, not against a live fleet, not through a real Paseo, and not on a phone. The pull
+    request is shown as text to copy, not a link. A ticket whose log line was written before its PR may show an earlier
+    `updated` time; Meute, not this plugin, decides which PR belongs to a ticket (it must be unambiguous and at the reviewed commit).
 
 ## License and provenance
 
