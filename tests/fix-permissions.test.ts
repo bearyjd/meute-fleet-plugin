@@ -237,8 +237,19 @@ describe("apply", () => {
     box = meuteLike();
     chmodSync(box.meute, 0o777);
     chmodSync(join(box.root, "lib/health.sh"), 0o666);
-    const [a, b] = await Promise.all([fixPermissions(box.config, "apply"), fixPermissions(box.config, "apply")]);
-    expect([a, b].map((r) => (r.ok ? r.data.changeCount : -1)).sort()).toEqual([0, 2]);
+    const meute = box.meute;
+    // The first call pauses between its scan and its changes until a second call has changed the tree (or 500 ms pass).
+    // Serialized, the second cannot start in that window, so the first gets both changes and the second none; not
+    // serialized, the second changes the tree during the pause. No timing decides the outcome of a correct build.
+    const pause = async () => {
+      const until = Date.now() + 500;
+      while (Date.now() < until && (mode(meute) & 0o022) !== 0) await new Promise((r) => setTimeout(r, 5));
+    };
+    const first = fixPermissions(box.config, "apply", uid, MAX_TREE_ENTRIES, pause);
+    const second = fixPermissions(box.config, "apply");
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.ok && a.data.changeCount).toBe(2);
+    expect(b.ok && b.data.changeCount).toBe(0);
   });
 
   it("past the entry cap it fails closed and changes nothing", async () => {
