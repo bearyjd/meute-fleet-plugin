@@ -86,7 +86,7 @@ export async function promote(config: FleetConfig, input: PromoteRequest): Promi
       const unpicked = UNPICKED_LINE.test(outcome.stderr);
       return result("recorded", unpicked
         ? "Ticket written. No task in this repo drafts tickets, so it will sit unpicked until one is added on the Meute host."
-        : "Ticket written. Meute's next weekly run may draft a fix on a local branch. Meute pushes it only if its manifest sets push: true for the repo.", { ticketId, unpicked });
+        : "Ticket written. Meute's next weekly run may draft a fix on a local branch. Meute pushes only for a repo set up for that in its manifest, after its review approves, and never merges.", { ticketId, unpicked });
     }
     // Exit 1: a refusal, or a failure after the write. A printed ticket line means the write happened.
     if (written) return result("indeterminate", INDETERMINATE, isTicketId(ticketId) ? { ticketId } : {});

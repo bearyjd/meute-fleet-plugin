@@ -47,7 +47,7 @@ Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18
   inbox, but a ticket is later acted on by Meute's own unattended, quota-spending tier that writes code on a local
   branch, from a prompt that contains text taken from the report (which can be attacker-influenced, for example in a
   repo you audit). Meute's promote is the human gate for that; with this switch on, a paired device is that human. Any
-  client with `daemon.manage` can turn the switch on and promote, and Meute (at the tested commit) pushes a branch and opens a draft pull request only for a repo whose manifest sets `push: true`, after its review approves.
+  client with `daemon.manage` can turn the switch on and promote, and Meute (at the tested commit) can push a draft pull request, but only for a repo set up for it in its manifest (`push`, `review`, a publish token) and after its own review approves; the plugin never pushes.
 - **The "Fix permissions" button is not behind a setting.** When the plugin refuses with `Unsafe configuration: ...
   writable by group or others` for the binary, MEUTE_ROOT or an entry of the code tree, and the entry belongs to the
   daemon user, the screen offers a button that removes the group and other write bits there (`fleet.permissions.fix`,
@@ -279,13 +279,19 @@ Turn on "Allow promoting findings to tickets" (`allowPromote`) in the settings. 
 "Promote to ticket…" on its screen, with a confirmation that says what follows. Promoting runs `meute promote <report> -f
 <n>`: Meute writes a specced ticket to `state/tickets.yaml` and marks the finding `actioned` ("promoted -> SA-1").
 Meute's own weekly run may later draft a fix on a local branch `meute/<task>-<date>`, using the Claude subscription;
-at the tested commit Meute pushes it only for a repo whose manifest sets `push: true` (the default is off), and then only after
-its own review approves the branch with cited test evidence: it pushes the branch and opens a draft pull request, and never merges
-(`lib/manifest.py` push, `lib/stage_run.sh`, `lib/publish.sh` at `ec8a523`). The plugin never pushes, and does not run that
+at the tested commit Meute pushes only for a repo set up for it in its manifest: `push: true` and `review: true` on that `repos:` entry,
+`runtime: host`, a `repo:` of the form owner/name, and a publish token file that is a regular file you own, mode 600, one line. Even then it pushes
+only after its own review approves the reviewed commit with cited test evidence, and only if the branch is still at that commit: it pushes the branch
+as a draft pull request and never merges (`lib/manifest.py` push and review, `bin/run.sh` approve, `lib/stage_run.sh` `publish_token_read` and
+`stage_publish`, `lib/publish.sh`, all at `ec8a523`). With the defaults nothing is pushed. The plugin itself never pushes; Meute can, per repo. The plugin does not run that
 draft, start it, or show its result.
 
-- **Meute's promote has no `--request-key`, no `--expected-revision` and no `--json`**, answers on stderr, and is not
-  idempotent: running it twice makes two tickets (tried against `baf73a6`: SA-1 and SA-2, same title). The plugin does
+- **Meute's promote has no `--request-key`, no `--expected-revision` and no `--json`** and answers on stderr. At `baf73a6`
+  it was not idempotent: running it twice made two tickets (tried then: SA-1 and SA-2, same title). From Meute #120, in
+  `ec8a523`, `cmd_promote` in `bin/meute` checks, after it has taken the state lock, whether the finding is already marked
+  `promoted -> <ticket>`; if so it prints `finding N of ID is already promoted to T; nothing written` and exits 0 with no ticket
+  line, so a repeat writes nothing. That reply is not in the plugin's table, so it reads as "indeterminate"; in practice the plugin's own check
+  answers "stale" first, and `tests/promote.test.ts` reaches Meute's check directly. The plugin does
   not invent a flag. Its own guards, in order: the setting is checked first; the revision the operator was looking at
   must still be the finding's revision and the finding must still be `new` (else the answer is "stale" and nothing is
   spawned; the revision changes once a promote succeeds, so it is the idempotency token and a second send of the same
@@ -297,12 +303,15 @@ draft, start it, or show its result.
   (the answer is "try again", the only one that offers it), a GitHub triage report, the in-flight cap, no such finding or
   report, or a ticket that could not be written (the repo may not be enrolled). The messages are matched against a fixed
   table pinned to `ec8a523` (the wording was the same at `baf73a6`); an unknown message is "indeterminate". Meute's text is never shown, only the plugin's own.
-- **"Indeterminate" has no retry button**: a blind retry could make a second ticket. The text says to check
+- **"Indeterminate" has no retry button**: a blind retry could make a second ticket (Meute at `ec8a523` refuses a finding it has marked promoted, but that check was not shown to cover a write whose marking failed). The text says to check
   `state/tickets.yaml` on the Meute host. A timeout or a lost reply reads the same way.
 - If no task in the repo consumes tickets, Meute warns that the ticket will "sit unpicked"; the plugin says so.
-- **Known limit: a second writer.** The check and Meute's own lock are not one step. Someone using `meute web` or the
-  CLI at the same moment can create a duplicate ticket. Closing it needs `--request-key` and `--expected-revision` on
-  Meute's promote; see [docs/proposals/promote.md](docs/proposals/promote.md).
+- **Known limit: a second writer, narrower since Meute #120.** The plugin's check and Meute's own lock are not one step, and
+  Meute's promote still has no `--request-key` or `--expected-revision`. At `baf73a6` someone using `meute web` or the CLI at the
+  same moment could create a duplicate ticket. At `ec8a523` every promote through `bin/meute promote` (the CLI, and `lib/inbox.py`, which says it calls it) checks the finding's
+  `promoted -> ` mark under the same lock a run holds, so a second promote of the same finding waits for it (up to 10 s, then "try again") and then writes nothing.
+  What is left is a failure after the ticket is written and before the finding is marked, which that check cannot see; it was not exercised (see
+  [docs/proposals/promote.md](docs/proposals/promote.md), which describes `baf73a6`).
 - Meute writes `state/tickets.yaml`, `state/reports` and their lock files; `tests/promote.test.ts` checks which files in the
   Meute root a promotion changes, against a real copy of Meute. Not run in a real Paseo.
 
@@ -601,10 +610,11 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     integer digits. Meute does not limit a ceiling written into the manifest by hand or set by `meute policy set`; a
     wider one is refused as a malformed answer, so the card shows an error and cannot change the cap. Fix it on the
     Meute host.
-16. **Promote can duplicate under a second writer, and shows no result (medium)**: Meute's `promote` has no request
+16. **Promote can still duplicate in a narrow case, and shows no result (medium)**: Meute's `promote` has no request
     key or expected revision, so the plugin's check (displayed revision, state `new`) and Meute's own lock are two
-    steps. A second operator using `meute web` or the CLI at the same moment can create a second ticket for the same
-    finding. After an unclear answer (timeout, lost reply, exit 1 with a ticket line, an unknown message) there is no
+    steps. At `baf73a6` a second operator using the CLI at the same moment could create a second ticket for the same
+    finding; at `ec8a523` Meute's `promote` checks the finding's `promoted -> ` mark under its lock and writes nothing the second time, so what is
+    left is a failure after the ticket is written and before the finding is marked (not exercised). After an unclear answer (timeout, lost reply, exit 1 with a ticket line, an unknown message) there is no
     retry, and the plugin cannot tell whether a ticket exists: look in `state/tickets.yaml` on the Meute host. The
     refusal table matches Meute's wording at `ec8a523` (checked against `bin/meute`, and the real-Meute promote tests pass there). The plugin shows nothing about what happens to a ticket later: Meute's
     review and publish stages exist at that commit and the Results view reads what they record, but it was not run against a live fleet.

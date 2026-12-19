@@ -40,10 +40,11 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   recorded, so there is no recorded load test.
 
 - Promote a finding to a ticket (`fleet.finding.promote`, behind `allowPromote`, merged in #75 on 2026-12-17 UTC): tested against a real copy of Meute `baf73a6` (and again at `ec8a523` when the pin moved)
-  and in screen tests, with mutants; not run in a real Paseo. Meute's promote has no request key or expected revision,
-  so a second writer can still create a duplicate ticket (README, Known limits; docs/proposals/promote.md). What happens to a ticket afterwards
-  is only what the Results view below shows: Meute's review and publish stages (#123 to #125) are in the pinned commit `ec8a523`: it pushes a branch and opens a
-  draft pull request only for a repo whose manifest sets `push: true`, after its own review approves, and never merges. Nothing
+  and in screen tests, with mutants; not run in a real Paseo. Meute's promote has no request key or expected revision;
+  at `baf73a6` a second writer could create a duplicate ticket, and from Meute #120 (in `ec8a523`) a repeat promote of a marked finding writes nothing
+  (README, Known limits; docs/proposals/promote.md describes `baf73a6`). What happens to a ticket afterwards
+  is only what the Results view below shows: Meute's review and publish stages (#123 to #125) are in the pinned commit `ec8a523`: it pushes a branch as a draft pull request
+  only for a repo set up for it in its manifest (`push`, `review`, a publish token), after its own review approves, and never merges. Nothing
   recorded here has run them against a live fleet. (At the earlier pin `baf73a6` they did not exist.)
 
 - A read-only Results view (`fleet.results.list`, a "Results" chip, merged in #78 on 2026-12-18 UTC; `meute results --json --limit 200` through the

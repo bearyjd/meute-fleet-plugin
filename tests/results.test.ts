@@ -12,7 +12,7 @@ import { isGithubPullUrl, isHeadSha, MAX_RESULTS } from "../shared/results";
 import { listResults } from "../server/fleet";
 import { parseResults } from "../server/parsers";
 import { ALLOWLIST, runAllowlisted } from "../server/runner";
-import { copyRealMeute, FIXTURES, hashTree, makeFixtureRoot, makeSandbox, realMeuteSource, RECORD_ARGS, type FixtureRoot, type Sandbox } from "./helpers";
+import { ciSkipProblem, copyRealMeute, FIXTURES, hashTree, makeFixtureRoot, makeSandbox, realMeuteSource, RECORD_ARGS, type FixtureRoot, type Sandbox } from "./helpers";
 
 const captured = (name: string) => readFileSync(join(FIXTURES, "captured", name), "utf8");
 const EXPECTED = JSON.parse(readFileSync(join(FIXTURES, "meute-results", "expected.json"), "utf8")) as { results: Array<Record<string, unknown>> };
@@ -314,10 +314,9 @@ const found = realMeuteSource();
 const real = "skip" in found || existsSync(join(found.source, "lib", "results.py")) ? found
   : { skip: "MEUTE_SOURCE_DIR has no lib/results.py (a Meute older than ec8a523)" };
 
-// In CI the pin has `meute results`, so a MEUTE_SOURCE_DIR without it is a broken pin and must fail, not skip.
-if (process.env["CI"] === "true" && "skip" in real && !real.skip.includes("is unset")) {
-  it("CI's pinned Meute has `meute results`", () => { throw new Error(`CI must run the real results tests: ${real.skip}`); });
-}
+// In CI the pin has `meute results` and MEUTE_SOURCE_DIR is always set, so a skip there is a broken pin and fails.
+const ciProblem = ciSkipProblem(process.env, real);
+if (ciProblem !== undefined) it("CI runs the real results tests", () => { throw new Error(ciProblem); });
 
 describe.skipIf("skip" in real)(`results against the real meute CLI ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
   const dirs: string[] = [];

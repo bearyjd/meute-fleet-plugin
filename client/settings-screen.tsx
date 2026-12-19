@@ -86,7 +86,7 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
         />
         <SettingsSwitch
           label="Allow promoting findings to tickets"
-          hint="Off: no promote button. On: anyone who can manage this daemon can turn a finding into a Meute ticket. Meute's own weekly run later drafts a fix for it on a local branch, which spends the Claude subscription. Meute pushes the branch and opens a draft pull request only for a repo with push: true in its manifest, after its review approves. There is no undo."
+          hint="Off: no promote button. On: anyone who can manage this daemon can turn a finding into a Meute ticket. Meute's own weekly run later drafts a fix for it on a local branch, which spends the Claude subscription. Meute pushes only for a repo set up for it in its manifest (push, review, a publish token), after its review approves, as a draft pull request; it never merges. There is no undo."
           value={draft.allowPromote === true}
           disabled={saving}
           onValueChange={(allowPromote) => setDraft((current) => ({ ...current, allowPromote }))}

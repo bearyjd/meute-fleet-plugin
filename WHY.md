@@ -22,7 +22,7 @@ Two pieces, with separate jobs. This describes Meute at commit `ec8a523`, which 
 **[Meute](https://github.com/bearyjd/meute) does the work.** It takes one unit of work from a queue across your
 repositories, runs it in a separate Git worktree, and exits. Your cron or systemd timers schedule it.
 
-- Report-only audits get no editing or shell tool. Tasks that write work on a scratch branch; the runner does not push. Meute's publish stage (at `ec8a523`) is the one exception: only for a repo whose manifest sets `push: true`, after its own review approves, it pushes the branch and opens a draft pull request, and never merges.
+- Report-only audits get no editing or shell tool. Tasks that write work on a scratch branch; the runner does not push. Meute's publish stage (at `ec8a523`) is the one exception: only for a repo set up for it in its manifest (`push`, `review`, a publish token), after its own review approves, it pushes the branch as a draft pull request, and never merges.
   The command allowlists limit the agent but are not a sandbox.
 - A budget and quota gates can stop a run. Set them up: until you do, the Claude quota gate is a stub that limits
   nothing.
