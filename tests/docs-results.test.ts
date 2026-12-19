@@ -43,6 +43,7 @@ describe("Results is documented as what it is", () => {
     ["tested against fixtures of ec8a523", /Tested against fixtures of Meute `ec8a523`/],
     ["not tested against a live fleet", /\*\*Not tested against a live fleet\*\*/],
     ["not run in a real Paseo", /not through a real Paseo|not\s+in a real Paseo/],
+    ["an older Meute: non-zero exit, the runner message plus the hint, nothing shown", /with an older Meute the command exits non-zero, and the screen shows the runner's failure message followed by "This view needs a Meute with `meute results` \(from ec8a523\)" and shows nothing/],
     ["needs Meute from ec8a523", /Meute from `ec8a523`, which includes Meute #125/],
     ["CI does not run the real-CLI tests", /such as `baf73a6`, the CI pin before it moved to `ec8a523`\) those tests are reported as skipped[\s\S]*in CI[\s\S]*fails the run instead; CI now runs them/],
   ])("says: %s", (_label, pattern) => expect(section + " " + README).toMatch(pattern));

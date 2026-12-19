@@ -56,10 +56,12 @@ These are expectations, not measurements.
   commands.
 - **A stopped fleet may be seen sooner**, because health sits next to the findings you came for. The plugin only checks
   while it is open; for alerts, set Meute's `policy.alert_cmd`.
-- **A decision can be made where the finding is read**, if you turn that on. Out of the box the plugin changes
-  nothing, and it never promotes anything. Promoting a finding to a Meute ticket is a third switch (off by default). Managed runs are another, separate switch (off by default); are a second, separate switch (off by default); with it on, a
-  paired device can start and stop runs that spend the subscription. Reaching it still means running a Paseo daemon that its clients
-  fully control.
+- **A decision can be made where the finding is read**, if you turn that on. There are three separate switches, each
+  off by default: dismissing and resolving findings, promoting a finding to a Meute ticket, and managed runs. Out of
+  the box the plugin dismisses, resolves, promotes and starts nothing, and each of those needs its own switch. The one
+  action with no switch is Fix permissions, which can remove group and other write bits from files the daemon user owns
+  under Meute's root. With managed runs on, a paired device can start and stop runs that spend the subscription.
+  Reaching it still means running a Paseo daemon that its clients fully control.
 
 ## What it does not do yet
 

@@ -112,8 +112,8 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 The **Results** chip lists, for each tier-3 ticket Meute's stage machine has taken on, where it stands: its stage
 (`review`, `resolve`, `review-2`, `publish`, `done`), the review verdict (`approve`, `changes` or `reject`), the
 reviewed commit (the first 12 characters), the branch, the draft pull request and the checks snapshot. It needs a Meute
-that has `meute results` (Meute from `ec8a523`, which includes Meute #125); an older Meute answers "unknown command" and
-the screen says so and shows nothing.
+that has `meute results` (Meute from `ec8a523`, which includes Meute #125); with an older Meute the command exits non-zero, and the
+screen shows the runner's failure message followed by "This view needs a Meute with `meute results` (from ec8a523)" and shows nothing (any non-zero exit gets that hint).
 
 - **Why the CLI and not the managed API.** Meute serves the same document at `GET /api/v1/managed/results`, but that route
   needs the managed run controls switched on, a connection file with a token, and the `read` scope. The CLI command is read-only and free
@@ -280,7 +280,7 @@ Turn on "Allow promoting findings to tickets" (`allowPromote`) in the settings. 
 <n>`: Meute writes a specced ticket to `state/tickets.yaml` and marks the finding `actioned` ("promoted -> SA-1").
 Meute's own weekly run may later draft a fix on a local branch `meute/<task>-<date>`, using the Claude subscription;
 at the tested commit Meute pushes only for a repo set up for it in its manifest: `push: true` and `review: true` on that `repos:` entry,
-`runtime: host`, a `repo:` of the form owner/name, a usable `default_branch` (the pull request's base), a `tiers.tier3-review` section in the manifest (without it the manifest is refused when a repo sets `review: true`), and a publish token file that is a regular file you own, mode 600, one line holding 20 to 255 characters of letters, digits, `_` or `-`. Even then it pushes
+`runtime: host`, a `repo:` of the form owner/name, a usable `default_branch` (the pull request's base), a `tiers.tier3-review` section in the manifest (without it the manifest is refused when a repo sets `review: true`), and a publish token file: a regular file (not a symlink) at `~/.config/meute/publish-token` (or where `MEUTE_PUBLISH_TOKEN_FILE` points; `XDG_CONFIG_HOME` moves the default), owned by the user, with no group or other permission bits (for example mode 600), holding one line of 20 to 255 characters of letters, digits, `_` or `-`. These are necessary conditions, not a full checklist. Also needed: a tier-3 build task wired for the repo (the `review: true` marker is attached only to a task with `requires_specced_ticket` on a tier that writes code), a reviewing engine that works (the review runs on the other engine, claude or codex), a recorded base commit that exists in the repository, a branch under the `meute/` prefix (`policy.branch_prefix`, `meute` by default), and room under the tier-3 in-flight cap (`policy.tier3_max_in_flight`, 3 by default). Even then it pushes
 only after its own review approves the reviewed commit with cited test evidence, and only if the branch is still at that commit: it pushes the branch
 as a draft pull request and never merges (`lib/manifest.py` push, review and `checked_review_optin`, `bin/run.sh` approve, `lib/stage_run.sh` `publish_token_read` and
 `stage_publish`, `lib/publish.sh`, all at `ec8a523`). With the defaults nothing is pushed. The plugin itself never pushes; Meute can, per repo. The plugin does not run that
