@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkExecutable } from "../server/config";
 import { checkCodeTree } from "../server/tree";
 import { runAllowlisted } from "../server/runner";
-import { copyRealMeute, makeSandbox, realMeuteSource, type Sandbox } from "./helpers";
+import { copyRealMeute, makeSandbox, guardedRealMeute, type Sandbox } from "./helpers";
 
 let box: Sandbox | undefined;
 afterEach(() => {
@@ -207,7 +207,7 @@ describe("re-review 08: the root, the named entry, the .git skip and the listing
   });
 });
 
-const real = realMeuteSource();
+const real = guardedRealMeute("code-tree");
 
 describe.skipIf("skip" in real)(`tree walk on a copy of the real meute ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
   it("passes and stays fast (cold and warm)", async () => {

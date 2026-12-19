@@ -1,3 +1,4 @@
+import { it } from "vitest";
 import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { basename, dirname as parentOf, join, resolve, sep } from "node:path";
@@ -216,6 +217,24 @@ export function realMeuteSource(): { source: string } | { skip: string } {
 export function ciSkipProblem(env: Record<string, string | undefined>, found: { skip: string } | { source: string }): string | undefined {
   if (env["CI"] !== "true" || !("skip" in found)) return undefined;
   return `CI must run the real-Meute tests, not skip them: ${found.skip}`;
+}
+
+/**
+ * The one entry for every real-Meute suite: returns what realMeuteSource found, narrowed to a skip when the
+ * checkout lacks `feature` (a file under it and a text it must contain), and, under CI=true, registers a test
+ * that fails with the reason instead of letting the suite skip silently. Locally the skip stays, named. `env` and `register` are for the test of this guard.
+ */
+export function guardedRealMeute(
+  label: string, feature?: { file: string; text: string; skip: string },
+  env: Record<string, string | undefined> = process.env, register: (name: string, body: () => void) => void = it,
+): { source: string } | { skip: string } {
+  const found = realMeuteSource();
+  const real = "skip" in found || feature === undefined
+    || (existsSync(join(found.source, feature.file)) && readFileSync(join(found.source, feature.file), "utf8").includes(feature.text))
+    ? found : { skip: feature.skip };
+  const problem = ciSkipProblem(env, real);
+  if (problem !== undefined) register(`CI runs the real-Meute tests: ${label}`, () => { throw new Error(problem); });
+  return real;
 }
 
 /** Copies the fixture root plus meute's bin/lib/tasks/repos.yaml into `root` (never symlinked). */

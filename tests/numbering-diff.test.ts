@@ -9,7 +9,10 @@ import { afterAll, describe, expect, it } from "vitest";
 import { getFinding } from "../server/fleet";
 import { extractFindingExcerpt, MAX_EXCERPT_CHARS } from "../server/parsers";
 import { sanitizeText } from "../shared/validate";
-import { FIXTURES, makeFixtureRoot, realMeuteSource } from "./helpers";
+import { FIXTURES, guardedRealMeute, makeFixtureRoot, realMeuteSource } from "./helpers";
+
+// Under CI=true an unset MEUTE_SOURCE_DIR fails here instead of silently using the bundled copy of the oracle.
+guardedRealMeute("numbering-diff");
 
 type Oracle = { error: true } | { findings: Array<{ severity: string; title: string; chunk: string }> };
 

@@ -15,7 +15,7 @@ import { listFindings } from "../server/fleet";
 import { promote } from "../server/promote";
 import { ALLOWLIST, runAllowlisted } from "../server/runner";
 import { checkExecutable, type FleetConfig } from "../server/config";
-import { copyRealMeute, makeSandbox, realMeuteSource, RECORD_ARGS, type Sandbox } from "./helpers";
+import { copyRealMeute, makeSandbox, guardedRealMeute, RECORD_ARGS, type Sandbox } from "./helpers";
 
 const ID = "sample/audit-2026-11-20#2";
 const REV = "r1:absent";
@@ -266,7 +266,8 @@ function contents(root: string, rel = "", out = new Map<string, string>()): Map<
 const changed = (before: Map<string, string>, after: Map<string, string>) =>
   [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path)).sort();
 
-const real = realMeuteSource();
+// A Meute without the idempotence check (baf73a6) cannot pass these tests: a local run skips with that reason, CI fails.
+const real = guardedRealMeute("promote", { file: "bin/meute", text: "is already promoted to", skip: "MEUTE_SOURCE_DIR is a Meute without the promote idempotence check (older than ec8a523)" });
 
 describe.skipIf("skip" in real)(`promotion against the real meute CLI ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
   const dirs: string[] = [];

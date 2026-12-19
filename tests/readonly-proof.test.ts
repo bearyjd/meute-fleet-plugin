@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { getFinding, health, listFindings, listResults, readiness, runStatus } from "../server/fleet";
 import { privateHome } from "../server/session";
-import { allowOutsideTestRoot, copyRealMeute, hashTree, makeFixtureRoot, realMeuteSource, waitForNoProcessWith, type FixtureRoot } from "./helpers";
+import { allowOutsideTestRoot, copyRealMeute, hashTree, makeFixtureRoot, guardedRealMeute, waitForNoProcessWith, type FixtureRoot } from "./helpers";
 
 // H2: a file of "another run" that the cleanup must leave alone (removed in afterAll, by exact path).
 const decoy = join("/tmp", `rr-proof-escape.decoy-${process.pid}`);
@@ -151,7 +151,7 @@ describe("read-only proof: the root and its surroundings are identical after eve
 
 // The real meute from a checkout, copied (never symlinked, so no __pycache__ lands there).
 // MEUTE_SOURCE_DIR has no default: unset is a counted, named skip; set but unusable fails.
-const real = realMeuteSource();
+const real = guardedRealMeute("readonly-proof");
 
 describe.skipIf("skip" in real)(`read-only proof against the real meute CLI (copied checkout) ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
   it("findings, health and run status leave the tree identical", async () => {

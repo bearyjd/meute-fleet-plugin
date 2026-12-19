@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { health } from "../server/fleet";
 import { parseHealth } from "../server/parsers";
-import { copyRealMeute, makeFixtureRoot, makeSandbox, realMeuteSource, type FixtureRoot } from "./helpers";
+import { copyRealMeute, makeFixtureRoot, makeSandbox, guardedRealMeute, type FixtureRoot } from "./helpers";
 
 let box: FixtureRoot | undefined;
 let server: Server | undefined;
@@ -172,7 +172,7 @@ describe("healthy needs raw-empty stdout and stderr (review 06 runner F5)", () =
   });
 });
 
-const real = realMeuteSource();
+const real = guardedRealMeute("health-signal");
 describe.skipIf("skip" in real)(`real meute health without systemd ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
   const setup = (systemctl: string) => {
     const dir = realpathSync(mkdtempSync(join(tmpdir(), "fleet-health-")));
