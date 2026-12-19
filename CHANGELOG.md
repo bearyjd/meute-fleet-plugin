@@ -11,6 +11,14 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Docs
 
+- The Meute commit the plugin is tested against moved from `baf73a6` to `ec8a523` (Meute main at the merge of its #125), in
+  CI, the mutation workflow and `scripts/load-test.sh`. At `ec8a523` the full test run was repeated: the three real-Meute
+  tests of the Results view now run in CI instead of being skipped, the finding-numbering oracle also copies Meute's
+  `lib/redact.py` (which `lib/report.py` now imports), and Meute's `umask 077` line is now `bin/meute:132`. The install steps,
+  the restart test and the load tests were not re-run at `ec8a523`.
+- The promote texts no longer say "nothing is pushed" without a condition: at `ec8a523` Meute pushes a branch and opens a
+  draft pull request for a repo whose manifest sets `push: true`, after its own review approves, and never merges (the
+  confirmation, the success message, the settings hint, README, OVERVIEW, WHY and the roadmap say so).
 - Dependencies: `@getpaseo/plugin` 0.21.6 (#76, merged 2026-12-18 UTC) and `@tanstack/react-query` 5.108.8 (#77) and
   5.108.9 (#79), both dev-dependency updates merged 2026-12-18 UTC. No load test of the 0.21.6 SDK in a real Paseo is recorded. A comparison of the
   published 0.21.5 and 0.21.6 packages found one new exported function in `@getpaseo/protocol` (`pluginLocalizedOverview`, an

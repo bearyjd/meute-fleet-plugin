@@ -1,5 +1,7 @@
 # Proposal: promote a finding from the plugin
 
+> Historical: this describes Meute at `baf73a6`. At `ec8a523` promote is idempotent and Meute can push draft pull requests per repo; see the README for the current behaviour.
+
 **Status: built behind its own setting (`allowPromote`, off by default); not run in a real Paseo.** This follows the
 shape of [dismiss-resolve.md](dismiss-resolve.md). Everything about Meute below was observed against commit `baf73a6`
 in a throwaway copy with sample data (2026-12-17), not read off the documentation.

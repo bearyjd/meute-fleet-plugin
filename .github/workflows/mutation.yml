@@ -49,7 +49,7 @@ jobs:
       # Same pin as ci.yml: the commit the captured fixtures and the README's line citations come from.
       - name: Fetch pinned Meute
         env:
-          MEUTE_SHA: baf73a6b616a386516c9ad326f1437abc6a22d61
+          MEUTE_SHA: ec8a523599871fd53e1c4d4fc26195311bdb7442
         run: |
           git init -q "$RUNNER_TEMP/meute"
           git -C "$RUNNER_TEMP/meute" fetch -q --depth 1 https://github.com/bearyjd/meute "$MEUTE_SHA"

@@ -12,7 +12,7 @@ import { isGithubPullUrl, isHeadSha, MAX_RESULTS } from "../shared/results";
 import { listResults } from "../server/fleet";
 import { parseResults } from "../server/parsers";
 import { ALLOWLIST, runAllowlisted } from "../server/runner";
-import { copyRealMeute, FIXTURES, hashTree, makeFixtureRoot, makeSandbox, realMeuteSource, RECORD_ARGS, type FixtureRoot, type Sandbox } from "./helpers";
+import { ciSkipProblem, copyRealMeute, FIXTURES, hashTree, makeFixtureRoot, makeSandbox, realMeuteSource, RECORD_ARGS, type FixtureRoot, type Sandbox } from "./helpers";
 
 const captured = (name: string) => readFileSync(join(FIXTURES, "captured", name), "utf8");
 const EXPECTED = JSON.parse(readFileSync(join(FIXTURES, "meute-results", "expected.json"), "utf8")) as { results: Array<Record<string, unknown>> };
@@ -309,10 +309,14 @@ describe("the RPC is read-only and gated by no write switch", () => {
   });
 });
 
-// Never a silent skip: a Meute older than ec8a523 (CI pins baf73a6) has no `meute results`, and the title says so.
+// Never a silent skip: a Meute older than ec8a523 (CI pinned baf73a6 until the pin moved to ec8a523) has no `meute results`, and the title says so.
 const found = realMeuteSource();
 const real = "skip" in found || existsSync(join(found.source, "lib", "results.py")) ? found
   : { skip: "MEUTE_SOURCE_DIR has no lib/results.py (a Meute older than ec8a523)" };
+
+// In CI the pin has `meute results` and MEUTE_SOURCE_DIR is always set, so a skip there is a broken pin and fails.
+const ciProblem = ciSkipProblem(process.env, real);
+if (ciProblem !== undefined) it("CI runs the real results tests", () => { throw new Error(ciProblem); });
 
 describe.skipIf("skip" in real)(`results against the real meute CLI ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
   const dirs: string[] = [];

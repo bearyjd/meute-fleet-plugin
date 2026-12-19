@@ -208,6 +208,16 @@ export function realMeuteSource(): { source: string } | { skip: string } {
   return { source };
 }
 
+/**
+ * In CI (CI=true, set by GitHub Actions) every real-Meute test must run: a skip there, whether
+ * MEUTE_SOURCE_DIR is unset or the checkout lacks a command, is a broken pin and fails. Elsewhere
+ * a skip stays a named skip. Returns the failure text, or undefined when a skip is allowed.
+ */
+export function ciSkipProblem(env: Record<string, string | undefined>, found: { skip: string } | { source: string }): string | undefined {
+  if (env["CI"] !== "true" || !("skip" in found)) return undefined;
+  return `CI must run the real-Meute tests, not skip them: ${found.skip}`;
+}
+
 /** Copies the fixture root plus meute's bin/lib/tasks/repos.yaml into `root` (never symlinked). */
 export function copyRealMeute(source: string, root: string): FleetConfig {
   cpSync(join(FIXTURES, "meute-root"), root, { recursive: true });
