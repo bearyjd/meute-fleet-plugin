@@ -24,26 +24,29 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   those steps was recorded, and the hold was watched for seconds only. Not tested: `kill -9` of the manager, a stop-only token (Meute's claim that it cannot
   reconcile), `meute-managed-recover.timer`, the Paseo daemon and UI layers, a real `claude` or `codex`, a live fleet,
   phones, a real systemd host.
-- Open pull requests (checked with `gh` and `git log origin/main` on 2026-12-16): none other than the pull request that records this.
+- Open pull requests in this repository (checked with `gh` on 2026-12-19): none other than the pull request that records this.
   Merged since the 2026-12-14 check: #63 (client known limits: errors read by cause, Save disabled during a settings
   conflict, Reset asks first, polling pauses on iOS while `inactive`), #64 (the weekly budget card reads a ceiling of up
   to 15 integer digits), #65 (the mutation check runs in its own sharded workflow), #66 (the tested Meute commit moved
   to `baf73a6`), #67 (`typescript-eslint` 8.76.0), #68 (`@getpaseo/plugin` 0.21.4), #69 (`@getpaseo/plugin` 0.21.5, no load test in a real Paseo), #76 (`@getpaseo/plugin` 0.21.6, merged 2026-12-18 UTC without a load test in a real Paseo; a comparison of the published 0.21.5 and 0.21.6 packages found one new exported function in `@getpaseo/protocol` and no other change beyond the version bump), #77 (`@tanstack/react-query` 5.108.8) and #79 (5.108.9), both dev-dependency updates, #70 (polling pauses while another route covers the Fleet screen; unverified in a real Paseo) and #71 (this roadmap and the changelog refreshed). Earlier: #48 (the Renovate
   `@getpaseo/plugin` update) was closed, superseded by #62 (SDK 0.21.3, merged). The Renovate dependency dashboard,
-  issue #6, is open.
+  issue #6, is open. #70 to #80 have merged since, among them #73 (Fix permissions), #75 (Promote), #78 (Results) and the
+  dependency updates #76, #77 and #79.
 
-- A "Fix permissions" button for the writable-by-group-or-others refusal (`fleet.permissions.fix`, in review; hard-linked files, root daemons,
+- A "Fix permissions" button for the writable-by-group-or-others refusal (`fleet.permissions.fix`, merged in #73 on 2026-12-16 UTC; hard-linked files, root daemons,
   missing `/proc`, queue depth and a time budget are handled): tested on real
   files and in screen tests, not yet run in a real Paseo or on a real Meute host; root-owned entries cannot be created by
-  the tests.
+  the tests. The owner reported that the button worked on their host; the Paseo version, which entry it fixed and whether the
+  banner cleared were not recorded.
 
-- Promote a finding to a ticket (`fleet.finding.promote`, behind `allowPromote`, in review): tested against a real copy of Meute `baf73a6`
+- Promote a finding to a ticket (`fleet.finding.promote`, behind `allowPromote`, merged in #75 on 2026-12-17 UTC): tested against a real copy of Meute `baf73a6`
   and in screen tests, with mutants; not run in a real Paseo. Meute's promote has no request key or expected revision,
-  so a second writer can still create a duplicate ticket (README, Known limits; docs/proposals/promote.md). Not built: showing
-  what happens to a ticket afterwards (Meute has no linkage from a ticket to a run, a branch or a review, and its
-  review and publish phases are not built).
+  so a second writer can still create a duplicate ticket (README, Known limits; docs/proposals/promote.md). What happens to a ticket afterwards
+  is only what the Results view below shows: at the pinned commit Meute has no linkage from a ticket to a run, a branch or a
+  review, and its review and publish phases are not built there. They are merged on Meute's `main` (#123 to #125), and nothing
+  recorded here has run them against a live fleet.
 
-- A read-only Results view (`fleet.results.list`, a "Results" chip, in review; `meute results --json --limit 200` through the
+- A read-only Results view (`fleet.results.list`, a "Results" chip, merged in #78 on 2026-12-18 UTC; `meute results --json --limit 200` through the
   allowlist, no new setting): tested against fixtures of Meute `ec8a523` (Meute's own results fixtures, the real CLI on them) and in screen tests, with
   mutants; not run against a live fleet and not in a real Paseo. It needs Meute from `ec8a523`; the pinned commit
   `baf73a6` does not have `meute results`, so the pin has not moved and the real-Meute tests of this view need
