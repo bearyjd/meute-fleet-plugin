@@ -80,6 +80,7 @@ describe("settings screen", () => {
     const promote = find(r, "Switch")[2]!;
     expect(String(promote.props["hint"])).toMatch(/no undo/i);
     expect(String(promote.props["hint"])).toMatch(/local branch/);
+    expect(String(promote.props["hint"])).toMatch(/only for a repo with push: true in its manifest, after its review approves/);
     await act(async () => (promote.props["onValueChange"] as (v: boolean) => void)(true));
     await press(action(r, "Save"));
     expect(h.saves[0]?.values).toMatchObject({ allowDecisions: false, allowManagedRuns: false, allowPromote: true });

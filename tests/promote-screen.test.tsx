@@ -101,7 +101,7 @@ describe("promote panel", () => {
     expect(buttons()).toEqual(["Promote to ticket…"]);
     await press("Promote to ticket…");
     expect(h.sent).toHaveLength(0);
-    for (const phrase of ["ticket file", "weekly run", "local branch", "Nothing is pushed", "no undo", "two tickets"]) expect(text()).toContain(phrase);
+    for (const phrase of ["ticket file", "weekly run", "local branch", "Nothing is pushed unless", "push: true", "draft pull request", "never merges", "no undo", "two tickets"]) expect(text()).toContain(phrase);
     const confirm = pressables().find((n) => n.props["accessibilityLabel"] === "Confirm promote")!;
     await act(async () => {
       (confirm.props["onPress"] as () => void)();

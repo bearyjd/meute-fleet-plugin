@@ -309,10 +309,15 @@ describe("the RPC is read-only and gated by no write switch", () => {
   });
 });
 
-// Never a silent skip: a Meute older than ec8a523 (CI pins baf73a6) has no `meute results`, and the title says so.
+// Never a silent skip: a Meute older than ec8a523 (CI pinned baf73a6 until the pin moved to ec8a523) has no `meute results`, and the title says so.
 const found = realMeuteSource();
 const real = "skip" in found || existsSync(join(found.source, "lib", "results.py")) ? found
   : { skip: "MEUTE_SOURCE_DIR has no lib/results.py (a Meute older than ec8a523)" };
+
+// In CI the pin has `meute results`, so a MEUTE_SOURCE_DIR without it is a broken pin and must fail, not skip.
+if (process.env["CI"] === "true" && "skip" in real && !real.skip.includes("is unset")) {
+  it("CI's pinned Meute has `meute results`", () => { throw new Error(`CI must run the real results tests: ${real.skip}`); });
+}
 
 describe.skipIf("skip" in real)(`results against the real meute CLI ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
   const dirs: string[] = [];

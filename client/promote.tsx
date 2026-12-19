@@ -93,7 +93,7 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted }: Props) {
         {summary}
         <Text style={{ color: theme.colors.statusWarning }}>
           This writes a ticket into Meute&apos;s ticket file. Meute&apos;s weekly run will later try to draft a fix on a local branch, using the
-          Claude subscription. Nothing is pushed. Meute has no undo, and promoting the same finding twice makes two tickets.
+          Claude subscription. Nothing is pushed unless Meute's manifest sets push: true for the repo; then, after its review approves, Meute pushes the branch and opens a draft pull request. It never merges. Meute has no undo, and promoting the same finding twice makes two tickets.
         </Text>
         <View style={row}>
           <ActionButton theme={theme} label="Confirm promote" onPress={() => void submit(request, title)} />

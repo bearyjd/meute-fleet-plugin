@@ -8,7 +8,7 @@ There are no tagged releases and versions are not assigned (see [CHANGELOG.md](.
 Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a findings inbox
 with state, severity and repo filters; a finding view; readiness; health and run status; a Settings chip on the Fleet screen (the same form as Settings > Plugins > Meute Fleet) and a "Meute Fleet: open settings" Command Center item; and optional, off-by-default
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
-2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.22.0` (loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; the SDK dependency is 0.21.6, for which no load test in a real Paseo is recorded) and is tested against Meute `baf73a6`.
+2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.22.0` (loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; the SDK dependency is 0.21.6, for which no load test in a real Paseo is recorded) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`; the install steps, restart test and load tests were not re-run at it).
 
 ## In progress / in review (not released)
 
@@ -39,18 +39,17 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   worked when they used it in their own Paseo; the Paseo version, which entry it fixed and whether the banner cleared were not
   recorded, so there is no recorded load test.
 
-- Promote a finding to a ticket (`fleet.finding.promote`, behind `allowPromote`, merged in #75 on 2026-12-17 UTC): tested against a real copy of Meute `baf73a6`
+- Promote a finding to a ticket (`fleet.finding.promote`, behind `allowPromote`, merged in #75 on 2026-12-17 UTC): tested against a real copy of Meute `baf73a6` (and again at `ec8a523` when the pin moved)
   and in screen tests, with mutants; not run in a real Paseo. Meute's promote has no request key or expected revision,
   so a second writer can still create a duplicate ticket (README, Known limits; docs/proposals/promote.md). What happens to a ticket afterwards
-  is only what the Results view below shows: at the pinned commit Meute has no linkage from a ticket to a run, a branch or a
-  review, and its review and publish phases are not built there. They are merged on Meute's `main` (#123 to #125), and nothing
-  recorded here has run them against a live fleet.
+  is only what the Results view below shows: Meute's review and publish stages (#123 to #125) are in the pinned commit `ec8a523`: it pushes a branch and opens a
+  draft pull request only for a repo whose manifest sets `push: true`, after its own review approves, and never merges. Nothing
+  recorded here has run them against a live fleet. (At the earlier pin `baf73a6` they did not exist.)
 
 - A read-only Results view (`fleet.results.list`, a "Results" chip, merged in #78 on 2026-12-18 UTC; `meute results --json --limit 200` through the
   allowlist, no new setting): tested against fixtures of Meute `ec8a523` (Meute's own results fixtures, the real CLI on them) and in screen tests, with
-  mutants; not run against a live fleet and not in a real Paseo. It needs Meute from `ec8a523`; the pinned commit
-  `baf73a6` does not have `meute results`, so the pin has not moved and the real-Meute tests of this view need
-  `MEUTE_SOURCE_DIR` at `ec8a523` or later. The PR is shown as text, not a link. Source: README, Results.
+  mutants; not run against a live fleet and not in a real Paseo. It needs Meute from `ec8a523`; the pin moved from `baf73a6`, which does not have `meute results`, to `ec8a523` so
+  the real-Meute tests of this view now run in CI (they were skipped there until then). The PR is shown as text, not a link. Source: README, Results.
 
 ## Planned / open
 
@@ -58,7 +57,7 @@ Known limits to fix or accept (source: README, Known limits):
 
 - **Scan health could read healthy** when Meute's `scan:` section is configured but has never succeeded, because the
   plugin's private HOME has no timer unit. [bearyjd/meute#92](https://github.com/bearyjd/meute/issues/92) is closed
-  (Meute #108, in the pinned `baf73a6`); not exercised through the plugin against a configured scan, and an older
+  (Meute #108, in `baf73a6` and so in the pinned `ec8a523`); not exercised through the plugin against a configured scan, and an older
   Meute still behaves the old way. Source: README known limit 6, meute#92.
 - Client rough edges: polling pauses while another route covers the screen only when the sidebar item reports it, and that is unverified in a real Paseo (#70, merged); the
   managed run and budget actions show one message for every thrown error; a stale Health headline keeps its text;
@@ -68,7 +67,7 @@ Known limits to fix or accept (source: README, Known limits):
 - The plugin shows one Meute checkout per configured host, and decides one finding at a time. Claim and run
   control are not in the plugin (a later decision, none made); promote is, behind its own setting (see below). Source: WHY.md "What it does not do yet",
   docs/proposals/dismiss-resolve.md.
-- Meute commits other than `baf73a6` are untested; moving the pin has been its own pull request each time (#32). The install steps were last run at `bda9141` and not at `baf73a6`.
+- Meute commits other than `ec8a523` are untested; moving the pin has been its own pull request each time (#32). The install steps were last run at `bda9141` and not at `baf73a6` or `ec8a523`.
   Source: INSTALL.md, README.
 
 Not yet verified anywhere (source: owner's status; README and INSTALL say the same where noted):

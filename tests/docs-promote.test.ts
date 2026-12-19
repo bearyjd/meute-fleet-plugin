@@ -32,7 +32,7 @@ describe("promote is documented as what it is", () => {
     ["indeterminate has no retry button", /"Indeterminate" has no retry button/],
     ["a second writer can duplicate", /Known limit: a second writer/],
     ["not run in a real Paseo", /Not run in a real Paseo/],
-    ["nothing is pushed at the tested commit", /at the tested commit nothing is pushed/],
+    ["pushes only for push: true, after review, never merges", /at the tested commit Meute pushes it only for a repo whose manifest sets `push: true`[\s\S]*after\s+its own review approves[\s\S]*never merges/],
   ])("says: %s", (_label, pattern) => expect(section).toMatch(pattern));
   it("does not claim a result view, a verdict or a pull request", () => {
     expect(section).not.toMatch(/verified in a real Paseo|shows the (draft|result|verdict)|pull request URL is shown/i);

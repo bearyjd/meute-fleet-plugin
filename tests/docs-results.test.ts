@@ -44,7 +44,7 @@ describe("Results is documented as what it is", () => {
     ["not tested against a live fleet", /\*\*Not tested against a live fleet\*\*/],
     ["not run in a real Paseo", /not through a real Paseo|not\s+in a real Paseo/],
     ["needs Meute from ec8a523", /Meute from `ec8a523`, which includes Meute #125/],
-    ["CI does not run the real-CLI tests", /CI pins `baf73a6`, which has no `meute results`\) those tests are reported as skipped/],
+    ["CI does not run the real-CLI tests", /such as `baf73a6`, the CI pin before it moved to `ec8a523`\) those tests are reported as skipped[\s\S]*in CI[\s\S]*fails the run instead; CI now runs them/],
   ])("says: %s", (_label, pattern) => expect(section + " " + README).toMatch(pattern));
   it("uses the exact strings the screen shows", () => {
     expect(section).toContain(EMPTY_RESULTS.replace(/\.$/, ""));
@@ -65,7 +65,7 @@ describe("Results is documented as what it is", () => {
   });
   it("the changelog and roadmap name the snapshot and the missing pin", () => {
     expect(flat(read("CHANGELOG.md"))).toMatch(/checks snapshot[\s\S]*not live CI/);
-    expect(flat(read("docs/ROADMAP.md"))).toMatch(/the pinned commit\s+`baf73a6` does not have `meute results`/);
+    expect(flat(read("docs/ROADMAP.md"))).toMatch(/the pin moved from `baf73a6`, which does not have `meute results`, to `ec8a523`/);
   });
   it("is a numbered known limit", () => {
     expect(read("README.md")).toMatch(/^17\. \*\*Results are only as current as Meute's files, and were tested on fixtures/m);

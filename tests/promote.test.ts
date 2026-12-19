@@ -115,7 +115,7 @@ describe("the setting reaches the list and the RPC through the plugin entry", ()
 describe("what is sent, and what is checked first", () => {
   it("sends exactly promote <report> -f <n>, hostile-looking values impossible, and no title", async () => {
     box = makeSandbox(stub(`${TICKET}; ${WIRED}`));
-    expect(await promote(enabled(box.config), request())).toMatchObject({ ok: true, data: { outcome: "recorded", ticketId: "SA-1", unpicked: false } });
+    expect(await promote(enabled(box.config), request())).toMatchObject({ ok: true, data: { outcome: "recorded", ticketId: "SA-1", unpicked: false, message: expect.stringContaining("only if its manifest sets push: true") } });
     expect(promoteCalls(box)).toEqual([["promote", "sample/audit-2026-11-20", "-f", "2"]]);
   });
 

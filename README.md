@@ -6,7 +6,7 @@ An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https:
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, all off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
-Tested against Meute commit `baf73a6` (the pin in CI and in `scripts/load-test.sh`; other commits are untested here). The one exception is the read-only [Results](#results-read-only) section, which needs `meute results` (in Meute from `ec8a523`) and was tested against fixtures of `ec8a523` only, not a live fleet.
+Tested against Meute commit `ec8a523` (the pin in CI and in `scripts/load-test.sh`, moved from `baf73a6`; other commits are untested here). At `ec8a523` the plugin's full test run was repeated; the install steps, the restart test and the load tests were not, and their records below name the older commits they ran at. The read-only [Results](#results-read-only) section was tested against fixtures of `ec8a523` only, not a live fleet.
 Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18.1, never loaded on 0.17.x; details under
 [Load into a LOCAL dev Paseo](#load-into-a-local-dev-paseo).
 
@@ -30,7 +30,7 @@ Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18
   daemon can use it, and triage and community tasks feed other people's issue and pull request text into reports.
 - **No separate-user or group layout.** An earlier draft proposed a separate operator user reading the fleet's
   data through a group (`state/`, `reports/` group-readable). That cannot work: meute sets `umask 077`
-  (`bin/meute:122`, `bin/run.sh:54`) and adds no group bits, so every report and state file it writes is 0600 and a
+  (`bin/meute:132`, `bin/run.sh:54`) and adds no group bits, so every report and state file it writes is 0600 and a
   second uid sees every section as `unavailable`.
 - **A paired device is the operator.** Paseo gives plugins no caller identity: every client with
   `daemon.manage` can call these RPCs and can already install plugins (arbitrary code as the daemon user).
@@ -47,7 +47,7 @@ Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded only on 0.18
   inbox, but a ticket is later acted on by Meute's own unattended, quota-spending tier that writes code on a local
   branch, from a prompt that contains text taken from the report (which can be attacker-influenced, for example in a
   repo you audit). Meute's promote is the human gate for that; with this switch on, a paired device is that human. Any
-  client with `daemon.manage` can turn the switch on and promote, and nothing is pushed by Meute at the tested commit.
+  client with `daemon.manage` can turn the switch on and promote, and Meute (at the tested commit) pushes a branch and opens a draft pull request only for a repo whose manifest sets `push: true`, after its review approves.
 - **The "Fix permissions" button is not behind a setting.** When the plugin refuses with `Unsafe configuration: ...
   writable by group or others` for the binary, MEUTE_ROOT or an entry of the code tree, and the entry belongs to the
   daemon user, the screen offers a button that removes the group and other write bits there (`fleet.permissions.fix`,
@@ -143,7 +143,7 @@ the screen says so and shows nothing.
 - **What was tested, and what was not.** Tested against fixtures of Meute `ec8a523`: Meute's own `tests/fixtures/results/` input files and documented
   output (copied to `tests/fixtures/meute-results/`), and the real `meute results --json` output on them (captured to
   `tests/fixtures/captured/results.json`). With `MEUTE_SOURCE_DIR` set to a Meute from `ec8a523` or later, `tests/results.test.ts` runs that real CLI through the plugin
-  against those files and checks that nothing in the Meute root changed; with an older Meute (CI pins `baf73a6`, which has no `meute results`) those tests are reported as skipped with that reason, so CI does not run them. The screen is tested with react-test-renderer, not
+  against those files and checks that nothing in the Meute root changed; with an older Meute (such as `baf73a6`, the CI pin before it moved to `ec8a523`) those tests are reported as skipped with that reason, and in CI (`CI=true`) a pinned Meute without `meute results` fails the run instead; CI now runs them. The screen is tested with react-test-renderer, not
   in a real Paseo. **Not tested against a live fleet**: no real ticket, review or draft PR was read, and `meute results`
   has not been run on any real `state/`. What a real run writes into `state/stages`, `state/prs` and `state/log` is taken
   from Meute's documentation and fixtures. Whether the verdict, reviewed commit and PR match what Meute really did on GitHub is not checked: the plugin
@@ -191,7 +191,7 @@ count) and what it cannot fix, with the reason, so you know what to do by hand o
 ## Managed run controls (off by default)
 
 **This needs a Meute build that has the managed API. It is in Meute's main branch from `1efd82c` (Meute pull request
-#94), and the Meute commit this plugin's tests run against, `baf73a6`, includes it.** On an older Meute the section reports that managed controls are not available. What was observed: the plugin's real-Meute tests passed at `baf73a6`; the managed API was read only through its session and run-list calls, with a read-only token, on one real host running Meute `7c49d37`; the weekly-budget read (read token, nothing changed) answered on the live host running `8b676fa` with fields the plugin's schema accepts, and in a throwaway container at `8b676fa` the plugin's `readBudget` and `setBudget` were run against a real Meute (read and set, a stale `expect` refused, a read-only token refused, no `repos.local.yaml` reported as unwritable; the same container also ran a short start, stop and reconcile smoke again, by direct socket calls, not through this plugin's code), which also showed that Meute does not gate a budget change on `state/fleet-writes.enabled`: with that file removed a set still went through. Not exercised: the plugin's RPC and UI layers against that Meute, a real `claude`, and a cap blocking a start; an earlier real-systemd container check covered Meute `8932353`. Start, stop and reconcile were run against a real Meute at `7c49d37` in a throwaway systemd container, by direct calls to its socket with a stub in place of the agent: not through this plugin's code and never on the live fleet. In that run a start while another run was still running was accepted and then ended `finished` with exit code 11 (the fleet lock) instead of being refused; in the same run, the `fleet-held` refusal was seen only for an unconfirmed stop, never for a run that was still running. Since Meute #102 (in `592efcf`) a start while a managed run is launching or running is refused with 409 `run-active`; that was seen in a throwaway container on #102's branch commits, by direct calls, not through this plugin and not on the live fleet, and the plugin's own tests only map the code against a fake Meute.
+#94), and the Meute commit this plugin's tests run against, `ec8a523`, includes it.** On an older Meute the section reports that managed controls are not available. What was observed: the plugin's real-Meute tests passed at `baf73a6` (and again at `ec8a523` after the pin moved, which did not re-run any of the observations below); the managed API was read only through its session and run-list calls, with a read-only token, on one real host running Meute `7c49d37`; the weekly-budget read (read token, nothing changed) answered on the live host running `8b676fa` with fields the plugin's schema accepts, and in a throwaway container at `8b676fa` the plugin's `readBudget` and `setBudget` were run against a real Meute (read and set, a stale `expect` refused, a read-only token refused, no `repos.local.yaml` reported as unwritable; the same container also ran a short start, stop and reconcile smoke again, by direct socket calls, not through this plugin's code), which also showed that Meute does not gate a budget change on `state/fleet-writes.enabled`: with that file removed a set still went through. Not exercised: the plugin's RPC and UI layers against that Meute, a real `claude`, and a cap blocking a start; an earlier real-systemd container check covered Meute `8932353`. Start, stop and reconcile were run against a real Meute at `7c49d37` in a throwaway systemd container, by direct calls to its socket with a stub in place of the agent: not through this plugin's code and never on the live fleet. In that run a start while another run was still running was accepted and then ended `finished` with exit code 11 (the fleet lock) instead of being refused; in the same run, the `fleet-held` refusal was seen only for an unconfirmed stop, never for a run that was still running. Since Meute #102 (in `592efcf`) a start while a managed run is launching or running is refused with 409 `run-active`; that was seen in a throwaway container on #102's branch commits, by direct calls, not through this plugin and not on the live fleet, and the plugin's own tests only map the code against a fake Meute.
 
 Turn on "Allow managed run controls" in the settings. The setting is checked on every call, the list included. While
 it is off the four managed RPCs answer `disabled` before anything else happens: the connection file with the token is
@@ -279,7 +279,9 @@ Turn on "Allow promoting findings to tickets" (`allowPromote`) in the settings. 
 "Promote to ticket…" on its screen, with a confirmation that says what follows. Promoting runs `meute promote <report> -f
 <n>`: Meute writes a specced ticket to `state/tickets.yaml` and marks the finding `actioned` ("promoted -> SA-1").
 Meute's own weekly run may later draft a fix on a local branch `meute/<task>-<date>`, using the Claude subscription;
-at the tested commit nothing is pushed (its review and publish phases are not built). The plugin does not run that
+at the tested commit Meute pushes it only for a repo whose manifest sets `push: true` (the default is off), and then only after
+its own review approves the branch with cited test evidence: it pushes the branch and opens a draft pull request, and never merges
+(`lib/manifest.py` push, `lib/stage_run.sh`, `lib/publish.sh` at `ec8a523`). The plugin never pushes, and does not run that
 draft, start it, or show its result.
 
 - **Meute's promote has no `--request-key`, no `--expected-revision` and no `--json`**, answers on stderr, and is not
@@ -294,7 +296,7 @@ draft, start it, or show its result.
   read as "nothing written" unless its message is one of Meute's own refusals made before any write: a run holds the lock
   (the answer is "try again", the only one that offers it), a GitHub triage report, the in-flight cap, no such finding or
   report, or a ticket that could not be written (the repo may not be enrolled). The messages are matched against a fixed
-  table pinned to `baf73a6`; an unknown message is "indeterminate". Meute's text is never shown, only the plugin's own.
+  table pinned to `ec8a523` (the wording was the same at `baf73a6`); an unknown message is "indeterminate". Meute's text is never shown, only the plugin's own.
 - **"Indeterminate" has no retry button**: a blind retry could make a second ticket. The text says to check
   `state/tickets.yaml` on the Meute host. A timeout or a lost reply reads the same way.
 - If no task in the repo consumes tickets, Meute warns that the ticket will "sit unpicked"; the plugin says so.
@@ -364,7 +366,7 @@ unreachable; `tests/runner.test.ts` enumerates them.
     site-packages `.pth` files, `~/.gitconfig`). `XDG_CONFIG_HOME`, `XDG_DATA_HOME` and `XDG_CACHE_HOME` point
     inside it. meute's health reads HOME only for the install time of `meute-daily.timer` and, when the manifest
     configures a scan, of `meute-scan.timer`, falling back to the time `install-timers` wrote to `state/timers-armed`
-    (`_health_armed` in `lib/health.sh`, at `baf73a6`).
+    (`_health_armed` in `lib/health.sh`, at `ec8a523`; unchanged since `baf73a6`).
   - `PYTHONNOUSERSITE=1`, `PYTHONDONTWRITEBYTECODE=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`
     (readiness strips `GIT_*` for its own git calls, so there the private HOME is what keeps a user gitconfig out).
   - `XDG_RUNTIME_DIR` only while, at that call, it is a directory owned by the daemon user with no group/other
@@ -425,7 +427,7 @@ python3 scripts/mutation-check.py   # mutants of the guards, each run against th
 ```
 
 `tests/fixtures/captured/` holds real Meute output: `findings --all --json` (captured at bda9141, re-captured at 592efcf and again at baf73a6 from the fixture root, byte-identical both times); `readiness validate`
-ready/pending/invalid and `health` from 2840bdb, not recaptured (the readiness and health files did not change between bda9141 and c75bb4a; files health sources changed only in functions it does not call, and `meute health` gave the same output at both commits on the fixture root; no health or readiness file changed between c75bb4a and 7c49d37, but `meute health` was not re-run at 7c49d37; between 7c49d37 and 8b676fa neither `lib/readiness.py` nor `lib/health.sh` changed, but `lib/manifest.py`, which both load, gained the budget show and set commands and now imports `lib/budget.py`; the readiness and health fixtures were not recaptured or re-run at 8b676fa, so that dependency is untested here; between 8b676fa and 592efcf `lib/doctor.sh` and `lib/managed_runs.py` changed and neither `lib/health.sh` nor `lib/readiness.py` did; between 592efcf and baf73a6 `lib/health.sh` did change, and the health and readiness fixtures were not recaptured, so only the plugin's tests against that Meute cover them). `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
+ready/pending/invalid and `health` from 2840bdb, not recaptured (the readiness and health files did not change between bda9141 and c75bb4a; files health sources changed only in functions it does not call, and `meute health` gave the same output at both commits on the fixture root; no health or readiness file changed between c75bb4a and 7c49d37, but `meute health` was not re-run at 7c49d37; between 7c49d37 and 8b676fa neither `lib/readiness.py` nor `lib/health.sh` changed, but `lib/manifest.py`, which both load, gained the budget show and set commands and now imports `lib/budget.py`; the readiness and health fixtures were not recaptured or re-run at 8b676fa, so that dependency is untested here; between 8b676fa and 592efcf `lib/doctor.sh` and `lib/managed_runs.py` changed and neither `lib/health.sh` nor `lib/readiness.py` did; between 592efcf and baf73a6 `lib/health.sh` did change, and the health and readiness fixtures were not recaptured, so only the plugin's tests against that Meute cover them; at `ec8a523` they were not recaptured either, and the plugin's tests against that Meute passed). `tests/fixtures/meute-root/` is a Meute layout (reports plus state) that tests copy to
 a temp dir, run every read RPC against, and hash (path, mode, size, mtime in ns, content, link count) before and after. The
 proof also hashes ctime and inode (so xattr, chmod round trips and restored-mtime rewrites show), the root's parent
 and a sibling directory, flags top-level entries added to the temp dirs (`os.tmpdir()` and `/tmp`) and any file in
@@ -443,7 +445,7 @@ under `FLEET_TEST_TMPDIR` and gives each mutant a throwaway HOME outside the tes
 tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are reported as skipped with the reason,
 and a set but unusable value fails.
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute baf73a6.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute ec8a523 (`MEUTE_SOURCE_DIR`).
 The mutation check runs separately in `.github/workflows/mutation.yml` (manual, nightly, and on pull requests that touch code, tests, the manifests, README, OVERVIEW, the mutation scripts or the workflow itself; the list is in the workflow), in 10 shards via `--shard i/n`. The managed tests bind a real Unix socket, whose path is limited to about
 107 bytes, so CI sets `FLEET_TEST_TMPDIR` to a short directory, and so should you when the checkout path is long. The
 mutation check needs the same: set it to a short directory such as `~/m`. The check runs the unmutated suite first and stops if
@@ -604,8 +606,8 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     steps. A second operator using `meute web` or the CLI at the same moment can create a second ticket for the same
     finding. After an unclear answer (timeout, lost reply, exit 1 with a ticket line, an unknown message) there is no
     retry, and the plugin cannot tell whether a ticket exists: look in `state/tickets.yaml` on the Meute host. The
-    refusal table matches Meute's wording at `baf73a6`. The plugin shows nothing about what happens to a ticket later: at
-    that commit Meute links no ticket to a run, a branch or a review, and its review and publish phases are not built.
+    refusal table matches Meute's wording at `ec8a523` (checked against `bin/meute`, and the real-Meute promote tests pass there). The plugin shows nothing about what happens to a ticket later: Meute's
+    review and publish stages exist at that commit and the Results view reads what they record, but it was not run against a live fleet.
 17. **Results are only as current as Meute's files, and were tested on fixtures (medium)**: the Results view shows what
     `meute results` read from `state/stages`, `state/prs` and `state/log`; the checks value is a snapshot from when the PR
     was opened, not live CI, and only a Meute from `ec8a523` has the command. It was tested against fixtures of that
