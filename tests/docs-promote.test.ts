@@ -35,13 +35,23 @@ describe("promote is documented as what it is", () => {
     ["a repeat promote writes nothing at ec8a523, two tickets at baf73a6", /At `baf73a6`\s+it was not idempotent: running it twice made two tickets[\s\S]*so a repeat writes nothing/],
     ["not run in a real Paseo", /Not run in a real Paseo/],
     ["pushes only for push: true, after review, never merges", /pushes only for a repo set up for it in its manifest: `push: true` and `review: true`[\s\S]*a publish token file[\s\S]*only\s+after its own review approves the reviewed commit[\s\S]*never merges[\s\S]*The plugin itself never pushes; Meute can, per repo/],
+    ["pushing also needs a usable default_branch, a tiers.tier3-review section and a token of 20 to 255 characters", /`runtime: host`, a `repo:` of the form owner\/name, a usable `default_branch`[\s\S]*a `tiers\.tier3-review` section in the manifest[\s\S]*one line holding 20 to 255 characters of letters, digits, `_` or `-`/],
+    ["the plugin does not run or start the draft; the Results view only reads what Meute records, fixtures only", /does not run that draft or start it; the \[Results\]\(#results-read-only\) view only reads what Meute records about it \(fixtures only, not a live fleet\)/],
+    ["the concurrent second writer was not exercised", /from reading the code[\s\S]*a concurrent second writer was not exercised/],
   ])("says: %s", (_label, pattern) => expect(section).toMatch(pattern));
   it("does not claim a result view, a verdict or a pull request", () => {
     expect(section).not.toMatch(/verified in a real Paseo|shows the (draft|result|verdict)|pull request URL is shown/i);
-    expect(README).toMatch(/shows nothing about what happens to a ticket later/);
+    expect(README).toMatch(/The Promote screen shows nothing about what happens to a ticket later/);
+    expect(section).not.toMatch(/or show its result/);
   });
   it.each(["OVERVIEW.md", "CHANGELOG.md", "docs/ROADMAP.md", "WHY.md", "INSTALL.md", "docs/proposals/promote.md"])("%s mentions it", (name) => {
     expect(read(name)).toMatch(/promot/i);
+  });
+  it("WHY.md does not say the plugin shows nothing of a promoted ticket, and names the Results view with its limits", () => {
+    const why = flat(read("WHY.md"));
+    expect(why).not.toMatch(/Scratch branches and drafts are not shown/);
+    expect(why).toMatch(/The Promote screen does not show what becomes of the ticket afterwards[\s\S]*the Results view shows what Meute records about it, tested against fixtures only/);
+    expect(why).toMatch(/A read-only Results view shows[\s\S]*draft pull request \(as text to copy\)[\s\S]*tested against fixtures only, not a live fleet/);
   });
   it("the changelog and roadmap do not say it ran in a real Paseo", () => {
     expect(flat(read("CHANGELOG.md"))).toMatch(/Not run in a real Paseo\. Design: docs\/proposals\/promote\.md/);

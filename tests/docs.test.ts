@@ -31,7 +31,7 @@ const { health } = await import("../server/fleet");
 const { runAllowlisted } = await import("../server/runner");
 const { checkCodeTree, MAX_TREE_ENTRIES } = await import("../server/tree");
 const { fleetSettings } = await import("../shared/settings");
-const { assertPrivateTestHome, assertTestHome, makeFixtureRoot, makeSandbox, realMeuteSource, testRoot } = await import("./helpers");
+const { assertPrivateTestHome, assertTestHome, makeFixtureRoot, makeSandbox, guardedRealMeute, testRoot } = await import("./helpers");
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (name: string) => readFileSync(join(ROOT, name), "utf8");
@@ -102,7 +102,7 @@ describe("deployment prerequisites are stated at the top (README and OVERVIEW)",
     expect(flat(README)).toMatch(/umask 077` \(`bin\/meute:132`, `bin\/run\.sh:54`\)/);
   });
 
-  const real = realMeuteSource();
+  const real = guardedRealMeute("docs");
   it.skipIf("skip" in real)(`the cited meute lines say what the README says ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
     const source = (real as { source: string }).source;
     expect(readFileSync(join(source, "bin/meute"), "utf8").split("\n")[131]).toMatch(/^umask 077$/);

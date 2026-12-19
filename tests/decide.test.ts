@@ -11,7 +11,7 @@ import { decide, listFindings } from "../server/fleet";
 import { runAllowlisted } from "../server/runner";
 import type { FleetConfig } from "../server/config";
 import { decisionProblem, type DecisionRequest } from "../shared/decisions";
-import { copyRealMeute, makeSandbox, realMeuteSource, RECORD_ARGS, type Sandbox } from "./helpers";
+import { copyRealMeute, makeSandbox, guardedRealMeute, RECORD_ARGS, type Sandbox } from "./helpers";
 
 const ID = "sample/audit-2026-11-20#1";
 const REV = "r1:absent";
@@ -157,7 +157,7 @@ function contents(root: string, rel = "", out = new Map<string, string>()): Map<
 const changed = (before: Map<string, string>, after: Map<string, string>) =>
   [...new Set([...before.keys(), ...after.keys()])].filter((path) => before.get(path) !== after.get(path)).sort();
 
-const real = realMeuteSource();
+const real = guardedRealMeute("decide");
 
 describe.skipIf("skip" in real)(`decisions against the real meute CLI ${"skip" in real ? `[SKIPPED: ${real.skip}]` : ""}`, () => {
   const dirs: string[] = [];

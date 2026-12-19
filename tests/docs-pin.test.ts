@@ -4,8 +4,9 @@
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
-import { ciSkipProblem } from "./helpers";
+import { afterEach, describe, expect, it } from "vitest";
+import { readdirSync } from "node:fs";
+import { ciSkipProblem, guardedRealMeute } from "./helpers";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
@@ -31,6 +32,20 @@ describe("the pinned Meute commit", () => {
   });
 });
 
+describe("the other documents name the same pin", () => {
+  const sha = pinOf("scripts/load-test.sh", /^MEUTE_SHA=([0-9a-f]{40})$/m);
+  const flat = (text: string) => text.replace(/\s+/g, " ");
+  it("INSTALL.md checks out the full pinned sha", () => {
+    expect(read("INSTALL.md")).toContain(`git checkout ${sha}`);
+  });
+  it("OVERVIEW.md says it was tested against Meute by the 7-character sha", () => {
+    expect(flat(read("OVERVIEW.md"))).toContain(`tested against Meute \`${sha.slice(0, 7)}\``);
+  });
+  it("docs/ROADMAP.md says it is tested against Meute by the 7-character sha", () => {
+    expect(flat(read("docs/ROADMAP.md"))).toContain(`is tested against Meute \`${sha.slice(0, 7)}\``);
+  });
+});
+
 describe("a skipped real-Meute suite", () => {
   const unset = { skip: "MEUTE_SOURCE_DIR is unset" };
   it("fails in CI, whether the directory is unset or lacks a command", () => {
@@ -41,5 +56,50 @@ describe("a skipped real-Meute suite", () => {
     expect(ciSkipProblem({}, unset)).toBeUndefined();
     expect(ciSkipProblem({ CI: "false" }, unset)).toBeUndefined();
     expect(ciSkipProblem({ CI: "true" }, { source: "/x" })).toBeUndefined();
+  });
+});
+
+describe("every real-Meute suite goes through the CI guard", () => {
+  const saved = process.env["MEUTE_SOURCE_DIR"];
+  const registered: string[] = [];
+  const guard = (env: Record<string, string | undefined>, feature?: Parameters<typeof guardedRealMeute>[1]) => {
+    registered.length = 0;
+    return guardedRealMeute("probe", feature, env, (name) => registered.push(name));
+  };
+  afterEach(() => {
+    if (saved === undefined) delete process.env["MEUTE_SOURCE_DIR"]; else process.env["MEUTE_SOURCE_DIR"] = saved;
+  });
+  it("registers a failing test under CI=true when MEUTE_SOURCE_DIR is unset, and none elsewhere", () => {
+    delete process.env["MEUTE_SOURCE_DIR"];
+    expect(guard({ CI: "true" })).toEqual({ skip: "MEUTE_SOURCE_DIR is unset" });
+    expect(registered).toEqual(["CI runs the real-Meute tests: probe"]);
+    expect(guard({})).toEqual({ skip: "MEUTE_SOURCE_DIR is unset" });
+    expect(registered).toEqual([]);
+  });
+  it("treats a checkout without the feature as a skip: named locally, registered failing in CI", () => {
+    process.env["MEUTE_SOURCE_DIR"] = ROOT;
+    // ROOT has no bin/meute, so realMeuteSource refuses it loudly; use a real-looking checkout only when one is given.
+    expect(() => guard({ CI: "true" })).toThrow(/is missing/);
+    const source = saved;
+    if (source === undefined || source === "") return;
+    process.env["MEUTE_SOURCE_DIR"] = source;
+    const feature = { file: "bin/meute", text: "no such text in any Meute \u0001", skip: "lacks the feature" };
+    expect(guard({}, feature)).toEqual({ skip: "lacks the feature" });
+    expect(registered).toEqual([]);
+    expect(guard({ CI: "true" }, feature)).toEqual({ skip: "lacks the feature" });
+    expect(registered).toEqual(["CI runs the real-Meute tests: probe"]);
+    expect(guard({ CI: "true" }, { ...feature, text: "cmd_promote" })).toEqual({ source });
+    expect(registered).toEqual([]);
+  });
+  it.each(["code-tree", "decide", "docs", "health-signal", "numbering-diff", "promote", "readonly-proof", "results"])("tests/%s.test.ts goes through guardedRealMeute", (name) => {
+    const text = read(`tests/${name}.test.ts`);
+    expect(text).toMatch(/^\s*(const real = )?guardedRealMeute\(/m);
+    // numbering-diff reads the source inside its oracle, after the guard at the top of the file.
+    if (name !== "numbering-diff") expect(text).not.toMatch(/=\s*realMeuteSource\(\)/);
+  });
+  it("no other test file calls realMeuteSource", () => {
+    const others = readdirSync(join(ROOT, "tests")).filter((name) => name.endsWith(".test.ts") && !name.startsWith("docs-")
+      && /\brealMeuteSource\(/.test(read(`tests/${name}`)));
+    expect(others).toEqual(["numbering-diff.test.ts"]);
   });
 });
