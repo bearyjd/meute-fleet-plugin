@@ -17,12 +17,12 @@ new problems:
 
 ## How it is addressed
 
-Two pieces, with separate jobs. This describes Meute at commit `baf73a6`, which the plugin is tested against. A run is refused when a managed run holds the fleet (`bin/run.sh` exits 18) in fleets that use managed mode.
+Two pieces, with separate jobs. This describes Meute at commit `ec8a523`, which the plugin is tested against. A run is refused when a managed run holds the fleet (`bin/run.sh` exits 18) in fleets that use managed mode.
 
 **[Meute](https://github.com/bearyjd/meute) does the work.** It takes one unit of work from a queue across your
 repositories, runs it in a separate Git worktree, and exits. Your cron or systemd timers schedule it.
 
-- Report-only audits get no editing or shell tool. Tasks that write work on a scratch branch; the runner never pushes.
+- Report-only audits get no editing or shell tool. Tasks that write work on a scratch branch; the runner does not push. Meute's publish stage (at `ec8a523`) is the one exception: only for a repo set up for it in its manifest (`push`, `review`, a publish token), after its own review approves, it pushes the branch as a draft pull request, and never merges.
   The command allowlists limit the agent but are not a sandbox.
 - A budget and quota gates can stop a run. Set them up: until you do, the Claude quota gate is a stub that limits
   nothing.

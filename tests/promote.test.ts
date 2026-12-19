@@ -115,7 +115,7 @@ describe("the setting reaches the list and the RPC through the plugin entry", ()
 describe("what is sent, and what is checked first", () => {
   it("sends exactly promote <report> -f <n>, hostile-looking values impossible, and no title", async () => {
     box = makeSandbox(stub(`${TICKET}; ${WIRED}`));
-    expect(await promote(enabled(box.config), request())).toMatchObject({ ok: true, data: { outcome: "recorded", ticketId: "SA-1", unpicked: false } });
+    expect(await promote(enabled(box.config), request())).toMatchObject({ ok: true, data: { outcome: "recorded", ticketId: "SA-1", unpicked: false, message: expect.stringContaining("only for a repo set up for that in its manifest, after its review approves, and never merges") } });
     expect(promoteCalls(box)).toEqual([["promote", "sample/audit-2026-11-20", "-f", "2"]]);
   });
 
@@ -314,6 +314,25 @@ describe.skipIf("skip" in real)(`promotion against the real meute CLI ${"skip" i
     expect(changed(written, contents(root))).toEqual([]);
     // The tree still passes the guards after a write.
     expect(await checkExecutable(config)).toEqual({ ok: true });
+  });
+
+  it("Meute's own repeat check (reached directly: the plugin's stale check always answers first): one ticket, the second reply has no ticket line and reads as indeterminate", async () => {
+    const { root, config } = setup();
+    const { revision } = await find(config, ID);
+    expect(await promote(config, request({ expectedRevision: revision }))).toMatchObject({ ok: true, data: { outcome: "recorded", ticketId: "SA-1" } });
+    const written = contents(root);
+    // The plugin never gets this far on a repeat (the finding is actioned, so it answers "stale"); ask Meute itself.
+    const again = await runAllowlisted(config, "promote_ticket", { id: "sample/audit-2026-11-20", finding: "2" });
+    expect(again).toMatchObject({ ok: true, exitCode: 0 });
+    if (!again.ok) return;
+    expect(again.stderr).toMatch(/^meute: finding 2 of sample\/audit-2026-11-20 is already promoted to SA-1; nothing written$/m);
+    expect(again.stderr).not.toMatch(/ticket SA-[0-9]+ written/);
+    expect(changed(written, contents(root))).toEqual([]);
+    expect(readFileSync(join(root, "state/tickets.yaml"), "utf8").match(/id: SA-/g)).toHaveLength(1);
+    // What the plugin would make of that reply: no ticket line, so never "recorded" (stub test below pins it too).
+    box = makeSandbox(stub('echo "meute: finding 2 of sample/audit-2026-11-20 is already promoted to SA-1; nothing written" >&2', { writes: false }));
+    expect(await promote(enabled(box.config), request())).toMatchObject({ ok: true, data: { outcome: "indeterminate" } });
+    expect((await promote(enabled(box.config), request()) as { data: { ticketId?: string } }).data.ticketId).toBeUndefined();
   });
 
   it("a repo that is not enrolled is refused and nothing is written", async () => {

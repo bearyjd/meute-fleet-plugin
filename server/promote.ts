@@ -27,7 +27,7 @@ const result = (outcome: PromoteResult["outcome"], message: string, extra: Parti
 const STALE = "This finding changed since you opened it, or is no longer new. Nothing was written. Reload and look again.";
 const INDETERMINATE = "Meute may or may not have written a ticket. Do not promote again. Check state/tickets.yaml on the Meute host.";
 
-// Meute (baf73a6) writes these to stderr, one per line, each starting with "meute: ".
+// Meute (ec8a523) writes these to stderr, one per line, each starting with "meute: ".
 const TICKET_LINE = /^meute: ticket ([A-Z0-9]{1,16}-[0-9]{1,6}) written to state\/tickets\.yaml \(specced: true\)$/m;
 const UNPICKED_LINE = /^meute: WARNING: .* has no task wired to draft specced tickets -- [A-Z0-9]{1,16}-[0-9]{1,6} will sit unpicked$/m;
 /** Exit 1 refusals made BEFORE anything is written; checked only when no ticket line was printed. */
@@ -86,7 +86,7 @@ export async function promote(config: FleetConfig, input: PromoteRequest): Promi
       const unpicked = UNPICKED_LINE.test(outcome.stderr);
       return result("recorded", unpicked
         ? "Ticket written. No task in this repo drafts tickets, so it will sit unpicked until one is added on the Meute host."
-        : "Ticket written. Meute's next weekly run may draft a fix on a local branch. Nothing is pushed.", { ticketId, unpicked });
+        : "Ticket written. Meute's next weekly run may draft a fix on a local branch. Meute pushes only for a repo set up for that in its manifest, after its review approves, and never merges.", { ticketId, unpicked });
     }
     // Exit 1: a refusal, or a failure after the write. A printed ticket line means the write happened.
     if (written) return result("indeterminate", INDETERMINATE, isTicketId(ticketId) ? { ticketId } : {});

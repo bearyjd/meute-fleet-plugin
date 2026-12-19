@@ -2,7 +2,7 @@
 // so the excerpt shown for #n must be the text meute has under #n. Differential test against
 // meute's own Python regex on a hostile corpus plus a seeded fuzz corpus.
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -24,6 +24,8 @@ function oracle(docs: readonly Buffer[]): Oracle[] {
     libDir = join(work, "lib");
     mkdirSync(libDir, { recursive: true });
     cpSync(join(real.source, "lib/report.py"), join(libDir, "report.py"));
+    // From ec8a523 report.py imports redact.py (the ticket-notes cleaner); baf73a6 has no such import.
+    if (existsSync(join(real.source, "lib/redact.py"))) cpSync(join(real.source, "lib/redact.py"), join(libDir, "redact.py"));
   }
   const run = spawnSync("python3", ["-I", "-B", join(FIXTURES, "python/numbering.py"), libDir], {
     input: JSON.stringify(docs.map((doc) => doc.toString("base64"))),

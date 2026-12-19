@@ -31,8 +31,10 @@ describe("promote is documented as what it is", () => {
     ["exit 1 is ambiguous and only a lock answer offers a retry", /exit 1 is ambiguous[\s\S]*the only one that offers it/],
     ["indeterminate has no retry button", /"Indeterminate" has no retry button/],
     ["a second writer can duplicate", /Known limit: a second writer/],
+    ["the second-writer limit is narrower since Meute #120", /Known limit: a second writer, narrower since Meute #120\.[\s\S]*a failure after the ticket is written and before the finding is marked/],
+    ["a repeat promote writes nothing at ec8a523, two tickets at baf73a6", /At `baf73a6`\s+it was not idempotent: running it twice made two tickets[\s\S]*so a repeat writes nothing/],
     ["not run in a real Paseo", /Not run in a real Paseo/],
-    ["nothing is pushed at the tested commit", /at the tested commit nothing is pushed/],
+    ["pushes only for push: true, after review, never merges", /pushes only for a repo set up for it in its manifest: `push: true` and `review: true`[\s\S]*a publish token file[\s\S]*only\s+after its own review approves the reviewed commit[\s\S]*never merges[\s\S]*The plugin itself never pushes; Meute can, per repo/],
   ])("says: %s", (_label, pattern) => expect(section).toMatch(pattern));
   it("does not claim a result view, a verdict or a pull request", () => {
     expect(section).not.toMatch(/verified in a real Paseo|shows the (draft|result|verdict)|pull request URL is shown/i);
