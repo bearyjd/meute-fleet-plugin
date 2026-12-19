@@ -406,7 +406,7 @@ MUTANTS = [
     ("promote: double press sends twice", "client/promote.tsx", "if (busy.current) return;", ""),
     ("promote: lost reply offers a retry", "client/promote.tsx", 'outcome: "indeterminate", unpicked: false,\n        message: `${describeThrown', 'outcome: "retry", unpicked: false,\n        message: `${describeThrown'),
     ("promote: settings switch not saved", "client/settings-screen.tsx", "  allowPromote: values.allowPromote === true,\n", ""),
-    ("promote: README drops the second-writer limit", "README.md", "- **Known limit: a second writer.**", "- **A second writer.**"),
+    ("promote: README drops the second-writer limit", "README.md", "- **Known limit: a second writer, narrower since Meute #120.**", "- **A second writer.**"),
     ("promote: README drops the no-retry statement", "README.md", '- **"Indeterminate" has no retry button**', '- **"Indeterminate" may be retried**'),
     ("promote: README says nothing is pushed no more", "README.md", "at the tested commit Meute pushes only for a repo set up for it in its manifest: `push: true`", "at the tested commit it pushes the branch"),
     ("promote: README drops the never-merges statement", "README.md", "as a draft pull request and never merges (`lib/manifest.py`", "as a draft pull request (`lib/manifest.py`"),
