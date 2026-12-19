@@ -1,7 +1,8 @@
 // The Meute pin: CI, the mutation workflow and the load test must name the same full commit, and the
 // README's "tested against" commit is its first 7 characters. Reverting one pin fails here.
 // Also: under CI=true a skipped real-Meute suite fails (ciSkipProblem), anywhere else it stays a named skip.
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
@@ -76,20 +77,32 @@ describe("every real-Meute suite goes through the CI guard", () => {
     expect(guard({})).toEqual({ skip: "MEUTE_SOURCE_DIR is unset" });
     expect(registered).toEqual([]);
   });
-  it("treats a checkout without the feature as a skip: named locally, registered failing in CI", () => {
+  it("refuses a directory that is not a Meute checkout, even in CI", () => {
     process.env["MEUTE_SOURCE_DIR"] = ROOT;
-    // ROOT has no bin/meute, so realMeuteSource refuses it loudly; use a real-looking checkout only when one is given.
+    // ROOT has no bin/meute, so realMeuteSource refuses it loudly.
     expect(() => guard({ CI: "true" })).toThrow(/is missing/);
-    const source = saved;
-    if (source === undefined || source === "") return;
-    process.env["MEUTE_SOURCE_DIR"] = source;
-    const feature = { file: "bin/meute", text: "no such text in any Meute \u0001", skip: "lacks the feature" };
-    expect(guard({}, feature)).toEqual({ skip: "lacks the feature" });
-    expect(registered).toEqual([]);
-    expect(guard({ CI: "true" }, feature)).toEqual({ skip: "lacks the feature" });
-    expect(registered).toEqual(["CI runs the real-Meute tests: probe"]);
-    expect(guard({ CI: "true" }, { ...feature, text: "cmd_promote" })).toEqual({ source });
-    expect(registered).toEqual([]);
+  });
+  it("with a source directory, a checkout lacking the feature is a skip and one with it is the source", () => {
+    // A tiny fake Meute, so this runs without a real one (bin/meute is all realMeuteSource needs besides jq and python3).
+    const source = mkdtempSync(join(tmpdir(), "fleet-pin-"));
+    try {
+      mkdirSync(join(source, "bin"));
+      writeFileSync(join(source, "bin/meute"), "cmd_promote() { :; }\n");
+      process.env["MEUTE_SOURCE_DIR"] = source;
+      const feature = { file: "bin/meute", text: "no such text in any Meute \u0001", skip: "lacks the feature" };
+      expect(guard({}, feature)).toEqual({ skip: "lacks the feature" });
+      expect(registered).toEqual([]);
+      expect(guard({ CI: "true" }, feature)).toEqual({ skip: "lacks the feature" });
+      expect(registered).toEqual(["CI runs the real-Meute tests: probe"]);
+      expect(guard({ CI: "true" }, { ...feature, file: "bin/absent" })).toEqual({ skip: "lacks the feature" });
+      expect(registered).toEqual(["CI runs the real-Meute tests: probe"]);
+      expect(guard({ CI: "true" }, { ...feature, text: "cmd_promote" })).toEqual({ source });
+      expect(registered).toEqual([]);
+      expect(guard({ CI: "true" })).toEqual({ source });
+      expect(registered).toEqual([]);
+    } finally {
+      rmSync(source, { recursive: true, force: true });
+    }
   });
   it.each(["code-tree", "decide", "docs", "health-signal", "numbering-diff", "promote", "readonly-proof", "results"])("tests/%s.test.ts goes through guardedRealMeute", (name) => {
     const text = read(`tests/${name}.test.ts`);

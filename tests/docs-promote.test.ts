@@ -35,7 +35,12 @@ describe("promote is documented as what it is", () => {
     ["a repeat promote writes nothing at ec8a523, two tickets at baf73a6", /At `baf73a6`\s+it was not idempotent: running it twice made two tickets[\s\S]*so a repeat writes nothing/],
     ["not run in a real Paseo", /Not run in a real Paseo/],
     ["pushes only for push: true, after review, never merges", /pushes only for a repo set up for it in its manifest: `push: true` and `review: true`[\s\S]*a publish token file[\s\S]*only\s+after its own review approves the reviewed commit[\s\S]*never merges[\s\S]*The plugin itself never pushes; Meute can, per repo/],
-    ["pushing also needs a usable default_branch, a tiers.tier3-review section and a token of 20 to 255 characters", /`runtime: host`, a `repo:` of the form owner\/name, a usable `default_branch`[\s\S]*a `tiers\.tier3-review` section in the manifest[\s\S]*one line holding 20 to 255 characters of letters, digits, `_` or `-`/],
+    ["pushing also needs a usable default_branch, a tiers.tier3-review section and a token of 20 to 255 characters", /`runtime: host`, a `repo:` of the form owner\/name, a usable `default_branch`[\s\S]*a `tiers\.tier3-review` section in the manifest[\s\S]*holding one line of 20 to 255 characters of letters, digits, `_` or `-`/],
+    ["the token file: a regular file, not a symlink, at the default or MEUTE_PUBLISH_TOKEN_FILE location, owned by the user, no group or other bits (not only mode 600)", /a publish token file: a regular file \(not a symlink\) at `~\/\.config\/meute\/publish-token` \(or where `MEUTE_PUBLISH_TOKEN_FILE` points[^)]*\), owned by the user, with no group or other permission bits \(for example mode 600\), holding one line/],
+    ["the push conditions are necessary, not a full checklist", /These are necessary conditions, not a full checklist\./],
+    ["a tier-3 build task wired for the repo", /a tier-3 build task wired for the repo \(the `review: true` marker is attached only to a task with `requires_specced_ticket` on a tier that writes code\)/],
+    ["the review runs on the other engine, so a reviewing engine must work", /a reviewing engine that works \(the review runs on the other engine, claude or codex\)/],
+    ["the recorded base commit must exist, the branch sits under the meute/ prefix, the in-flight cap applies", /a recorded base commit that exists in the repository, a branch under the `meute\/` prefix \(`policy\.branch_prefix`, `meute` by default\), and room under the tier-3 in-flight cap \(`policy\.tier3_max_in_flight`, 3 by default\)/],
     ["the plugin does not run or start the draft; the Results view only reads what Meute records, fixtures only", /does not run that draft or start it; the \[Results\]\(#results-read-only\) view only reads what Meute records about it \(fixtures only, not a live fleet\)/],
     ["the concurrent second writer was not exercised", /from reading the code[\s\S]*a concurrent second writer was not exercised/],
   ])("says: %s", (_label, pattern) => expect(section).toMatch(pattern));
@@ -52,6 +57,12 @@ describe("promote is documented as what it is", () => {
     expect(why).not.toMatch(/Scratch branches and drafts are not shown/);
     expect(why).toMatch(/The Promote screen does not show what becomes of the ticket afterwards[\s\S]*the Results view shows what Meute records about it, tested against fixtures only/);
     expect(why).toMatch(/A read-only Results view shows[\s\S]*draft pull request \(as text to copy\)[\s\S]*tested against fixtures only, not a live fleet/);
+  });
+  it("WHY.md counts the three switches and says nothing is dismissed, resolved, promoted or started without its own", () => {
+    const why = flat(read("WHY.md"));
+    expect(why).toMatch(/There are three separate switches, each off by default: dismissing and resolving findings, promoting a finding to a Meute ticket, and managed runs\./);
+    expect(why).toMatch(/the plugin dismisses, resolves, promotes and starts nothing, and each of those needs its own switch\. The one action with no switch is Fix permissions/);
+    expect(why).not.toMatch(/never promotes anything|third switch|another, separate switch|; are a second/);
   });
   it("the changelog and roadmap do not say it ran in a real Paseo", () => {
     expect(flat(read("CHANGELOG.md"))).toMatch(/Not run in a real Paseo\. Design: docs\/proposals\/promote\.md/);

@@ -19,6 +19,12 @@ on:
       - "paseo-plugin.json"
       - "README.md"
       - "OVERVIEW.md"
+      - "WHY.md"
+      - "INSTALL.md"
+      - "CHANGELOG.md"
+      - "docs/ROADMAP.md"
+      - "scripts/load-test.sh"
+      - ".github/workflows/ci.yml"
       - ".github/workflows/mutation.yml"
 
 permissions:
