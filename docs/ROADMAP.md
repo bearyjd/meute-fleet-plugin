@@ -35,9 +35,9 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
 
 - A "Fix permissions" button for the writable-by-group-or-others refusal (`fleet.permissions.fix`, merged in #73 on 2026-12-16 UTC; hard-linked files, root daemons,
   missing `/proc`, queue depth and a time budget are handled): tested on real
-  files and in screen tests, not yet run in a real Paseo or on a real Meute host; root-owned entries cannot be created by
-  the tests. The owner reported that the button worked on their host; the Paseo version, which entry it fixed and whether the
-  banner cleared were not recorded.
+  files and in screen tests; root-owned entries cannot be created by the tests. The owner reported afterwards that the button
+  worked when they used it in their own Paseo; the Paseo version, which entry it fixed and whether the banner cleared were not
+  recorded, so there is no recorded load test.
 
 - Promote a finding to a ticket (`fleet.finding.promote`, behind `allowPromote`, merged in #75 on 2026-12-17 UTC): tested against a real copy of Meute `baf73a6`
   and in screen tests, with mutants; not run in a real Paseo. Meute's promote has no request key or expected revision,
