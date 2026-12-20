@@ -1,7 +1,7 @@
 # meute-fleet: Paseo plugin for Meute
 
 An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x to 0.22.x
-(`requirements.paseo: ">=0.17.0 <0.23.0"`). [Finding decisions](#dismiss-and-resolve-off-by-default)
+(`requirements.paseo: ">=0.17.0 <0.23.0"`; of 0.22.x only 0.22.1 has been loaded). [Finding decisions](#dismiss-and-resolve-off-by-default)
 [promoting a finding to a ticket](#promote-a-finding-to-a-ticket-off-by-default)
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, all off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
@@ -504,7 +504,7 @@ Tried on 2026-12-04, against the fixture data:
   imports.
 - 0.22.1 (2026-12-20, with the SDK `@getpaseo/plugin` at 0.22.1, throwaway daemons on 127.0.0.1 started by a copy of
   `scripts/load-test.sh` with `PASEO_VERSION=0.22.1`, then a client script that called the plugin's RPCs): with the manifest at
-  `<0.22.0` the daemon refused the install ("Plugin \"meute-fleet\" requires Paseo >=0.17.0 <0.22.0. Your daemon is 0.22.1");
+  `<0.22.0` the daemon refused the install (`Plugin "meute-fleet" requires Paseo >=0.17.0 <0.22.0. Your daemon is 0.22.1. Use a compatible plugin version or update the daemon.`);
   that was the whole failure. With it at `<0.23.0` the plugin loaded (`running`, `Loading plugin`, `Plugin ready`; the
   daemon logged all 18 methods). Through the daemon's `plugin.rpc.invoke` request: the settings read, write and read again
   (MEUTE_ROOT and the meute binary path persisted), `fleet.findings.list` (fixture findings), `fleet.readiness.get`
@@ -514,8 +514,15 @@ Tried on 2026-12-04, against the fixture data:
   still load there. The daemon log held two `ws_slow_request` warnings and no plugin error. Not checked on 0.22: the
   screens, chips and Command Center items in a browser (no browser was used, so the screen-cover and route behaviour is
   unverified there), dismiss and resolve, promote, managed run controls, a configured readiness record, real Meute data,
-  a phone, the install run, and the owner's own daemon (a 0.21.5 daemon, never touched). The SDK 0.21.6 to 0.22.1
-  packages were not diffed beyond a clean typecheck, lint and test run against them.
+  a phone, the install run, and the owner's own daemon (a 0.21.5 daemon, never touched). Of 0.22.x only 0.22.1 was loaded; the manifest bound `<0.23.0`
+  also admits 0.22.0 and 0.22.2 and later, which were not tried. The SDK 0.21.6 to 0.22.1 was checked with a clean typecheck, lint
+  and test run, and `npm pack` of both versions of `@getpaseo/plugin` was diffed on 2026-12-20: its client, rpc, settings and
+  every other top-level runtime JS file are byte-identical; only server-side files changed (the ACP session observer and tool-call
+  timeline hooks, `workspace.archive.before` and `PluginArchiveWarning`, `locatorEnvKeys` in usage, a new
+  `./internal/process-backend` export), plus type changes (`PluginWorkspaceSnapshot.project` and the `project*` fields and hook
+  `projectId` are now nullable), which this plugin never reads. `@getpaseo/client`, `protocol` and `relay` also changed
+  between the two versions (their diffs include plugin-named archive and generated-validation lines) and were not traced
+  further. The Paseo app's own host-side behaviour (screens, `currentScreen`, routes) is not in these packages and was not diffed.
 - 0.18.1: the plugin loaded (`running`, `Plugin ready`); the screen was not opened.
 - 0.19.1, install run (2026-12-06): INSTALL.md steps 1 to 7 in a throwaway Ubuntu 24.04 container with Meute at
   `bda9141`; no `claude` or `codex`, VPN, timers or reports (see INSTALL.md).

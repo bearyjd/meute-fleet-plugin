@@ -12,8 +12,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 ### Fixed
 
 - Paseo 0.22.x: `requirements.paseo` is now `>=0.17.0 <0.23.0` and `@getpaseo/plugin` 0.22.1 (with `@getpaseo/client`,
-  `protocol` and `relay`, lockfile integrity hashes checked against the registry). A 0.22.1 daemon refused the install
-  with "requires Paseo >=0.17.0 <0.22.0. Your daemon is 0.22.1"; no code change was needed. Loaded on throwaway 0.22.1 and
+  `protocol` and `relay`, lockfile integrity hashes checked against the registry). Of 0.22.x only 0.22.1 was loaded. A 0.22.1 daemon refused the install
+  with `Plugin "meute-fleet" requires Paseo >=0.17.0 <0.22.0. Your daemon is 0.22.1. Use a compatible plugin version or update the daemon.`; no code change was needed. Loaded on throwaway 0.22.1 and
   0.21.1 daemons on 2026-12-20 and the plugin's settings and fleet RPCs answered on both; no browser screen check on
   either (see the README).
 
