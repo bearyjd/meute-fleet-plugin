@@ -1,5 +1,4 @@
-// The Results documentation says what the code does, and nothing the tests did not exercise: it was tested against
-// fixtures of Meute ec8a523, never a live fleet, and the checks are a snapshot, not live CI.
+// Keep the populated fixture verification distinct from the empty state seen on a live fleet.
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -41,28 +40,32 @@ describe("Results is documented as what it is", () => {
     ["not a tappable link", /not a tappable link/],
     ["polling pauses while covered, unverified", /pause while another route covers the Fleet\s+screen \(#70, unverified in a real Paseo\)/],
     ["tested against fixtures of ec8a523", /Tested against fixtures of Meute `ec8a523`/],
-    ["not tested against a live fleet", /\*\*Not tested against a live fleet\*\*/],
-    ["not run in a real Paseo", /not through a real Paseo|not\s+in a real Paseo/],
     ["an older Meute: non-zero exit, the runner message plus the hint, nothing shown", /with an older Meute the command exits non-zero, and the screen shows the runner's failure message followed by "This view needs a Meute with `meute results` \(from ec8a523\)" and shows nothing/],
     ["needs Meute from ec8a523", /Meute from `ec8a523`, which includes Meute #125/],
-    ["CI does not run the real-CLI tests", /such as `baf73a6`, the CI pin before it moved to `ec8a523`\) those tests are reported as skipped[\s\S]*in CI[\s\S]*fails the run instead; CI now runs them/],
+    ["CI runs the real-CLI tests", /such as `baf73a6`, the CI pin before it moved to `ec8a523`\) those tests are reported as skipped[\s\S]*in CI[\s\S]*fails the run instead; CI now runs them/],
   ])("says: %s", (_label, pattern) => expect(section + " " + README).toMatch(pattern));
   it("uses the exact strings the screen shows", () => {
     expect(section).toContain(EMPTY_RESULTS.replace(/\.$/, ""));
     expect(section.toLowerCase()).toContain(CHECKS_SNAPSHOT_NOTE.toLowerCase().includes("snapshot") ? "snapshot" : "x");
     expect(EMPTY_RESULTS).toBe("No runs have reached review yet.");
   });
-  it("does not claim a live fleet, a real Paseo or a link", () => {
-    expect(section).not.toMatch(/tested against a live fleet\b(?!\*\*)|(?<!un)verified in a real Paseo|clickable|opens the (PR|pull request)|live CI status|green means/i);
-    for (const name of ["README.md", "OVERVIEW.md", "CHANGELOG.md", "docs/ROADMAP.md"]) {
-      expect(flat(read(name)), name).not.toMatch(/results[^.]{0,80}(verified|tested) (on|against) a (live|real) fleet/i);
+  it("records the empty live state and leaves populated live results unverified", () => {
+    expect(section).toContain("On Paseo 0.22.1, a live fleet displayed **No runs have reached review yet**.");
+    expect(section).toContain("A populated live result, including its reviewed commit and draft PR, remains unverified.");
+    expect(section).not.toMatch(/clickable|opens the (PR|pull request)|live CI status|green means/i);
+    for (const name of ["README.md", "OVERVIEW.md", "WHY.md", "CHANGELOG.md", "docs/ROADMAP.md"]) {
+      expect(flat(read(name)), name).not.toMatch(/results[^.]{0,80}(verified|tested|checked) (on|against) a (live|real) fleet/i);
     }
   });
-  it.each(["OVERVIEW.md", "CHANGELOG.md", "docs/ROADMAP.md"])("%s mentions it, with the fixture-only caveat", (name) => {
+  it.each([
+    ["OVERVIEW.md", /Populated results were verified on fixtures of that commit and a live fleet showed the empty state/],
+    ["CHANGELOG.md", /At introduction: \*\*Not tested against a live fleet\*\* and not run in a real Paseo/],
+    ["docs/ROADMAP.md", /The live 0\.22\.1 browser verified the empty state\. Populated live results remain unverified/],
+  ])("%s states the scope of Results verification", (name, boundary) => {
     const text = flat(read(name));
     expect(text).toMatch(/Results|results/);
     expect(text).toMatch(/ec8a523/);
-    expect(text).toMatch(/not (run |tested )?(against )?a live fleet|not\s+tested against a live fleet|not run against a live fleet/i);
+    expect(text).toMatch(boundary);
   });
   it("the changelog and roadmap name the snapshot and the missing pin", () => {
     expect(flat(read("CHANGELOG.md"))).toMatch(/checks snapshot[\s\S]*not live CI/);

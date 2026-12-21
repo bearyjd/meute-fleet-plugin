@@ -6,8 +6,8 @@ An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https:
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, all off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
-Tested against Meute commit `ec8a523` (the pin in CI and in `scripts/load-test.sh`, moved from `baf73a6`; other commits are untested here). At `ec8a523` the plugin's full test run was repeated; the install steps, the restart test and the load tests were not, and their records below name the older commits they ran at. The read-only [Results](#results-read-only) section was tested against fixtures of `ec8a523` only, not a live fleet.
-Paseo: loaded and used on 0.19.1, 0.19.3, 0.20.2 and 0.21.1, loaded and driven through its RPCs (no screen check) on 0.22.1, loaded only on 0.18.1, never loaded on 0.17.x; details under
+Tested against Meute commit `ec8a523`, the pin in CI and `scripts/load-test.sh`. Historical install and restart runs used the older revisions named in their records. The read-only [Results](#results-read-only) checks cover populated fixtures at `ec8a523` and the empty state on a live fleet.
+Paseo was loaded and used on 0.19.1, 0.19.3, 0.20.2, 0.21.1 and 0.22.1. It was loaded only on 0.18.1 and never loaded on 0.17.x; details under
 [Load into a LOCAL dev Paseo](#load-into-a-local-dev-paseo).
 
 ## Threat model (read this before installing)
@@ -81,7 +81,7 @@ A **Fleet** screen (sidebar item plus screen) with five read sections and a Sett
 | Results: per tier-3 ticket, the stage, the review verdict, the reviewed commit, the branch, the draft PR and the checks snapshot (see [Results](#results-read-only)) | `meute results --json --limit 200` | 30 s |
 | Health & run: healthy/unhealthy, lock holder, recent log lines, queue size | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json` | 60 s / 10 s |
 
-The last chip, **Settings**, embeds the same form and the same settings store as Settings > Plugins > Meute Fleet (saving in one is saving in the other; both opt-ins stay off by default). It exists because a plugin screen has no way to navigate to a settings page; the Command Center item "Meute Fleet: open settings" is meant to open the settings screen itself (tested against the SDK types; not yet opened on a host).
+The last chip, **Settings**, embeds the same form and settings store as Settings > Plugins > Meute Fleet. Saving in either updates the same configuration. The action opt-ins default to off. The Command Center item **Meute Fleet: open settings** opens the plugin settings page, verified on Paseo 0.22.1.
 
 Polling runs only while the section is mounted and the app is in the foreground, one loop per section (a Refresh
 during a call queues one re-run), and backs off exponentially (cap 120 s) after failures. Every section shows
@@ -143,9 +143,8 @@ screen shows the runner's failure message followed by "This view needs a Meute w
 - **What was tested, and what was not.** Tested against fixtures of Meute `ec8a523`: Meute's own `tests/fixtures/results/` input files and documented
   output (copied to `tests/fixtures/meute-results/`), and the real `meute results --json` output on them (captured to
   `tests/fixtures/captured/results.json`). With `MEUTE_SOURCE_DIR` set to a Meute from `ec8a523` or later, `tests/results.test.ts` runs that real CLI through the plugin
-  against those files and checks that nothing in the Meute root changed; with an older Meute (such as `baf73a6`, the CI pin before it moved to `ec8a523`) those tests are reported as skipped with that reason, and in CI (`CI=true`) a pinned Meute without `meute results` fails the run instead; CI now runs them. The screen is tested with react-test-renderer, not
-  in a real Paseo. **Not tested against a live fleet**: no real ticket, review or draft PR was read, and `meute results`
-  has not been run on any real `state/`. What a real run writes into `state/stages`, `state/prs` and `state/log` is taken
+  against those files and checks that nothing in the Meute root changed; with an older Meute (such as `baf73a6`, the CI pin before it moved to `ec8a523`) those tests are reported as skipped with that reason, and in CI (`CI=true`) a pinned Meute without `meute results` fails the run instead; CI now runs them. Screen tests use react-test-renderer. On Paseo 0.22.1, a live fleet displayed **No runs have reached review yet**.
+  A populated live result, including its reviewed commit and draft PR, remains unverified. What a real run writes into `state/stages`, `state/prs` and `state/log` is taken
   from Meute's documentation and fixtures. Whether the verdict, reviewed commit and PR match what Meute really did on GitHub is not checked: the plugin
   shows what Meute's files say.
 
@@ -284,7 +283,7 @@ at the tested commit Meute pushes only for a repo set up for it in its manifest:
 only after its own review approves the reviewed commit with cited test evidence, and only if the branch is still at that commit: it pushes the branch
 as a draft pull request and never merges (`lib/manifest.py` push, review and `checked_review_optin`, `bin/run.sh` approve, `lib/stage_run.sh` `publish_token_read` and
 `stage_publish`, `lib/publish.sh`, all at `ec8a523`). With the defaults nothing is pushed. The plugin itself never pushes; Meute can, per repo. The plugin does not run that
-draft or start it; the [Results](#results-read-only) view only reads what Meute records about it (fixtures only, not a live fleet).
+draft or start it; the [Results](#results-read-only) view only reads what Meute records about it (populated results verified on fixtures only).
 
 - **Meute's promote has no `--request-key`, no `--expected-revision` and no `--json`** and answers on stderr. At `baf73a6`
   it was not idempotent: running it twice made two tickets (tried then: SA-1 and SA-2, same title). From Meute #120, in
@@ -511,10 +510,8 @@ Tried on 2026-12-04, against the fixture data:
   (`not_configured`, no record set), `fleet.health.get` (`unhealthy`, the fixture log is old), `fleet.run.status`,
   `fleet.results.list` (empty) and `fleet.finding.get` with a bad id (`invalid_input`) answered as on 0.21.1; the web UI
   port answered HTTP 200. The same script on a throwaway 0.21.1 daemon gave the same answers, so the new SDK and manifest
-  still load there. The daemon log held two `ws_slow_request` warnings and no plugin error. Not checked on 0.22: the
-  screens, chips and Command Center items in a browser (no browser was used, so the screen-cover and route behaviour is
-  unverified there), dismiss and resolve, promote, managed run controls, a configured readiness record, real Meute data,
-  a phone, the install run, and the owner's own daemon (a 0.21.5 daemon, never touched). Of 0.22.x only 0.22.1 was loaded; the manifest bound `<0.23.0`
+  still load there. The daemon log held two `ws_slow_request` warnings and no plugin error. This run exercised RPCs.
+  Of 0.22.x only 0.22.1 was loaded; the manifest bound `<0.23.0`
   also admits 0.22.0 and 0.22.2 and later, which were not tried. The SDK 0.21.6 to 0.22.1 was checked with a clean typecheck, lint
   and test run, and `npm pack` of both versions of `@getpaseo/plugin` was diffed on 2026-12-20: its client, rpc, settings and
   every other top-level runtime JS file are byte-identical; only server-side files changed (the ACP session observer and tool-call
@@ -523,6 +520,14 @@ Tried on 2026-12-04, against the fixture data:
   `projectId` are now nullable), which this plugin never reads. `@getpaseo/client`, `protocol` and `relay` also changed
   between the two versions (their diffs include plugin-named archive and generated-validation lines) and were not traced
   further. The Paseo app's own host-side behaviour (screens, `currentScreen`, routes) is not in these packages and was not diffed.
+- 0.22.1 browser checks (2026-12-21): a throwaway daemon loaded the reviewed tree of #88 with Meute `ec8a523` and fixture
+  data. Chromium showed the repo and plan slice on the pending verdict and hid both when the readiness record was unset.
+  On a live fleet with plugin `9d2c222`, the browser showed the configured repo and slice, then **READY** with all 16 checks
+  passed after the operator assessment and finding resolution were recorded in Meute. **Health & run** showed Healthy,
+  a managed-run list, and no staged plan queue. **Results** showed no runs had reached review. The **Settings** chip and the
+  **Meute Fleet: open settings** action both opened the configured settings. Readiness, Health & run, and Results
+  also fit a 390 px browser viewport without horizontal page overflow.
+  The browser checks covered read-only fleet views. Native phone apps, polling while another route covers Fleet, and live plugin write controls were outside this pass.
 - 0.18.1: the plugin loaded (`running`, `Plugin ready`); the screen was not opened.
 - 0.19.1, install run (2026-12-06): INSTALL.md steps 1 to 7 in a throwaway Ubuntu 24.04 container with Meute at
   `bda9141`; no `claude` or `codex`, VPN, timers or reports (see INSTALL.md).
@@ -531,8 +536,7 @@ Tried on 2026-12-04, against the fixture data:
   screens worked. The run found nine problems in INSTALL.md, now corrected. Same limits as before (no `claude`,
   `codex`, VPN, timers, reports or `gh`); managed controls on, dismiss and resolve, and updating to a different commit
   were not tried.
-- Not checked on any version: a configured readiness record, a healthy fleet, real Meute data, a phone, a dedicated-user
-  deployment with real fleet data.
+- A native phone app and a dedicated-user deployment with real fleet data have yet to be checked.
   0.17.x has not been loaded.
 
 To do it by hand instead, on a dev machine with Paseo 0.17.x to 0.22.x, using a throwaway home and a fixture root, never your real state:
@@ -638,11 +642,11 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     left is a failure after the ticket is written and before the finding is marked (not exercised). After an unclear answer (timeout, lost reply, exit 1 with a ticket line, an unknown message) there is no
     retry, and the plugin cannot tell whether a ticket exists: look in `state/tickets.yaml` on the Meute host. The
     refusal table matches Meute's wording at `ec8a523` (checked against `bin/meute`, and the real-Meute promote tests pass there). The Promote screen shows nothing about what happens to a ticket later: Meute's
-    review and publish stages exist at that commit and the Results view reads what they record, but it was not run against a live fleet.
+    review and publish stages exist at that commit and the Results view reads what they record. Populated live results remain unverified.
 17. **Results are only as current as Meute's files, and were tested on fixtures (medium)**: the Results view shows what
     `meute results` read from `state/stages`, `state/prs` and `state/log`; the checks value is a snapshot from when the PR
     was opened, not live CI, and only a Meute from `ec8a523` has the command. It was tested against fixtures of that
-    commit and the real CLI on them, not against a live fleet, not through a real Paseo, and not on a phone. The pull
+    commit and the real CLI on them. The empty state was checked in a live browser on Paseo 0.22.1. The pull
     request is shown as text to copy, not a link. A ticket whose log line was written before its PR may show an earlier
     `updated` time; Meute, not this plugin, decides which PR belongs to a ticket (it must be unambiguous and at the reviewed commit).
 

@@ -32,14 +32,14 @@ repositories, runs it in a separate Git worktree, and exits. Your cron or system
 - `meute health` reports the ways a fleet stops silently.
 
 **This plugin shows findings, health and run status in Paseo**, so checking those does not need a shell on that
-machine. You can also let it dismiss or resolve a finding, and, with a separate setting and a Meute build that has the managed API (in Meute main from `1efd82c`; the commit above has it), start, stop and reconcile managed host runs. A read-only Results view shows, for each tier-3 ticket, what Meute records about its stage, review verdict, reviewed commit, branch, draft pull request (as text to copy) and a checks snapshot; it was tested against fixtures only, not a live fleet, and it needs a Meute from `ec8a523`. The plugin does not show the scratch branch's files or the draft's diff.
+machine. You can also let it dismiss or resolve a finding, and, with a separate setting and a Meute build that has the managed API (in Meute main from `1efd82c`; the commit above has it), start, stop and reconcile managed host runs. A read-only Results view shows, for each tier-3 ticket, what Meute records about its stage, review verdict, reviewed commit, branch, draft pull request (as text to copy) and a checks snapshot; populated results were tested against fixtures only, and the view needs a Meute from `ec8a523`. The plugin does not show the scratch branch's files or the draft's diff.
 
 | Question | Where the plugin answers it |
 |---|---|
 | What is waiting for me? | One inbox across repositories, filtered by state, severity and repository |
 | What does this finding say? | The report excerpt, shown without marking the report read |
 | Is the fleet still running? | Health, the lock holder, recent log lines and queue size |
-| Where does a ticket stand? | The Results view: stage, review verdict, reviewed commit, branch, draft pull request and checks snapshot, as Meute recorded them (fixtures only, not a live fleet) |
+| Where does a ticket stand? | The Results view: stage, review verdict, reviewed commit, branch, draft pull request and checks snapshot, as Meute recorded them (populated results verified on fixtures only) |
 | Is this feature ready? | Meute's readiness verdict; any doubt reads as not ready |
 | Can I trust what I see? | Each section shows when it was last answered; old data loses its success colour |
 
@@ -67,11 +67,11 @@ These are expectations, not measurements.
 
 - **For findings you can dismiss, resolve or promote to a ticket,** one at a time, and only once turned on. The Promote
   screen does not show what becomes of the ticket afterwards (a draft branch, a review, a pull request); the Results view shows what Meute records about it,
-  tested against fixtures only. Claiming
+  with populated results tested against fixtures only. Claiming
   is done with Meute's own tools (the `meute` command line, or its `meute web` inbox). Run control (start, stop,
   reconcile) exists only behind its own setting and only against a Meute build with the managed API.
 - **It shows one Meute checkout on one machine** per configured Paseo host.
-- **Nothing here is proven at scale.** The plugin has been checked against sample data only, on Paseo 0.19.1, 0.19.3, 0.20.2 and 0.21.1 (0.18.1 only loaded; 0.22.1 loaded and driven through its RPCs, screens not checked, and no other 0.22.x loaded). Nobody
+- **Nothing here is proven at scale.** Paseo 0.19.1, 0.19.3, 0.20.2 and 0.21.1 were checked with sample data. On 0.22.1, a browser also showed configured Readiness, healthy fleet status, and an empty Results view against a live fleet. Version 0.18.1 was only loaded. Nobody
   has measured whether findings get decided faster, how many are worth acting on, or how the inbox behaves with a
   large backlog. Phones have not been tried.
 - **It is not isolation.** Safety depends on the deployment in the [threat model](README.md#threat-model-read-this-before-installing).

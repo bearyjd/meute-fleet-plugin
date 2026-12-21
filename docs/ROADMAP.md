@@ -8,7 +8,7 @@ There are no tagged releases and versions are not assigned (see [CHANGELOG.md](.
 Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a findings inbox
 with state, severity and repo filters; a finding view; readiness; health and run status; a Settings chip on the Fleet screen (the same form as Settings > Plugins > Meute Fleet) and a "Meute Fleet: open settings" Command Center item; and optional, off-by-default
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
-2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.23.0` (0.17.x to 0.22.x; of 0.22.x only 0.22.1 was loaded; loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; loaded on 0.22.1 on 2026-12-20 and its RPCs called, with no screen check; the SDK dependency is 0.22.1) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`; the install steps, restart test and load tests were not re-run at it).
+2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.23.0` (0.17.x to 0.22.x; of 0.22.x only 0.22.1 was loaded; loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; loaded and RPC-checked on 0.22.1 on 2026-12-20 and browser-checked on 2026-12-21; the SDK dependency is 0.22.1) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`). Historical install and restart tests name their Meute revisions in the README.
 
 ## In progress / in review (not released)
 
@@ -49,7 +49,7 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
 
 - A read-only Results view (`fleet.results.list`, a "Results" chip, merged in #78 on 2026-12-18 UTC; `meute results --json --limit 200` through the
   allowlist, no new setting): tested against fixtures of Meute `ec8a523` (Meute's own results fixtures, the real CLI on them) and in screen tests, with
-  mutants; not run against a live fleet and not in a real Paseo. It needs Meute from `ec8a523`; the pin moved from `baf73a6`, which does not have `meute results`, to `ec8a523` so
+  mutants. The live 0.22.1 browser verified the empty state. Populated live results remain unverified. It needs Meute from `ec8a523`; the pin moved from `baf73a6`, which does not have `meute results`, to `ec8a523` so
   the real-Meute tests of this view now run in CI (they were skipped there until then). The PR is shown as text, not a link. Source: README, Results.
 
 ## Planned / open
@@ -68,7 +68,7 @@ Known limits to fix or accept (source: README, Known limits):
 - The plugin shows one Meute checkout per configured host, and decides one finding at a time. Claim and run
   control are not in the plugin (a later decision, none made); promote is, behind its own setting (see below). Source: WHY.md "What it does not do yet",
   docs/proposals/dismiss-resolve.md.
-- Meute commits other than `ec8a523` are untested; moving the pin has been its own pull request each time (#32). The install steps were last run at `bda9141` and not at `baf73a6` or `ec8a523`.
+- CI pins Meute at `ec8a523`. Pin changes have been tracked in their own pull requests (#32). The install steps were last run at `bda9141` and not at `baf73a6` or `ec8a523`.
   Source: INSTALL.md, README.
 
 Not yet verified anywhere (source: owner's status; README and INSTALL say the same where noted):
