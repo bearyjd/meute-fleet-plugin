@@ -62,6 +62,29 @@ afterEach(async () => {
 });
 
 describe("Readiness screen", () => {
+  it("identifies the repo and plan slice of a pending verdict", async () => {
+    await act(async () => { root = TestRenderer.create(<Readiness theme={theme} compact />); });
+    await answer("fleet.readiness.get", ok<ReadinessData>({
+      verdict: "pending", exitCode: 1, version: 1,
+      scope: { repo: "sample", slice_id: "desktop-check", intent_ref: "/local/file" },
+      checks: [{ check: "assessment", status: "pending", reason: "assessment_not_affirmed" }],
+    }));
+    const shown = texts(root!).map(({ text }) => text);
+    expect(shown).toContain("NOT READY: pending");
+    expect(shown).toContain("Repo: sample");
+    expect(shown).toContain("Plan slice: desktop-check");
+    expect(shown.join("\n")).not.toContain("/local/file");
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    await answer("fleet.readiness.get", {
+      ok: false, observedAt: new Date().toISOString(),
+      error: { code: "not_configured", message: "Set the readiness paths" },
+    });
+    const unavailable = texts(root!).map(({ text }) => text);
+    expect(unavailable).toContain("NOT CONFIGURED: treat as NOT READY");
+    expect(unavailable).not.toContain("Repo: sample");
+    expect(unavailable).not.toContain("Plan slice: desktop-check");
+  });
+
   it("shows READY in the success colour with 'as of', then drops the colour when the answer ages", async () => {
     await act(async () => { root = TestRenderer.create(<Readiness theme={theme} compact />); });
     await answer("fleet.readiness.get", ok(READY));

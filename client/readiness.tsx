@@ -19,6 +19,7 @@ export function Readiness({ theme, compact }: Props) {
   const { state, loading, now, refresh } = usePolled(call, {}, READINESS_POLL_MS);
   // Fail closed: an error is "unknown, not ready" and a READY that is not current loses its colour.
   const { current, lastKnown, fresh } = readinessDisplay(state, now, READINESS_POLL_MS);
+  const scope = state.error ? undefined : state.data?.scope;
 
   return (
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
@@ -28,6 +29,12 @@ export function Readiness({ theme, compact }: Props) {
           <Text accessibilityRole="header" style={{ color: toneColor(theme, current.tone), fontSize: 20, fontWeight: "600" }}>
             {current.headline}
           </Text>
+          {scope?.["repo"] ? (
+            <Text style={{ color: theme.colors.foregroundMuted }}>{`Repo: ${scope["repo"]}`}</Text>
+          ) : null}
+          {scope?.["slice_id"] ? (
+            <Text style={{ color: theme.colors.foregroundMuted }}>{`Plan slice: ${scope["slice_id"]}`}</Text>
+          ) : null}
           <Text style={{ color: theme.colors.foregroundMuted }}>{current.summary}</Text>
           {state.data?.meuteObservedAt && !fresh.stale ? (
             <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{`Checked ${formatClock(state.data.meuteObservedAt)}`}</Text>
