@@ -27,3 +27,54 @@ describe("the Paseo SDK under test is one the manifest supports", () => {
     expect(compare(sdk, match![2]!)).toBeLessThan(0);
   });
 });
+
+describe("the manifest range is backed by a recorded load", () => {
+  const root = fileURLToPath(new URL("..", import.meta.url));
+  const doc = (name: string) => readFileSync(join(root, name), "utf8").replace(/\s+/g, " ");
+  const range: string = read("paseo-plugin.json").requirements.paseo;
+  const match = /^>=(\d+)\.(\d+)\.0 <(\d+)\.(\d+)\.0$/.exec(range);
+  const [lowMajor, lowMinor, highMajor, highMinor] = (match ?? []).slice(1).map(Number) as number[];
+  const top = `${highMajor}.${(highMinor ?? 1) - 1}`;
+  const bottom = `${lowMajor}.${lowMinor}`;
+
+  it("has the shape >=X.Y.0 <X.Z.0 with a minor below the upper bound", () => {
+    expect(match, `unexpected range: ${range}`).not.toBeNull();
+    expect(highMajor).toBe(lowMajor);
+    expect(highMinor).toBeGreaterThan(0);
+  });
+
+  it(`README's load-test record names a LOADED Paseo ${top}.x (the highest minor below the upper bound)`, () => {
+    const readme = readFileSync(join(root, "README.md"), "utf8");
+    const bullets = readme.split(/\n(?=- )/).map((bullet) => bullet.replace(/\s+/g, " "));
+    const loaded = bullets.filter((bullet) =>
+      new RegExp(`^- ${top.replace(".", "\\.")}\\.\\d+ \\(\\d{4}-\\d{2}-\\d{2}, `).test(bullet) && bullet.includes("`Plugin ready`"),
+    );
+    expect(
+      loaded.length,
+      `requirements.paseo is "${range}" but README.md has no load-test record "- ${top}.N (YYYY-MM-DD, ...)" that says the plugin ` +
+        `loaded (\`Plugin ready\`) on a Paseo ${top}.x daemon. Load the plugin on a ${top}.x daemon with scripts/load-test.sh and ` +
+        `record it in the README's load-test list, or lower the upper bound.`,
+    ).toBeGreaterThan(0);
+    const version = /^- (\d+\.\d+\.\d+) /.exec(loaded[0]!)![1]!;
+    expect(doc("README.md")).toContain(`of ${top}.x only ${version} has been loaded`);
+    expect(doc("OVERVIEW.md")).toContain(`of ${top}.x only ${version} was loaded`);
+    expect(doc("docs/ROADMAP.md")).toContain(`of ${top}.x only ${version} was loaded`);
+  });
+
+  it("README, OVERVIEW and the roadmap state the same supported span and bound", () => {
+    const span = `${bottom}.x to ${top}.x`;
+    expect(doc("README.md")).toContain(`${span} (\`requirements.paseo: "${range}"\``);
+    expect(doc("OVERVIEW.md")).toContain(`Requires Paseo ${span}`);
+    expect(doc("docs/ROADMAP.md")).toContain(`It supports Paseo \`${range}\` (${span};`);
+  });
+
+  it("the lower bound's status in the README stays what the manifest implies", () => {
+    // The README says the lowest minor was never loaded; if the bound moves, this needs a load record or the statement.
+    const readme = doc("README.md");
+    const loadedOnLowest = new RegExp(`\\n- ${bottom.replace(".", "\\.")}\\.\\d+ \\(\\d{4}-\\d{2}-\\d{2}`).test(readFileSync(join(root, "README.md"), "utf8"));
+    expect(
+      loadedOnLowest || readme.includes(`never loaded on ${bottom}.x`),
+      `requirements.paseo lower bound is ${bottom}.0: README must either record a load on ${bottom}.x or say "never loaded on ${bottom}.x"`,
+    ).toBe(true);
+  });
+});
