@@ -51,7 +51,7 @@ const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
   "selection-changed": ["selection_changed", "The configuration changed after this selection was staged. Stage it again."],
   "selection-inactive": ["selection_inactive", "That staged selection was cancelled or has expired. Stage it again."],
   "container-run": ["container_run", "That selection needs a container run, which managed host runs cannot do."],
-  "run-not-unconfirmed": ["run_not_unconfirmed", "That run is not awaiting reconciliation any more. Refresh the list."],
+  "run-not-unconfirmed": ["run_not_unconfirmed", "That run is not awaiting reconciliation: it may still be running or stopping, or already be settled. Refresh the list."],
   "reconciliation-evidence-unavailable": ["evidence_unavailable", "Meute could not verify that the run has drained, so its hold stays. Try again later."],
   // Meute's 403 "permission-denied" and "forbidden" are credential problems and fall through below.
   "budget-changed": ["budget_changed", "The weekly cap was changed by someone else after you read it. Nothing was changed; check the current cap and try again."],

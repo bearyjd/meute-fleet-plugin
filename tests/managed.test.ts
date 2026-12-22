@@ -196,7 +196,7 @@ describe("daemon-local managed API", () => {
       [409, "selection-changed", "selection_changed", /configuration changed/i],
       [409, "selection-inactive", "selection_inactive", /cancelled or has expired/i],
       [409, "container-run", "container_run", /container/i],
-      [409, "run-not-unconfirmed", "run_not_unconfirmed", /not awaiting reconciliation/i],
+      [409, "run-not-unconfirmed", "run_not_unconfirmed", /not awaiting reconciliation: it may still be running or stopping, or already be settled/i],
       [409, "reconciliation-evidence-unavailable", "evidence_unavailable", /could not verify/i],
       [403, "permission-denied", "credential_refused", /credential/i],
       [500, "internal-error", "unavailable", /try again/i],

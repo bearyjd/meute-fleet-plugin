@@ -134,11 +134,16 @@ describe("a HOME in use is not removed", () => {
     const { temp, dir, config, run } = await runnerWith(
       `[ "$1" = findings ] || exit 0\ntouch "$HOME/mine"; touch ${beside}/ready\nwhile [ ! -e ${beside}/go ]; do sleep 0.02; done\n[ -e "$HOME/mine" ] && echo kept || echo lost`);
     const slow = run(config, "findings_list");
-    await until(() => existsSync(join(dir, "ready")));
-    const [first] = homes(temp);
-    expect(await run(config, "health")).toMatchObject({ ok: true });
-    expect(homes(temp)).toHaveLength(2); // the second child got a HOME of its own
-    writeFileSync(join(dir, "go"), "");
+    let first: string | undefined;
+    try {
+      await until(() => existsSync(join(dir, "ready")));
+      [first] = homes(temp);
+      expect(await run(config, "health")).toMatchObject({ ok: true });
+      expect(homes(temp)).toHaveLength(2); // the second child got a HOME of its own
+    } finally {
+      writeFileSync(join(dir, "go"), ""); // also after a failure: the stub waits for it without a bound
+      await slow;
+    }
     expect(await slow).toMatchObject({ ok: true, stdout: "kept\n" });
     await until(() => !existsSync(join(temp, first!)));
     expect(homes(temp)).toHaveLength(1);
