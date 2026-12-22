@@ -413,7 +413,7 @@ MUTANTS = [
     ("range: README span says 0.22.x loaded broadly", "README.md", "of 0.22.x only 0.22.1 and 0.22.3 have been loaded", "of 0.22.x loaded"),
     ("range: README span drops 0.22.x", "README.md", "0.17.x to 0.22.x\n(`requirements.paseo", "0.17.x to 0.21.x\n(`requirements.paseo"),
     ("range: README states a different bound", "README.md", '(`requirements.paseo: ">=0.17.0 <0.23.0"`;', '(`requirements.paseo: ">=0.17.0 <0.24.0"`;'),
-    ("range: README drops never-loaded on 0.17.x (L10)", "README.md", "never loaded on 0.17.x; details under", "details under"),
+    ("range: README loses the 0.17.x load record (L10)", "README.md", "- 0.18.2 and 0.17.6 (2026-12-22,", "- 0.18.2 (2026-12-22,"),
     ("range: OVERVIEW span says 0.22", "OVERVIEW.md", "Requires Paseo 0.17.x to 0.22.x (of 0.22.x only 0.22.1 and 0.22.3 were loaded;", "Requires Paseo 0.17 to 0.22 (loaded on 0.22 (any);"),
     ("range: OVERVIEW says all 0.22.x loaded", "OVERVIEW.md", "of 0.22.x only 0.22.1 and 0.22.3 were loaded;", "of 0.22.x was loaded;"),
     ("range: ROADMAP says all 0.22.x loaded", "docs/ROADMAP.md", "of 0.22.x only 0.22.1 and 0.22.3 were loaded;", "of 0.22.x was loaded;"),

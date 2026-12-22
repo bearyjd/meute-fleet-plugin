@@ -74,7 +74,7 @@ describe("the manifest range is backed by a recorded load", () => {
   it("the lower bound's status in the README stays what the manifest implies", () => {
     // The README says the lowest minor was never loaded; if the bound moves, this needs a load record or the statement.
     const readme = doc("README.md");
-    const loadedOnLowest = new RegExp(`\\n- ${bottom.replace(".", "\\.")}\\.\\d+ \\(\\d{4}-\\d{2}-\\d{2}`).test(readFileSync(join(root, "README.md"), "utf8"));
+    const loadedOnLowest = new RegExp(`\\n- (?:\\d+\\.\\d+\\.\\d+ and )*${bottom.replace(".", "\\.")}\\.\\d+ \\(\\d{4}-\\d{2}-\\d{2}`).test(readFileSync(join(root, "README.md"), "utf8"));
     expect(
       loadedOnLowest || readme.includes(`never loaded on ${bottom}.x`),
       `requirements.paseo lower bound is ${bottom}.0: README must either record a load on ${bottom}.x or say "never loaded on ${bottom}.x"`,
