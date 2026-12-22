@@ -206,14 +206,14 @@ function probePid(pid: number): boolean {
   }
 }
 
+// meute's lib/runlock.sh writes one line: 'pid=%s started=%s slot=%s key=%s\n'. Anchored to that whole line, so
+// "fake_pid=" or a "pid=" inside another value is never read as the pid. Anything after key= is ignored.
+const LOCK_LINE = /^pid=(\S*) started=(\S*) slot=(\S*) key=(\S*)(?=[ \n]|$)/;
+
 export function parseLockInfo(text: string): Result<Lock> {
-  const fields: Record<string, string> = {};
-  for (const match of text.matchAll(/([a-z]+)=(\S*)/g)) {
-    const [, key, value] = match;
-    if (key !== undefined && value !== undefined && !(key in fields)) fields[key] = value;
-  }
-  if (Object.keys(fields).length === 0) return bad("malformed", "lock-info was not understood");
-  const rawPid = fields["pid"] ?? "";
+  const line = LOCK_LINE.exec(text);
+  if (line === null) return bad("malformed", "lock-info was not understood");
+  const [, rawPid = "", started = "", slot = "", key = ""] = line;
   const pid = PID_RE.test(rawPid) ? Number(rawPid) : null;
   const usable = pid !== null && Number.isSafeInteger(pid) && pid > 1;
   return {
@@ -222,18 +222,22 @@ export function parseLockInfo(text: string): Result<Lock> {
       state: "info",
       pid: usable ? pid : null,
       alive: usable ? probePid(pid) : null,
-      startedAt: redactPaths(clean(fields["started"] ?? "", 64)),
-      slot: redactPaths(clean(fields["slot"] ?? "", 32)),
-      key: redactPaths(clean(fields["key"] ?? "", 200)),
+      startedAt: redactPaths(clean(started, 64)),
+      slot: redactPaths(clean(slot, 32)),
+      key: redactPaths(clean(key, 200)),
     },
   };
 }
 
 const LOG_FIELDS = ["week", "slot", "status", "kind", "repo", "task", "tier", "code", "dur", "stage", "pr", "runtime"] as const;
 
+// A log line is split on "\n" only; any other line break left inside it must not start a new line on screen.
+const LINE_BREAKS = /[\r\n\u2028\u2029]+/g;
+const oneLine = (value: string): string => value.replace(LINE_BREAKS, " ");
+
 export function parseLogLine(line: string): LogEntryData | null {
   const parts = line.replace(/\r$/, "").split("\t");
-  const time = clean(parts[0] ?? "", 64).trim();
+  const time = clean(oneLine(parts[0] ?? ""), 64).trim();
   if (time === "") return null;
   const fields: Record<string, string> = {};
   for (const part of parts.slice(1)) {
@@ -241,30 +245,34 @@ export function parseLogLine(line: string): LogEntryData | null {
     if (at < 1) continue;
     const key = part.slice(0, at);
     if ((LOG_FIELDS as readonly string[]).includes(key) && !(key in fields)) {
-      fields[key] = redactPaths(clean(part.slice(at + 1), 200));
+      fields[key] = redactPaths(clean(oneLine(part.slice(at + 1)), 200));
     }
   }
   return { time, fields };
 }
 
-const RawQueue = z.object({
-  entries: z.array(z.object({ name: z.string(), task: z.string().optional() }).loose()).max(10_000),
-}).loose();
+// No bound on the entry count: the file read is bounded (safefs MAX_QUEUE_BYTES), and only a few names are listed.
+const RawQueue = z.object({ entries: z.array(z.unknown()) }).loose();
+const RawQueueEntry = z.object({ name: z.string(), task: z.string().optional() }).loose();
+const MAX_QUEUE_NAMES = 20;
 
+/** Each entry is read on its own: one that is not readable is counted, never named or guessed at. */
 export function parsePlanQueue(text: string): Result<Queue> {
   const json = parseJson(text);
   if (!json.ok) return bad("malformed", "plan-queue.json was not valid JSON");
   const parsed = RawQueue.safeParse(json.value);
   if (!parsed.success) return bad("malformed", "plan-queue.json had an unexpected shape");
-  const entries = parsed.data.entries;
-  return {
-    ok: true,
-    data: {
-      present: true,
-      size: entries.length,
-      names: entries.slice(0, 20).map((entry) => clean(entry.task ? `${entry.name}/${entry.task}` : entry.name, 120)),
-    },
-  };
+  const names: string[] = [];
+  let unreadable = 0;
+  for (const raw of parsed.data.entries) {
+    const entry = RawQueueEntry.safeParse(raw);
+    if (!entry.success) unreadable += 1;
+    else if (names.length < MAX_QUEUE_NAMES) {
+      const { name, task } = entry.data;
+      names.push(clean(task ? `${name}/${task}` : name, 120));
+    }
+  }
+  return { ok: true, data: { present: true, size: parsed.data.entries.length, names, unreadable } };
 }
 
 // ----------------------------------------------------------------- reports

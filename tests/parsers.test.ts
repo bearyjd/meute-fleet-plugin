@@ -145,6 +145,36 @@ describe("run status parsers", () => {
     expect(dead.ok && dead.data.state === "info" && dead.data.alive).toBe(false);
   });
 
+  it.each([
+    "fake_pid=4242 started=x slot=daily key=-", "started=x pid=4242 slot=daily key=-",
+    " pid=4242 started=x slot=daily key=-", "note\npid=4242 started=x slot=daily key=-",
+    "pid=4242 xstarted=x slot=daily key=-", "pid=4242 started=x xslot=daily key=-", "pid=4242 started=x slot=daily xkey=-",
+  ])("reads lock-info only as meute writes it: %j", (raw) => {
+    expect(parseLockInfo(raw)).toMatchObject({ ok: false, error: { code: "malformed" } });
+  });
+
+  it("a key= or pid= inside another value is not read as that field", () => {
+    const lock = parseLockInfo("pid=4242 started=pid=7 slot=key=no key=repo/task pid=9\n");
+    expect(lock).toMatchObject({ ok: true, data: { pid: 4242, startedAt: "pid=7", slot: "key=no", key: "repo/task" } });
+  });
+
+  it("a line break inside a log field stays on one line", () => {
+    const entry = parseLogLine("2026-11-24T03:17:01\r+00:00\tstatus=ok\rfake\trepo=a\r\nb\u2028c\u2029d\tdur=9s\r");
+    expect(entry).toEqual({ time: "2026-11-24T03:17:01 +00:00", fields: { status: "ok fake", repo: "a b c d", dur: "9s" } });
+  });
+
+  it("reads the plan queue entry by entry and counts what it cannot read", () => {
+    const raw = JSON.stringify({ entries: [1, null, { task: "x" }, { name: 5 }, { name: "a", task: 2 }, { name: "ok", task: "audit" }] });
+    expect(parsePlanQueue(raw)).toEqual({ ok: true, data: { present: true, size: 6, names: ["ok/audit"], unreadable: 5 } });
+  });
+
+  it("shows the size and a bounded number of names of a very long queue", () => {
+    const entries = [...Array.from({ length: 10_001 }, (_, n) => ({ name: `r${n}` })), 7];
+    const queue = parsePlanQueue(JSON.stringify({ entries }));
+    expect(queue).toMatchObject({ ok: true, data: { size: 10_002, unreadable: 1 } });
+    expect(queue.ok && queue.data.names).toEqual(Array.from({ length: 20 }, (_, n) => `r${n}`));
+  });
+
   it.each(["", "garbage", "pid=abc started=x", "pid=-5", "pid=1.5e3", "pid=0", "pid=1", `pid=${"9".repeat(40)}`])(
     "never probes a hostile pid: %j", (raw) => {
       const lock = parseLockInfo(raw);
@@ -165,7 +195,7 @@ describe("run status parsers", () => {
     const queue = parsePlanQueue(fixture("meute-root/state/plan-queue.json"));
     expect(queue).toMatchObject({ ok: true, data: { present: true, size: 2, names: ["sample/audit", "other/docs"] } });
     expect(JSON.stringify(queue)).not.toContain("/home/op");
-    for (const raw of ["", "nope", "[]", '{"entries":5}', '{"entries":[1]}']) {
+    for (const raw of ["", "nope", "[]", '{"entries":5}']) {
       expect(parsePlanQueue(raw)).toMatchObject({ ok: false, error: { code: "malformed" } });
     }
   });

@@ -2,6 +2,7 @@ import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { listManaged, readBudget, setBudget, writeManaged } from "./server/managed";
 import { resolveConfig, resolveUnchecked, type FleetConfig } from "./server/config";
 import { fixPermissions } from "./server/fixperms";
+import { describeError } from "./server/log-error";
 import { promote } from "./server/promote";
 import { decide, getFinding, health, listFindings, listResults, readiness, runStatus } from "./server/fleet";
 import {
@@ -44,7 +45,7 @@ export default function contribute(server: PluginServerContext) {
         if (!config.ok) return { ok: false, observedAt: new Date().toISOString(), error: config.error };
         return await run(config.data, input);
       } catch (error) {
-        console.error("meute-fleet handler failed:", error instanceof Error ? error.name : "unknown");
+        console.error("meute-fleet handler failed:", describeError(error));
         return failed("internal", "Unexpected error");
       }
     };

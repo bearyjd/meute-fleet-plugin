@@ -151,7 +151,7 @@ describe("health and run views", () => {
   const run = (over: Partial<RunStatusData>): RunStatusData => ({
     lock: { ok: true, data: { state: "none" } },
     log: { ok: true, data: { size: 10, partial: false, entries: [] } },
-    queue: { ok: true, data: { present: true, size: 3, names: ["a/b"] } },
+    queue: { ok: true, data: { present: true, size: 3, names: ["a/b"], unreadable: 0 } },
     ...over,
   });
 
@@ -172,6 +172,8 @@ describe("health and run views", () => {
       { time: "2026-11-24T03:17:01+00:00", fields: { status: "error", repo: "other", task: "audit", code: "failed", dur: "9s" } },
     ] } } }));
     expect(view.queue.text).toBe("3 queued");
+    const some = runView(run({ queue: { ok: true, data: { present: true, size: 3, names: [], unreadable: 2 } } }));
+    expect(some.queue).toMatchObject({ text: "3 queued (2 unreadable)", tone: "warning" });
     expect(view.logLines).toHaveLength(2);
     expect(view.logLines[0]).toMatchObject({ tone: "danger" });
     expect(view.logLines[0]?.text).toContain("other/audit");
