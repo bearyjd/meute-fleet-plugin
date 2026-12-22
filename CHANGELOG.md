@@ -17,6 +17,14 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Fixed
 
+- A private HOME that no longer passes its checks is removed only when no child the plugin started still uses it, and
+  the dedup key for identical concurrent calls now includes the grace period and the output cap (#92). The same change
+  adds real-Meute tests of scan health on a copy of `ec8a523` (stub `systemctl`, not a live scan): a scan that has not
+  succeeded yet still reads healthy for three scan intervals, at least a day, after `install-timers` (Meute's own grace).
+- Client (#93): managed run and budget actions say what a thrown error was and that the write may or may not have
+  happened; a stale Health headline says it is not current; an open finding is marked stale 5 minutes after its last
+  answer; data held through a resume is marked stale in the resuming render; log and report text uses Menlo on iOS and
+  `monospace` elsewhere (not checked on a real device). Tested in unit and screen tests only, not in a real Paseo.
 - Readiness shows the repo and plan slice beside the verdict when Meute reports them (#88).
 - Paseo 0.22.x: `requirements.paseo` is now `>=0.17.0 <0.23.0` and `@getpaseo/plugin` 0.22.1 (with `@getpaseo/client`,
   `protocol` and `relay`, lockfile integrity hashes checked against the registry). Of 0.22.x only 0.22.1 was loaded at that merge. A 0.22.1 daemon refused the install
@@ -26,6 +34,20 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Docs
 
+- Verification on 2026-12-22, all of plugin `8547f57` (before #92 and #93) with Meute `ec8a523`:
+  - INSTALL.md steps 1 to 5, the step 7 checks that need no app, and update and remove, in one rootless-podman container
+    (Ubuntu 24.04.5, systemd 255, Node 22.24.0, `@getpaseo/cli` 0.21.1, stub `claude`): passed. INSTALL.md was corrected
+    where the run found it wrong or incomplete.
+  - Managed start, stop and reconcile through that daemon by RPC, `kill -9` of the user manager, `stop` and `read,stop`
+    tokens, and `meute-managed-recover.timer`: passed, with the limits now in the README (a dead run reads `running` for
+    as long as a killed manager stays down when the listener is outside it).
+  - Paseo 0.17.6 and 0.18.2 (load and RPCs, no screen, a longer readiness wait on an overloaded host) and 0.22.3 (load,
+    RPCs, every chip in headless Chromium, polling paused under covering routes): passed. Found on 0.22.3: the sidebar
+    row stacks Fleet screens that keep polling (open, README Known limit 10).
+  - Not run: the Paseo app and its screens in the container, a phone, a live fleet, a real `claude` or `codex`, `gh`, a
+    VPN, a real systemd host, a timer firing on its calendar. Pausing when Fleet is opened from the Command Center could
+    not be tested: it has no entry that opens the screen.
+- `typescript-eslint` 8.77.0 (#90), a dev dependency.
 - The Meute commit the plugin is tested against moved from `baf73a6` to `ec8a523` (Meute main at the merge of its #125), in
   CI, the mutation workflow and `scripts/load-test.sh`. At `ec8a523` the full test run was repeated: the three real-Meute
   tests of the Results view now run in CI instead of being skipped, the finding-numbering oracle also copies Meute's
