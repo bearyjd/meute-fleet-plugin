@@ -55,9 +55,17 @@ const ANSI_RE = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u00
 // eslint-disable-next-line no-control-regex
 const STRIP_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 
-/** Make untrusted text safe to show: no escape sequences, controls or bidi overrides. */
+// Format characters that show nothing and can hide or smuggle text: soft hyphen, Arabic letter mark, Mongolian
+// vowel separator, word joiner and invisible operators, deprecated format characters, interlinear annotation,
+// shorthand and musical format controls, and the Unicode tag block. Kept on purpose: the format characters that
+// draw a glyph or shape visible text (U+0600-0605, U+06DD, U+070F, U+08E2, Kaithi and Egyptian ones), variation
+// selectors, and the tag sequences of the three subdivision flags emoji has (England, Scotland, Wales).
+const INVISIBLE_RE =
+  /(\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f})|[\u00ad\u061c\u180e\u2060-\u2065\u206a-\u206f\ufff9-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0001}\u{e0020}-\u{e007f}]/gu;
+
+/** Make untrusted text safe to show: no escape sequences, controls, bidi overrides or invisible format characters. */
 export function sanitizeText(value: string, maxLength = 4096): string {
-  const cleaned = value.replace(ANSI_RE, "").replace(/\r\n?/g, "\n").replace(STRIP_RE, "");
+  const cleaned = value.replace(ANSI_RE, "").replace(/\r\n?/g, "\n").replace(STRIP_RE, "").replace(INVISIBLE_RE, "$1");
   return cleaned.length > maxLength ? `${cleaned.slice(0, maxLength)}…` : cleaned;
 }
 

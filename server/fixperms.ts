@@ -28,6 +28,7 @@ import {
 } from "../shared/contracts";
 import { isSafeAbsolutePath, sanitizeText } from "../shared/validate";
 import { checkAncestors, checkExecutable, checkRunnerPath, type SafetyCheck } from "./config";
+import { describeError } from "./log-error";
 import type { Result } from "./parsers";
 import type { RunnerConfig } from "./runner";
 import { fixableByOwner, MAX_TREE_ENTRIES, SKIP_AT_TOP, SKIP_IN_GIT } from "./tree";
@@ -291,8 +292,8 @@ async function run(
       },
     };
   } catch (error) {
-    // Only the error's name is kept (never its message, which holds a host path).
-    console.error("meute-fleet permissions scan failed:", error instanceof Error ? error.name : "unknown");
+    // Never its message, which holds a host path.
+    console.error("meute-fleet permissions scan failed:", describeError(error));
     return fail("unavailable", "The Meute tree could not be inspected");
   }
 }

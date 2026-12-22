@@ -151,8 +151,10 @@ export const LockSchema = z.discriminatedUnion("state", [
 
 export const QueueSchema = z.object({
   present: z.boolean(),
+  /** Every entry in the file, the unreadable ones included. */
   size: z.number().int(),
   names: z.array(z.string()),
+  unreadable: z.number().int(),
 });
 
 const part = <T extends z.ZodType>(data: T) =>
