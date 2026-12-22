@@ -188,6 +188,66 @@ describe.skipIf("skip" in real)(`real meute health without systemd ${"skip" in r
     return { dir, config: { ...config, runnerPath: `${stubs}:/usr/bin` } };
   };
 
+  // Meute #92 (fixed by #108): under the plugin's private HOME there is no timer unit file, so a scan that never
+  // succeeded was not reported, and a saved scan hid a daily timer that never fired.
+  describe("with scan: configured, and everything else healthy", () => {
+    const HOUR = 3600;
+    const at = (hoursAgo: number) => Math.floor(Date.now() / 1000) - hoursAgo * HOUR;
+    const iso = (epoch: number) => new Date(epoch * 1000).toISOString().replace(".000Z", "+00:00");
+    /** `lastOk`: hours since the last good scan, null for a saved scan that never succeeded, undefined for no scan.json. */
+    async function scanHealth(given: { armed?: number; lastOk?: number | null; emptyLog?: boolean }) {
+      const { dir, config } = setup("printf 'LoadState=loaded\\nNextElapseUSecRealtime=tomorrow\\n'");
+      try {
+        writeFileSync(join(dir, "stubs/loginctl"), "#!/bin/sh\necho yes\n", { mode: 0o755 });
+        const state = join(config.meuteRoot, "state");
+        writeFileSync(join(config.meuteRoot, "repos.yaml"), "\nscan: {}\n", { flag: "a" });
+        if (given.emptyLog !== true) writeFileSync(join(state, "log"), `${iso(at(1))}\tstatus=ok\trepo=sample\n`);
+        if (given.armed === undefined) rmSync(join(state, "timers-armed"));
+        else writeFileSync(join(state, "timers-armed"), `${at(given.armed)}\n`);
+        if (given.lastOk !== undefined) {
+          const last = given.lastOk === null ? null : iso(at(given.lastOk));
+          writeFileSync(join(state, "scan.json"), JSON.stringify({
+            version: 1, account: "someone", baseline_at: iso(at(500)), sources: {}, last_ok: last, last_scan: {}, repos: {}, queued: [], seq: 0,
+          }));
+        }
+        const result = await health({ ...config, ...(await fakeSession(dir)), timeoutMs: 20_000 });
+        if (!result.ok) throw new Error(result.error.message);
+        return result.data;
+      } finally {
+        rmSync(dir, { recursive: true, force: true });
+      }
+    }
+
+    it.each([
+      ["no scan state, install time unknown", {}, /repository scan has never succeeded/],
+      ["a saved scan without a success, install time unknown", { lastOk: null }, /repository scan has never succeeded/],
+      ["no scan state, timers armed 100 h ago", { armed: 100 }, /repository scan has not succeeded for 100h/],
+      ["a saved scan without a success, timers armed 100 h ago", { armed: 100, lastOk: null }, /repository scan has not succeeded for 100h/],
+      ["last success 100 h ago", { armed: 1, lastOk: 100 }, /repository scan has not succeeded for 100h/],
+    ])("never healthy: %s", async (_name, given, line) => {
+      const data = await scanHealth(given);
+      expect(data.state).toBe("unhealthy");
+      expect(data.problems).toHaveLength(1);
+      expect(data.problems[0]).toMatch(line);
+    }, 60_000);
+
+    it.each([
+      ["timers armed 100 h ago", { armed: 100, lastOk: 1 }], ["install time unknown", { lastOk: 1 }],
+    ])("a recent success is healthy: %s", async (_name, given) => {
+      expect(await scanHealth(given)).toEqual({ state: "healthy", problems: [] });
+    }, 60_000);
+
+    it("a scan that never succeeded is healthy only in Meute's first day after install-timers (README, Known limits)", async () => {
+      expect(await scanHealth({ armed: 1 })).toEqual({ state: "healthy", problems: [] });
+    }, 60_000);
+
+    it("a freshly saved scan does not hide a daily timer that never fired", async () => {
+      const data = await scanHealth({ armed: 100, lastOk: 1, emptyLog: true });
+      expect(data.state).toBe("unhealthy");
+      expect(data.problems.join("\n")).toMatch(/no run has been logged yet/);
+    }, 60_000);
+  });
+
   it("systemctl exits 1 (no bus): unknown, not healthy", async () => {
     const { dir, config } = setup("exit 1");
     try {

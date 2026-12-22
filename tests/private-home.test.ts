@@ -1,7 +1,7 @@
 // The child's private HOME (re-review 08 M1, S1, S2): a temp dir that fails verification is
 // removed again and the error names the cause; replaced HOMEs are removed, so polling does not
-// pile up directories; ancestors and owner are checked.
-import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+// pile up directories; ancestors and owner are checked. A HOME a child still uses is not removed.
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeSandbox, type Sandbox } from "./helpers";
@@ -31,6 +31,7 @@ beforeEach(async () => {
   session = await import("../server/session");
 });
 afterEach(() => {
+  process.removeListener("exit", session.removePrivateHomes); // each test has its own module
   process.env["TMPDIR"] = savedTmp;
   foreignHomes.on = false;
   box?.cleanup();
@@ -114,5 +115,125 @@ describe("HOMEs do not pile up", () => {
     expect(homes(temp)).toEqual([]);
     expect(lstatSync(temp).isDirectory()).toBe(true);
     process.removeListener("exit", session.removePrivateHomes);
+  });
+});
+
+describe("a HOME in use is not removed", () => {
+  const beside = '"$(dirname "$MEUTE_ROOT")"';
+  const until = async (ready: () => boolean) => vi.waitFor(() => expect(ready()).toBe(true), { timeout: 10_000, interval: 10 });
+  /** A stub in a sandbox under its own private TMPDIR, and a fresh runner that shares `session`. */
+  async function runnerWith(stub: string) {
+    const temp = tempUnder(0o700);
+    writeFileSync(box!.meute, `#!/bin/bash\n${stub}\n`);
+    const runner: Runner = await import("../server/runner");
+    return { temp, dir: box!.dir, config: box!.config, run: runner.runAllowlisted };
+  }
+
+  it("a concurrent call replaces a HOME another child wrote into, and removes it only after that child ended", async () => {
+    // `findings` writes into its HOME, waits for go, and says whether the file is still there; `health` ends at once.
+    const { temp, dir, config, run } = await runnerWith(
+      `[ "$1" = findings ] || exit 0\ntouch "$HOME/mine"; touch ${beside}/ready\nwhile [ ! -e ${beside}/go ]; do sleep 0.02; done\n[ -e "$HOME/mine" ] && echo kept || echo lost`);
+    const slow = run(config, "findings_list");
+    await until(() => existsSync(join(dir, "ready")));
+    const [first] = homes(temp);
+    expect(await run(config, "health")).toMatchObject({ ok: true });
+    expect(homes(temp)).toHaveLength(2); // the second child got a HOME of its own
+    writeFileSync(join(dir, "go"), "");
+    expect(await slow).toMatchObject({ ok: true, stdout: "kept\n" });
+    await until(() => !existsSync(join(temp, first!)));
+    expect(homes(temp)).toHaveLength(1);
+  });
+
+  it("a HOME with two users outlives the first release, and an unreplaced one outlives both", async () => {
+    tempUnder(0o700);
+    const shared = (await session.takeHome())!;
+    expect(await session.takeHome()).toBe(shared);
+    writeFileSync(join(shared, "x"), "");
+    const next = (await session.takeHome())!;
+    expect(next).not.toBe(shared);
+    await session.releaseHome(shared);
+    expect(existsSync(shared)).toBe(true);
+    await session.releaseHome(shared);
+    expect(existsSync(shared)).toBe(false);
+    await session.releaseHome(next);
+    expect(await session.privateHome()).toBe(next);
+  });
+
+  it("the verification of the next call waits for the count of the one before it", async () => {
+    tempUnder(0o700);
+    const [first, second] = await Promise.all([session.takeHome(), session.takeHome()]);
+    expect(second).toBe(first);
+    await session.releaseHome(first!);
+    writeFileSync(join(first!, "x"), "");
+    await session.privateHome();
+    expect(existsSync(first!)).toBe(true); // the second use still counts
+  });
+
+  it("a replaced HOME still in use is removed at process exit", async () => {
+    const temp = tempUnder(0o700);
+    const first = (await session.takeHome())!;
+    writeFileSync(join(first, "x"), "");
+    await session.privateHome();
+    expect(homes(temp)).toHaveLength(2);
+    session.removePrivateHomes();
+    expect(homes(temp)).toEqual([]);
+  });
+
+  // However a call ends, its use ends: the HOME it had is removed once the next call replaces it.
+  it.each([
+    ["success", "exit 0", {}, { ok: true }],
+    ["a failing exit code", "exit 9", {}, { code: "exit_nonzero" }],
+    ["timeout, killed", "trap '' TERM; while :; do sleep 0.05; done", { timeoutMs: 300, graceMs: 100 }, { code: "timeout" }],
+    ["output overflow", "head -c 100000 /dev/zero; sleep 5", { maxOutputBytes: 1000, graceMs: 100 }, { code: "truncated" }],
+  ])("the use ends after %s", async (_name, stub, limits, expected) => {
+    const { temp, config, run } = await runnerWith(stub);
+    expect(await run({ ...config, ...limits }, "health")).toMatchObject(expected);
+    await expectNoUseLeft(temp);
+  });
+
+  it("the use ends after a spawn failure", async () => {
+    const { temp, config, run } = await runnerWith("true");
+    writeFileSync(box!.meute, "#!/no/such/interpreter\n");
+    expect(await run(config, "health")).toMatchObject({ ok: false, code: "unavailable", message: "Meute could not be started" });
+    await expectNoUseLeft(temp);
+  });
+
+  it("the use ends when the call is refused because too many run", async () => {
+    const { temp, config, run } = await runnerWith("sleep 0.5");
+    const results = await Promise.all(Array.from({ length: 6 }, (_, i) =>
+      run(config, "readiness_validate", { record: `/r/${i}.json`, policy: "/p.json" })));
+    expect(results.filter((r) => !r.ok)).toHaveLength(2);
+    await expectNoUseLeft(temp);
+  });
+
+  async function expectNoUseLeft(temp: string) {
+    const [only, ...others] = homes(temp);
+    expect(others).toEqual([]);
+    writeFileSync(join(temp, only!, "x"), "");
+    await session.privateHome();
+    await until(() => !existsSync(join(temp, only!)));
+  }
+
+  it("a call that settles before its child is gone keeps the HOME until the child is gone", async () => {
+    const { temp, dir, config, run } = await runnerWith(`echo $$ > ${beside}/pid; exec sleep 30`);
+    const real = process.kill.bind(process);
+    // No signal gets through, as with a child stuck in the kernel: only the hard deadline settles the call.
+    const kill = vi.spyOn(process, "kill").mockReturnValue(true);
+    let pid = 0;
+    try {
+      expect(await run({ ...config, timeoutMs: 3000, graceMs: 100 }, "health")).toMatchObject({ ok: false, code: "timeout" });
+      pid = Number(readFileSync(join(dir, "pid"), "utf8"));
+      const [held] = homes(temp);
+      writeFileSync(join(temp, held!, "x"), "");
+      await session.privateHome();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(existsSync(join(temp, held!))).toBe(true);
+      real(pid, "SIGKILL");
+      pid = 0;
+      await until(() => !existsSync(join(temp, held!)));
+    } finally {
+      kill.mockRestore();
+      if (pid > 0) real(pid, "SIGKILL");
+    }
   });
 });

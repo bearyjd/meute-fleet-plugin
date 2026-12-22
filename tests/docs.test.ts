@@ -232,7 +232,7 @@ describe("each enforcement claim in the README holds in the code", () => {
   it("a refused private HOME is removed at once and the error is the README's sentence; replaced HOMEs are removed", async () => {
     const stated = /`(No private HOME could be made for Meute: [^`]+)`/.exec(flat(README))?.[1];
     expect(stated).toBeDefined();
-    expect(flat(README)).toMatch(/A replaced HOME is removed \(recursively only while it is still a 0700 directory of the daemon user, otherwise only if empty\), and the current one when the daemon process exits/);
+    expect(flat(README)).toMatch(/A replaced HOME is removed once no child the plugin started uses it \(recursively only while it is still a 0700 directory of the daemon user, otherwise only if empty\), and whatever is left when the daemon process exits/);
     const box = sandbox("env");
     const home = (await envOf(box.config)).get("HOME")!;
     writeFileSync(join(home, "written"), "");

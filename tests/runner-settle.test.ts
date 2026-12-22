@@ -97,6 +97,17 @@ describe("the runner settles no matter what the child's descendants do", () => {
     expect(b.ok && b.stdout.trim()).toBe(`${tools}:/usr/bin`);
   });
 
+  it.each([["graceMs", 1000, 3000], ["maxOutputBytes", 1000, 3000]] as const)("does not share a child between calls with a different %s", async (limit, one, other) => {
+    box = makeSandbox('printf "x\\n" >> "$(dirname "$MEUTE_ROOT")/runs"; sleep 0.3');
+    const call = (value?: number) => runAllowlisted({ ...box!.config, ...(value === undefined ? {} : { [limit]: value }) }, "health");
+    const first = call(one);
+    expect(call(one)).toBe(first);
+    expect(call(other)).not.toBe(first);
+    expect(call()).toBe(call(-1)); // the effective value counts, not how it was written
+    await Promise.all([first, call(other), call()]);
+    expect(runs(box.dir)).toBe(3);
+  });
+
   it("bounds concurrent children: beyond 4, calls are refused instead of spawning", async () => {
     box = makeSandbox('printf "x\\n" >> "$(dirname "$MEUTE_ROOT")/runs"; sleep 1');
     const results = await Promise.all(

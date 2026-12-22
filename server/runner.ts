@@ -17,7 +17,7 @@ import { userInfo } from "node:os";
 import { join } from "node:path";
 import type { ErrorCode } from "../shared/contracts";
 import { checkExecutable, type SafetyCheck } from "./config";
-import { checkRuntimeDir, PRIVATE_HOME_UNAVAILABLE, privateHome } from "./session";
+import { checkRuntimeDir, PRIVATE_HOME_UNAVAILABLE, releaseHome, takeHome } from "./session";
 import {
   isDismissReason, isFindingNumber, isNote, isPrUrl, isReportId, isRequestKey, isRevision,
 } from "../shared/decisions";
@@ -170,12 +170,10 @@ export function buildEnv(config: RunnerConfig, home: string, runtimeDir?: string
 }
 
 /**
- * Validated right before a spawn: the private HOME and, if safe now, XDG_RUNTIME_DIR. `runtime`
+ * Made right before a spawn: the environment with, if safe now, XDG_RUNTIME_DIR. `runtime`
  * says whether the child gets XDG_RUNTIME_DIR, and why not; health relies on it, not on a probe of its own.
  */
-async function prepareEnv(config: RunnerConfig): Promise<{ env: Record<string, string>; runtime: SafetyCheck } | null> {
-  const home = await privateHome();
-  if (home === null) return null;
+async function prepareEnv(config: RunnerConfig, home: string): Promise<{ env: Record<string, string>; runtime: SafetyCheck }> {
   const probe = await checkRuntimeDir(config.xdgRuntimeDir);
   const env = buildEnv(config, home, probe.ok ? config.xdgRuntimeDir : undefined);
   const passed = env["XDG_RUNTIME_DIR"] !== undefined;
@@ -213,6 +211,8 @@ function buildArgv(id: string, params: unknown): string[] | RunOutcome {
 
 const positive = (value: number | undefined, fallback: number): number =>
   value !== undefined && Number.isSafeInteger(value) && value > 0 ? value : fallback;
+const effectiveGraceMs = (config: RunnerConfig): number => positive(config.graceMs, DEFAULT_GRACE_MS);
+const effectiveMaxOutputBytes = (config: RunnerConfig): number => positive(config.maxOutputBytes, DEFAULT_MAX_OUTPUT_BYTES);
 
 /**
  * Signals the child's process group. The bare pid is a fallback only while the leader has not
@@ -245,28 +245,40 @@ export function runAllowlisted(
 ): Promise<RunOutcome> {
   const argv = buildArgv(id, params);
   if (!Array.isArray(argv)) return Promise.resolve(argv);
-  // The configured environment is part of the key: a call after a settings change must not get
-  // an answer computed with the old PATH/XDG_RUNTIME_DIR.
-  const key = JSON.stringify([config.meutePath, argv, config.runnerPath ?? "", config.xdgRuntimeDir ?? "", effectiveTimeoutMs(config)]);
+  // The configured environment and limits are part of the key: a call after a settings change must
+  // not get an answer computed with the old PATH/XDG_RUNTIME_DIR.
+  const key = JSON.stringify([
+    config.meutePath, argv, config.runnerPath ?? "", config.xdgRuntimeDir ?? "", effectiveTimeoutMs(config), effectiveGraceMs(config), effectiveMaxOutputBytes(config),
+  ]);
   const existing = inflight.get(key);
   if (existing) return existing;
   const started = (async () => {
     // Re-validated right before every spawn, not only when the settings were saved.
     const safety = await checkExecutable(config);
     if (!safety.ok) return fail("invalid_config", safety.message);
-    const prepared = await prepareEnv(config);
-    if (prepared === null) return fail("unavailable", PRIVATE_HOME_UNAVAILABLE);
-    return execute(config, id, argv, prepared.env, prepared.runtime);
+    const home = await takeHome();
+    if (home === null) return fail("unavailable", PRIVATE_HOME_UNAVAILABLE);
+    // The call may settle before the child is gone, so the HOME is held until both have happened.
+    let childGone: Promise<void> = Promise.resolve();
+    try {
+      const { env, runtime } = await prepareEnv(config, home);
+      return await execute(config, id, argv, env, runtime, (gone) => { childGone = gone; });
+    } finally {
+      void childGone.then(() => releaseHome(home));
+    }
   })().finally(() => inflight.delete(key));
   inflight.set(key, started);
   return started;
 }
 
-function execute(config: RunnerConfig, id: string, argv: string[], env: Record<string, string>, runtime: SafetyCheck): Promise<RunOutcome> {
+/** `onSpawn` gets a promise that resolves when the child has exited, or could not be started. */
+function execute(
+  config: RunnerConfig, id: string, argv: string[], env: Record<string, string>, runtime: SafetyCheck, onSpawn: (gone: Promise<void>) => void,
+): Promise<RunOutcome> {
   const spec = ALLOWLIST[id as CommandId];
   const timeoutMs = effectiveTimeoutMs(config);
-  const graceMs = positive(config.graceMs, DEFAULT_GRACE_MS);
-  const cap = positive(config.maxOutputBytes, DEFAULT_MAX_OUTPUT_BYTES);
+  const graceMs = effectiveGraceMs(config);
+  const cap = effectiveMaxOutputBytes(config);
   const began = Date.now();
   if (running >= MAX_CONCURRENT) {
     return Promise.resolve(fail("unavailable", "Too many Meute commands are running; try again shortly"));
@@ -287,6 +299,10 @@ function execute(config: RunnerConfig, id: string, argv: string[], env: Record<s
       return;
     }
     running += 1;
+    onSpawn(new Promise((gone) => {
+      child.once("exit", () => gone());
+      child.once("error", () => gone());
+    }));
 
     const out: Buffer[] = [];
     const err: Buffer[] = [];
