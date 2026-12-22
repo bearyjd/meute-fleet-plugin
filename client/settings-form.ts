@@ -2,7 +2,7 @@ import type { FleetSettingsValues } from "../shared/settings";
 import { isSafeAbsolutePath, isSafePathList } from "../shared/validate";
 
 /** The typed fields; the action switches are not among them. */
-export type SettingsField = Exclude<keyof FleetSettingsValues, "allowDecisions" | "allowManagedRuns" | "allowPromote">;
+export type SettingsField = Exclude<keyof FleetSettingsValues, "allowDecisions" | "allowManagedRuns" | "allowPromote" | "allowRoadmap">;
 
 export const FIELD_LABELS: Readonly<Record<SettingsField, { label: string; hint: string }>> = {
   meuteRoot: { label: "MEUTE_ROOT", hint: "Absolute path of the Meute checkout on this host" },

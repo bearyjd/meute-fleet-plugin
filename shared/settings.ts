@@ -35,6 +35,9 @@ export const fleetSettings = defineSettings({
     // Off unless the operator turns it on: promoting a finding writes a ticket that Meute's unattended
     // code-writing tier later acts on, which is more than an inbox label, so it is not part of allowDecisions.
     allowPromote: z.boolean().default(false),
+    // Off unless the operator turns it on: starting the roadmap has Meute build, review and, where a repo is set
+    // up for it, push draft pull requests, item after item.
+    allowRoadmap: z.boolean().default(false),
   }),
 });
 

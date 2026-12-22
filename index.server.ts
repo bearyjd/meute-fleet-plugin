@@ -3,10 +3,11 @@ import { listManaged, readBudget, setBudget, writeManaged } from "./server/manag
 import { resolveConfig, resolveUnchecked, type FleetConfig } from "./server/config";
 import { fixPermissions } from "./server/fixperms";
 import { promote } from "./server/promote";
+import { actOnRoadmap, readRoadmap } from "./server/roadmap";
 import { decide, getFinding, health, listFindings, listResults, readiness, runStatus } from "./server/fleet";
 import {
   budgetRpc, budgetSetRpc, decideRpc, type Envelope, type FixPermissionsData, fixPermissionsRpc, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc, promoteRpc,
-  managedReconcileRpc, managedStartRpc, managedStopRpc, readinessRpc, resultsRpc, runStatusRpc,
+  managedReconcileRpc, managedStartRpc, managedStopRpc, readinessRpc, resultsRpc, roadmapActRpc, roadmapRpc, runStatusRpc,
 } from "./shared/contracts";
 import { fleetSettings } from "./shared/settings";
 
@@ -58,6 +59,8 @@ export default function contribute(server: PluginServerContext) {
   server.handle(resultsRpc, guarded((config) => listResults(config)));
   server.handle(decideRpc, guarded(decide));
   server.handle(promoteRpc, guarded(promote));
+  server.handle(roadmapRpc, guarded((config) => readRoadmap(config)));
+  server.handle(roadmapActRpc, guarded(actOnRoadmap));
   server.handle(managedListRpc, guarded((config) => listManaged(config), "allowManagedRuns"));
   server.handle(managedStartRpc, guarded((config, { selectionId }) =>
     writeManaged(config, "start", selectionId), "allowManagedRuns"));

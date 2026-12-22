@@ -9,6 +9,12 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
 
+### Added
+
+- A **Roadmap** section: what `meute roadmap` is delivering, what waits for you, and, behind the new setting "Allow roadmap
+  controls" (`allowRoadmap`, off by default), buttons to have new features researched, to approve, add, retry or skip items and to start, pause or stop the
+  work. Each is one allowlisted `meute roadmap` command. Needs a Meute with `meute roadmap`. Not run in a real Paseo.
+
 ### Changed
 
 - `@getpaseo/plugin` 0.22.3 (with `@getpaseo/client`, `protocol` and `relay`; #82). Between the published 0.22.1 and 0.22.3

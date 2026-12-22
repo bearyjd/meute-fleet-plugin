@@ -4,7 +4,7 @@
 //  - commands come from a frozen ALLOWLIST table: command id -> exact argv template;
 //  - every interpolated value passed the validator its slot names (an absolute path, or one of the
 //    decision values in shared/decisions.ts) and is one argv element of its own;
-//  - only the decide_* commands and promote_ticket write, and only through meute;
+//  - only the decide_* commands, promote_ticket and the roadmap_* actions write, and only through meute;
 //  - the child is exec'd directly (shell: false), never through a shell;
 //  - the environment is built from scratch, nothing is inherited from the daemon; HOME is a
 //    private empty directory and XDG_RUNTIME_DIR is passed only while it is safe (session.ts);
@@ -21,7 +21,8 @@ import { checkRuntimeDir, PRIVATE_HOME_UNAVAILABLE, releaseHome, takeHome } from
 import {
   isDismissReason, isFindingNumber, isNote, isPrUrl, isReportId, isRequestKey, isRevision,
 } from "../shared/decisions";
-import { isSafeAbsolutePath, isSafePathList } from "../shared/validate";
+import { isItemId, isItemList, isItemRev, isSpec, isTitle, type RoadmapAction } from "../shared/roadmap";
+import { isSafeAbsolutePath, isSafeName, isSafePathList } from "../shared/validate";
 
 export interface RunnerConfig {
   readonly meutePath: string;
@@ -43,7 +44,8 @@ interface CommandSpec {
   readonly okExitCodes: readonly number[];
 }
 
-export type CommandId = "findings_list" | "results_list" | "health" | "readiness_validate" | "decide_dismiss" | "decide_resolve" | "promote_ticket";
+export type CommandId = "findings_list" | "results_list" | "health" | "readiness_validate" | "decide_dismiss" | "decide_resolve" | "promote_ticket"
+  | "roadmap_status" | `roadmap_${RoadmapAction["action"]}`;
 
 // Fixed: it records which tool wrote, not which person (Paseo gives no caller identity).
 const OPERATOR = "paseo-plugin";
@@ -51,6 +53,15 @@ const OPERATOR = "paseo-plugin";
 const DECISION_EXIT_CODES = Object.freeze([0, 2, 3, 4, 5, 70, 75]);
 const decisionSlots = { id: isReportId, finding: isFindingNumber, key: isRequestKey, revision: isRevision };
 const decisionTail = Object.freeze(["--request-key", "{key}", "--expected-revision", "{revision}", "--operator", OPERATOR]);
+
+// `meute roadmap <action> ... --json`. An action records what should happen and returns: 0 done, 2 invalid,
+// 3 changed since it was read, 4 not possible now. None of them runs an engine, git push or gh.
+const roadmap = (argv: string[], slots: CommandSpec["slots"] = {}, optional?: CommandSpec["optional"]): CommandSpec => Object.freeze({
+  argv: Object.freeze(["roadmap", ...argv, "--json"]),
+  slots: Object.freeze(slots),
+  ...(optional ? { optional } : {}),
+  okExitCodes: Object.freeze([0, 2, 3, 4]),
+});
 
 export const ALLOWLIST: Readonly<Record<CommandId, CommandSpec>> = Object.freeze({
   findings_list: Object.freeze({
@@ -95,6 +106,24 @@ export const ALLOWLIST: Readonly<Record<CommandId, CommandSpec>> = Object.freeze
     slots: Object.freeze({ id: isReportId, finding: isFindingNumber }),
     okExitCodes: Object.freeze([0, 1]),
   }),
+  roadmap_status: Object.freeze({
+    argv: Object.freeze(["roadmap", "status", "--json"]),
+    slots: Object.freeze({}),
+    okExitCodes: Object.freeze([0]),
+  }),
+  roadmap_start: roadmap(["start"]),
+  roadmap_pause: roadmap(["pause"]),
+  roadmap_stop: roadmap(["stop"]),
+  roadmap_approve: roadmap(["approve", "{id}", "--expect", "{rev}"], { id: isItemId, rev: isItemRev }),
+  roadmap_approve_all: roadmap(["approve", "--all", "--expect", "{rev}"], { rev: isItemRev }),
+  roadmap_retry: roadmap(["retry", "{id}"], { id: isItemId }),
+  roadmap_skip: roadmap(["skip", "{id}"], { id: isItemId }),
+  roadmap_restore: roadmap(["restore", "{id}"], { id: isItemId }),
+  roadmap_plan: roadmap(["plan", "{repo}"], { repo: isSafeName }),
+  roadmap_discover: roadmap(["discover", "{repo}"], { repo: isSafeName }),
+  roadmap_add: roadmap(["add", "{repo}", "--title", "{title}", "--spec", "{spec}"],
+    { repo: isSafeName, title: isTitle, spec: isSpec, after: isItemList },
+    Object.freeze([Object.freeze(["--after", "{after}"] as const)])),
 });
 
 export const DEFAULT_TIMEOUT_MS = 15_000;

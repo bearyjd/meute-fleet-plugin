@@ -60,7 +60,7 @@ describe("fleet screen settings section", () => {
   it("has a Results chip and a last Settings chip, and starts on the inbox", async () => {
     h.state = ready;
     const r = await mount();
-    expect(find(r, "Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Inbox", "Finding", "Readiness", "Results", "Health & run", "Settings"]);
+    expect(find(r, "Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Inbox", "Finding", "Readiness", "Roadmap", "Results", "Health & run", "Settings"]);
     expect(markers(r)).toEqual(["inbox"]);
     expect(find(r, "Input")).toHaveLength(0);
   });
@@ -72,7 +72,7 @@ describe("fleet screen settings section", () => {
     expect(markers(r)).toEqual([]);
     expect(find(r, "ScrollView")).toHaveLength(1);
     expect(find(r, "ScrollView")[0]!.findAll((n) => n.type === "Input").length).toBeGreaterThan(0);
-    expect(find(r, "Switch").map((n) => n.props["value"])).toEqual([false, false, false]);
+    expect(find(r, "Switch").map((n) => n.props["value"])).toEqual([false, false, false, false]);
     const texts = find(r, "Text").map((n) => [n.props["children"]].flat().join(""));
     expect(texts).toContain("These are the same settings as Settings > Plugins > Meute Fleet.");
     expect(chip(r, "Settings")!.props["accessibilityState"]).toEqual({ selected: true });

@@ -1,0 +1,142 @@
+// The roadmap: read without a setting, acted on only with one, each action one exact argv, and the answer
+// never guessed. With MEUTE_ROADMAP_DIR set to a Meute checkout, the same calls run against the real CLI.
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import type { FleetConfig } from "../server/config";
+import { actOnRoadmap, readRoadmap } from "../server/roadmap";
+import { roadmapActRpc } from "../shared/contracts";
+import { fleetSettings } from "../shared/settings";
+import type { RoadmapAction } from "../shared/roadmap";
+import { makeSandbox, RECORD_ARGS, type Sandbox } from "./helpers";
+
+const REV = "0123456789abcdef";
+let box: Sandbox | undefined;
+afterEach(() => { box?.cleanup(); box = undefined; });
+const calls = (): string[][] => existsSync(box!.argsFile)
+  ? readFileSync(box!.argsFile, "utf8").split("\0\n").filter(Boolean).map((line) => line.split("\0")) : [];
+const on = (): FleetConfig => ({ ...box!.config, allowRoadmap: true });
+
+const ITEM = {
+  id: "R-1", repo: "app", title: "First", spec: "Do it", after: [], waits_for: [], state: "merge", reason: null, branch: "meute/x",
+  pr_url: "https://github.com/o/n/pull/7", checks: "pass", needs_pull: false, rev: REV, actions: ["skip"], updated: "2026-12-22T00:00:00+00:00",
+};
+const DOC = {
+  schema: 1, desired: "running", installed: true, driver_running: false, finished: false, working_on: null, wait: null, plan: null,
+  proposed_rev: REV, items: [ITEM], setup: [], repos: ["app", "--evil"],
+};
+const answering = (doc: unknown, code = 0) => `${RECORD_ARGS}\nprintf '%s' '${JSON.stringify(doc)}'\nexit ${code}`;
+
+describe("reading", () => {
+  it("needs no setting, says whether actions are on, and offers only usable repo names", async () => {
+    box = makeSandbox(answering(DOC));
+    const answer = await readRoadmap(box.config);
+    expect(answer).toMatchObject({ ok: true, data: { allowed: false, repos: ["app"], items: [{ id: "R-1", pr_url: ITEM.pr_url }] } });
+    expect(await readRoadmap(on())).toMatchObject({ ok: true, data: { allowed: true } });
+    expect(calls()[0]).toEqual(["roadmap", "status", "--json"]);
+  });
+  it("drops a pull request link that is not one, and host paths", async () => {
+    box = makeSandbox(answering({ ...DOC, items: [{ ...ITEM, pr_url: "https://evil.example/pull/7", reason: "see /home/someone/secret/log" }] }));
+    const answer = await readRoadmap(box.config);
+    expect(answer).toMatchObject({ ok: true, data: { items: [{ pr_url: null }] } });
+    expect(JSON.stringify(answer)).not.toContain("someone");
+  });
+  it.each([
+    ["an older Meute", "echo 'meute: unknown command' >&2; exit 1", "exit_nonzero"],
+    ["text", "echo hello", "malformed"],
+    ["another format", answering({ ...DOC, schema: 2 }), "unsupported_version"],
+    ["a state it does not know", answering({ ...DOC, items: [{ ...ITEM, state: "merged-by-meute" }] }), "malformed"],
+  ])("refuses %s", async (_name, body, code) => {
+    box = makeSandbox(body);
+    expect(await readRoadmap(box.config)).toMatchObject({ ok: false, error: { code } });
+  });
+});
+
+describe("acting", () => {
+  it("is off by default, and off means nothing is spawned", async () => {
+    expect(fleetSettings.schema.parse({}).allowRoadmap).toBe(false);
+    box = makeSandbox(RECORD_ARGS);
+    expect(await actOnRoadmap({ ...box.config, allowDecisions: true, allowPromote: true, allowManagedRuns: true }, { action: "start" }))
+      .toMatchObject({ ok: false, error: { code: "disabled" } });
+    expect(calls()).toEqual([]);
+  });
+  const ACTIONS: Array<[RoadmapAction, string[]]> = [
+    [{ action: "start" }, ["start"]], [{ action: "pause" }, ["pause"]], [{ action: "stop" }, ["stop"]],
+    [{ action: "approve", id: "R-1", rev: REV }, ["approve", "R-1", "--expect", REV]],
+    [{ action: "approve_all", rev: REV }, ["approve", "--all", "--expect", REV]],
+    [{ action: "retry", id: "R-1" }, ["retry", "R-1"]], [{ action: "skip", id: "R-1" }, ["skip", "R-1"]],
+    [{ action: "restore", id: "R-1" }, ["restore", "R-1"]], [{ action: "plan", repo: "app" }, ["plan", "app"]],
+    [{ action: "discover", repo: "app" }, ["discover", "app"]],
+  ];
+  it.each(ACTIONS)("%j is one command", async (action, argv) => {
+    box = makeSandbox(answering({ ok: true, message: "Fine" }));
+    expect(await actOnRoadmap(on(), action)).toMatchObject({ ok: true, data: { outcome: "done", message: "Fine" } });
+    expect(calls()).toEqual([["roadmap", ...argv, "--json"]]);
+  });
+  it("passes a spec of several lines as one argument", async () => {
+    box = makeSandbox(answering({ ok: true, message: "R-2 added" }));
+    await actOnRoadmap(on(), { action: "add", repo: "app", title: "A; rm -rf $(x)", spec: "One\nDone when: two", after: "R-1" });
+    expect(calls()).toEqual([["roadmap", "add", "app", "--title", "A; rm -rf $(x)", "--spec", "One\nDone when: two", "--json", "--after", "R-1"]]);
+  });
+  it.each([
+    [{ ok: false, error: "stale", message: "changed" }, 3, "stale"],
+    [{ ok: false, error: "state", message: "no" }, 4, "refused"],
+    [{ ok: true, message: "yes" }, 4, "unknown"], // the two disagree
+    [{ hello: 1 }, 0, "unknown"],
+  ])("reads %j with exit %i as %s", async (doc, code, outcome) => {
+    box = makeSandbox(answering(doc, code));
+    expect(await actOnRoadmap(on(), { action: "start" })).toMatchObject({ ok: true, data: { outcome } });
+  });
+  it("does not claim anything after a crash", async () => {
+    box = makeSandbox("exit 70");
+    expect(await actOnRoadmap(on(), { action: "start" })).toMatchObject({ ok: true, data: { outcome: "unknown" } });
+  });
+  it.each([
+    { action: "run" }, { action: "install" }, { action: "approve", id: "R-1" }, { action: "approve", id: "R-1", rev: "latest" },
+    { action: "skip", id: "--all" }, { action: "plan", repo: "--help" }, { action: "plan", repo: "../x" }, { action: "start", sync: "on" },
+    { action: "add", repo: "app", title: "-x", spec: "y" }, { action: "add", repo: "app", title: "x\ny", spec: "y" },
+    { action: "add", repo: "app", title: "x", spec: "y\u0000" }, { action: "add", repo: "app", title: "x", spec: "y", after: "R-1,--approve" },
+  ])("the contract rejects %j", (input) => {
+    expect(roadmapActRpc.input.safeParse(input).success).toBe(false);
+  });
+});
+
+const REAL = process.env["MEUTE_ROADMAP_DIR"];
+describe.skipIf(!REAL)("against the real meute roadmap", () => {
+  it("adds, approves, starts, pauses and reads back, from the plugin's bare environment", async () => {
+    box = makeSandbox("exit 0");
+    const root = box.config.meuteRoot;
+    for (const dir of ["bin", "lib", "tasks"]) cpSync(join(REAL!, dir), join(root, dir), { recursive: true });
+    mkdirSync(join(root, "state"), { recursive: true });
+    const repo = join(root, "work");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    const text = readFileSync(join(REAL!, "repos.yaml"), "utf8").replace(/^repos:.*$/m,
+      `repos:\n  - {name: app, path: ${repo}, spec: x, default_branch: main, review: true, tasks: [roadmap-build, roadmap-plan, roadmap-features]}`);
+    writeFileSync(join(root, "repos.yaml"), text);
+    execFileSync("chmod", ["-R", "go-w", root]); // the runner refuses a tree others can write to
+    const act = async (action: RoadmapAction) => {
+      const answer = await actOnRoadmap(on(), action);
+      expect(answer.ok, JSON.stringify(answer)).toBe(true);
+      return answer.ok ? answer.data : undefined;
+    };
+    const read = async () => {
+      const answer = await readRoadmap(on());
+      if (!answer.ok) throw new Error(JSON.stringify(answer));
+      return answer.data;
+    };
+    expect(await read()).toMatchObject({ desired: "stopped", items: [], repos: ["app"] });
+    expect(await act({ action: "add", repo: "app", title: "First", spec: "One\nDone when: two" })).toMatchObject({ outcome: "done" });
+    const [item] = (await read()).items;
+    expect(item).toMatchObject({ id: "R-1", state: "proposed", spec: "One\nDone when: two", actions: ["approve", "skip"] });
+    expect(await act({ action: "approve", id: "R-1", rev: REV })).toMatchObject({ outcome: "stale" });
+    expect(await act({ action: "approve", id: "R-1", rev: item!.rev })).toMatchObject({ outcome: "done" });
+    expect(await act({ action: "retry", id: "R-1" })).toMatchObject({ outcome: "refused" });
+    expect(await act({ action: "start" })).toMatchObject({ outcome: "done", message: expect.stringMatching(/No driver is installed/) });
+    expect(await read()).toMatchObject({ desired: "running", setup: [], items: [{ state: "ready" }] });
+    expect(await act({ action: "discover", repo: "app" })).toMatchObject({ outcome: "done", message: expect.stringMatching(/research new features/) });
+    expect(await read()).toMatchObject({ plan: { kind: "discover", state: "requested" }, setup: [] });
+    expect(await act({ action: "stop" })).toMatchObject({ outcome: "done" });
+    expect(await read()).toMatchObject({ desired: "stopped" });
+  }, 60_000);
+});
