@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   extractFindingExcerpt, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanQueue,
   parseReadiness,
@@ -175,12 +175,21 @@ describe("run status parsers", () => {
     expect(queue.ok && queue.data.names).toEqual(Array.from({ length: 20 }, (_, n) => `r${n}`));
   });
 
-  it.each(["", "garbage", "pid=abc started=x", "pid=-5", "pid=1.5e3", "pid=0", "pid=1", `pid=${"9".repeat(40)}`])(
-    "never probes a hostile pid: %j", (raw) => {
-      const lock = parseLockInfo(raw);
-      if (lock.ok && lock.data.state === "info") expect(lock.data.alive).toBeNull();
-    },
-  );
+  it.each(["", "garbage", "pid=abc started=x", "pid=-5"])("does not read a lock-info of another shape: %j", (raw) => {
+    expect(parseLockInfo(raw)).toMatchObject({ ok: false, error: { code: "malformed" } });
+  });
+
+  // The whole line shape, so that the pid guards are what refuses each value.
+  it.each(["", "abc", "-5", "1.5e3", "0x10", "0", "1", "9".repeat(40)])("never probes a hostile pid: %j", (pid) => {
+    const kill = vi.spyOn(process, "kill").mockImplementation(() => true);
+    try {
+      const lock = parseLockInfo(`pid=${pid} started=x slot=daily key=-\n`);
+      expect(lock).toMatchObject({ ok: true, data: { state: "info", pid: null, alive: null } });
+      expect(kill).not.toHaveBeenCalled();
+    } finally {
+      kill.mockRestore();
+    }
+  });
 
   it("parses real log lines into whitelisted fields", () => {
     const lines = fixture("meute-root/state/log").split("\n").filter(Boolean);

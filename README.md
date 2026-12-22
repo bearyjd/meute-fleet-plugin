@@ -629,8 +629,9 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.
-12. **Logs and fonts (low)**: the server log carries an unexpected error's name, its code and the function names and
-    line numbers of its stack, never its message or a path (so what the message said is not there to debug with).
+12. **Logs and fonts (low)**: the server log carries an unexpected error's name, its code, and for its stack the names of
+    this plugin's functions (any other is `?`) with line numbers, never its message or a path (so what the message
+    said is not there to debug with).
     Report excerpts and log lines use Menlo on iOS and `monospace` elsewhere; this is not checked on a real device.
 13. **Client staleness (low)**: an open finding is not polled, so a change on the Meute host is not seen until Reload
     (or leaving and returning); after 5 minutes it is only marked stale. The decision and promote panels on that screen
