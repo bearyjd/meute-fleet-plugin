@@ -8,7 +8,7 @@ There are no tagged releases and versions are not assigned (see [CHANGELOG.md](.
 Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a findings inbox
 with state, severity and repo filters; a finding view; readiness; health and run status; a Settings chip on the Fleet screen (the same form as Settings > Plugins > Meute Fleet) and a "Meute Fleet: open settings" Command Center item; and optional, off-by-default
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
-2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.23.0` (0.17.x to 0.22.x; of 0.22.x only 0.22.1 was loaded; loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; loaded and RPC-checked on 0.22.1 on 2026-12-20 and browser-checked on 2026-12-21; the SDK dependency is 0.22.1) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`). Historical install and restart tests name their Meute revisions in the README.
+2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.23.0` (0.17.x to 0.22.x; of 0.22.x only 0.22.1 and 0.22.3 were loaded; loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; loaded and RPC-checked on 0.22.1 on 2026-12-20 and browser-checked on 2026-12-21; the SDK dependency is 0.22.3, loaded only on a throwaway 0.22.3 daemon on 2026-12-22, with no RPC, screen, browser or phone check) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`). Historical install and restart tests name their Meute revisions in the README.
 
 ## In progress / in review (not released)
 

@@ -55,10 +55,13 @@ describe("the manifest range is backed by a recorded load", () => {
         `loaded (\`Plugin ready\`) on a Paseo ${top}.x daemon. Load the plugin on a ${top}.x daemon with scripts/load-test.sh and ` +
         `record it in the README's load-test list, or lower the upper bound.`,
     ).toBeGreaterThan(0);
-    const version = /^- (\d+\.\d+\.\d+) /.exec(loaded[0]!)![1]!;
-    expect(doc("README.md")).toContain(`of ${top}.x only ${version} has been loaded`);
-    expect(doc("OVERVIEW.md")).toContain(`of ${top}.x only ${version} was loaded`);
-    expect(doc("docs/ROADMAP.md")).toContain(`of ${top}.x only ${version} was loaded`);
+    // Every loaded patch, in record order, named the way the docs list them ("A", "A and B", "A, B and C").
+    const versions = loaded.map((bullet) => /^- (\d+\.\d+\.\d+) /.exec(bullet)![1]!);
+    const named = versions.length === 1 ? versions[0]! : `${versions.slice(0, -1).join(", ")} and ${versions.at(-1)!}`;
+    const [has, was] = versions.length === 1 ? ["has", "was"] : ["have", "were"];
+    expect(doc("README.md")).toContain(`of ${top}.x only ${named} ${has} been loaded`);
+    expect(doc("OVERVIEW.md")).toContain(`of ${top}.x only ${named} ${was} loaded`);
+    expect(doc("docs/ROADMAP.md")).toContain(`of ${top}.x only ${named} ${was} loaded`);
   });
 
   it("README, OVERVIEW and the roadmap state the same supported span and bound", () => {

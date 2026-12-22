@@ -1,13 +1,13 @@
 # meute-fleet: Paseo plugin for Meute
 
 An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x to 0.22.x
-(`requirements.paseo: ">=0.17.0 <0.23.0"`; of 0.22.x only 0.22.1 has been loaded). [Finding decisions](#dismiss-and-resolve-off-by-default)
+(`requirements.paseo: ">=0.17.0 <0.23.0"`; of 0.22.x only 0.22.1 and 0.22.3 have been loaded). [Finding decisions](#dismiss-and-resolve-off-by-default)
 [promoting a finding to a ticket](#promote-a-finding-to-a-ticket-off-by-default)
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, all off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
 Tested against Meute commit `ec8a523`, the pin in CI and `scripts/load-test.sh`. Historical install and restart runs used the older revisions named in their records. The read-only [Results](#results-read-only) checks cover populated fixtures at `ec8a523` and the empty state on a live fleet.
-Paseo was loaded and used on 0.19.1, 0.19.3, 0.20.2, 0.21.1 and 0.22.1. It was loaded only on 0.18.1 and never loaded on 0.17.x; details under
+Paseo was loaded and used on 0.19.1, 0.19.3, 0.20.2, 0.21.1 and 0.22.1. It was loaded only on 0.18.1 and 0.22.3 and never loaded on 0.17.x; details under
 [Load into a LOCAL dev Paseo](#load-into-a-local-dev-paseo).
 
 ## Threat model (read this before installing)
@@ -511,8 +511,8 @@ Tried on 2026-12-04, against the fixture data:
   `fleet.results.list` (empty) and `fleet.finding.get` with a bad id (`invalid_input`) answered as on 0.21.1; the web UI
   port answered HTTP 200. The same script on a throwaway 0.21.1 daemon gave the same answers, so the new SDK and manifest
   still load there. The daemon log held two `ws_slow_request` warnings and no plugin error. This run exercised RPCs.
-  Of 0.22.x only 0.22.1 was loaded; the manifest bound `<0.23.0`
-  also admits 0.22.0 and 0.22.2 and later, which were not tried. The SDK 0.21.6 to 0.22.1 was checked with a clean typecheck, lint
+  Of 0.22.x only 0.22.1 and 0.22.3 were loaded (0.22.3 below); the manifest bound `<0.23.0`
+  also admits 0.22.0, 0.22.2 and later, which were not tried. The SDK 0.21.6 to 0.22.1 was checked with a clean typecheck, lint
   and test run, and `npm pack` of both versions of `@getpaseo/plugin` was diffed on 2026-12-20: its client, rpc, settings and
   every other top-level runtime JS file are byte-identical; only server-side files changed (the ACP session observer and tool-call
   timeline hooks, `workspace.archive.before` and `PluginArchiveWarning`, `locatorEnvKeys` in usage, a new
@@ -528,6 +528,11 @@ Tried on 2026-12-04, against the fixture data:
   **Meute Fleet: open settings** action both opened the configured settings. Readiness, Health & run, and Results
   also fit a 390 px browser viewport without horizontal page overflow.
   The browser checks covered read-only fleet views. Native phone apps, polling while another route covers Fleet, and live plugin write controls were outside this pass.
+- 0.22.3 (2026-12-22, with the SDK `@getpaseo/plugin` at 0.22.3, run by `scripts/load-test.sh` with `PASEO_VERSION=0.22.3`
+  on the tree of #82): the plugin loaded (`running`, `Loading plugin`, `Plugin ready`) with fixture data only. No RPC,
+  screen, browser or phone was checked on 0.22.3. `npm pack` of `@getpaseo/plugin` 0.22.1 and 0.22.3 was diffed: additions the
+  plugin does not use (`addSidebarFooterIcon`, `SidebarFooterIcon`, ACP `modeMetadata` and `contentUpdated`) and ACP-only
+  runtime changes; `@getpaseo/protocol` moved one provider icon name; `client` and `relay` changed only their version.
 - 0.18.1: the plugin loaded (`running`, `Plugin ready`); the screen was not opened.
 - 0.19.1, install run (2026-12-06): INSTALL.md steps 1 to 7 in a throwaway Ubuntu 24.04 container with Meute at
   `bda9141`; no `claude` or `codex`, VPN, timers or reports (see INSTALL.md).
@@ -599,7 +604,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
    does a queue of more than 10 000 entries.
 10. **Client (low)**: polling pauses while another route covers the Fleet screen, and refetches when it returns, but
-    only when the plugin can tell. `@getpaseo/plugin` 0.22.1 documents no focus or visibility signal for a screen
+    only when the plugin can tell. `@getpaseo/plugin` 0.22.1 and 0.22.3 document no focus or visibility signal for a screen
     (`useActionScope` tracks keybinding scopes, not routes, so it is not used). The plugin's sidebar item is told which
     of its screens is open on its host (`currentScreen`) and publishes that; polling pauses only when the item reports
     another route on top. Failing open: the item's first report counts only if it says "on top" (a first "not on top"
@@ -627,7 +632,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 13. **Client staleness (low)**: an open finding detail never ages (it shows "as of" only, it is not marked
     stale); on resume, one frame of old data is drawn before it is marked stale.
 14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
-    and 0.86.3); `@getpaseo/plugin` 0.22.1 (the current dependency; its peer ranges for `react`, `react-native` and `zod` are the same as 0.21.6's, from the lockfile on 2026-12-20) lists peer ranges of `react` `>=19.1.0 <20` and
+    and 0.86.3); `@getpaseo/plugin` 0.22.3 (the current dependency; its peer ranges for `react`, `react-native` and `zod` are the same as 0.21.6's and 0.22.1's, from the published packages on 2026-12-22) lists peer ranges of `react` `>=19.1.0 <20` and
     `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (`package.json` declares `^4.6.7`, and the lockfile resolves 4.6.7). The pins are not tied to the 0.21 app. `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
     The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
     (internal, not settable from settings).

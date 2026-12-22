@@ -9,11 +9,17 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
 
+### Changed
+
+- `@getpaseo/plugin` 0.22.3 (with `@getpaseo/client`, `protocol` and `relay`; #82). Between the published 0.22.1 and 0.22.3
+  packages, `@getpaseo/plugin` only adds what the plugin does not use (a sidebar footer icon, ACP fields) and changes ACP
+  runtime code; `protocol` moves one provider icon name; `client` and `relay` change only their version. Loaded on a throwaway 0.22.3 daemon on 2026-12-22 (reached `running`; no RPC, screen, browser or phone check).
+
 ### Fixed
 
 - Readiness shows the repo and plan slice beside the verdict when Meute reports them (#88).
 - Paseo 0.22.x: `requirements.paseo` is now `>=0.17.0 <0.23.0` and `@getpaseo/plugin` 0.22.1 (with `@getpaseo/client`,
-  `protocol` and `relay`, lockfile integrity hashes checked against the registry). Of 0.22.x only 0.22.1 was loaded. A 0.22.1 daemon refused the install
+  `protocol` and `relay`, lockfile integrity hashes checked against the registry). Of 0.22.x only 0.22.1 was loaded at that merge. A 0.22.1 daemon refused the install
   with `Plugin "meute-fleet" requires Paseo >=0.17.0 <0.22.0. Your daemon is 0.22.1. Use a compatible plugin version or update the daemon.`; no code change was needed. Loaded on throwaway 0.22.1 and
   0.21.1 daemons on 2026-12-20. The plugin's settings and fleet RPCs answered on both. The README records the separate
   0.22.1 browser check on 2026-12-21.
