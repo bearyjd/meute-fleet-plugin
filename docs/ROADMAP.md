@@ -80,7 +80,8 @@ A phone or the native Paseo app:
 
 - Every screen on a phone, the iOS monospace font, pause behaviour with a closed sidebar and on iOS `inactive`.
 - The app part of INSTALL step 6 (add host, Allow prompt, settings) at the current Meute pin, and the managed run,
-  promote, dismiss and Fix permissions screens in a real Paseo.
+  promote and Fix permissions screens in a real Paseo. Dismiss was used once through its form, on Paseo 0.19.3 with
+  fixture data (README, 0.19.3 entry), and no later use is recorded, nor any of resolve.
 
 A live fleet, or a real host:
 
@@ -92,5 +93,4 @@ A live fleet, or a real host:
 
 Housekeeping:
 
-- Versioning and release process: none exists (`package.json` is `0.0.0`, no tags). Not decided in any source read.
 - The mutation check runs in its own sharded workflow (`mutation.yml`, 10 shards), not in `ci.yml` (#65; README, Develop and test).

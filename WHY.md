@@ -71,7 +71,7 @@ These are expectations, not measurements.
   is done with Meute's own tools (the `meute` command line, or its `meute web` inbox). Run control (start, stop,
   reconcile) exists only behind its own setting and only against a Meute build with the managed API.
 - **It shows one Meute checkout on one machine** per configured Paseo host.
-- **Nothing here is proven at scale.** Paseo 0.19.1, 0.19.3, 0.20.2 and 0.21.1 were checked with sample data. On 0.22.1, a browser also showed configured Readiness, healthy fleet status, and an empty Results view against a live fleet. Version 0.18.1 was only loaded. Nobody
+- **Nothing here is proven at scale.** Paseo 0.19.1, 0.19.3, 0.20.2 and 0.21.1 were checked with sample data. On 0.22.1, a browser also showed configured Readiness, healthy fleet status, and an empty Results view against a live fleet. On 0.22.3 every section was opened in a browser with sample data. Versions 0.17.6 and 0.18.2 were loaded and called without opening a screen, and 0.18.1 was only loaded. Nobody
   has measured whether findings get decided faster, how many are worth acting on, or how the inbox behaves with a
   large backlog. Phones have not been tried.
 - **It is not isolation.** Safety depends on the deployment in the [threat model](README.md#threat-model-read-this-before-installing).

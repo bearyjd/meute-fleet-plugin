@@ -75,11 +75,13 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\
 /**
  * Replace absolute host paths in text that is about to leave the daemon. Known paths (which may
  * contain spaces) are replaced first, only where they end at a path boundary, together with any
- * path segments that follow; then anything else that looks like an absolute path.
+ * path segments that follow; then anything else that looks like an absolute path. The text has
+ * usually been through sanitizeText, so each known path is also looked for as that leaves it.
  */
 export function redactPaths(value: string, known: readonly string[] = []): string {
   let out = value;
-  for (const path of [...known].filter((entry) => entry.length > 1).sort((a, b) => b.length - a.length)) {
+  const forms = new Set(known.flatMap((path) => [path, sanitizeText(path, Number.MAX_SAFE_INTEGER)]));
+  for (const path of [...forms].filter((entry) => entry.length > 1).sort((a, b) => b.length - a.length)) {
     const pattern = new RegExp(`${escapeRegExp(path)}(?!${PATH_CHAR.replace("[^", "[^/")})(?:/${PATH_CHAR}*)*`, "g");
     out = out.replace(pattern, "<path>");
   }

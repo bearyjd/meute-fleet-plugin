@@ -17,7 +17,7 @@ checkRuntimeDir clean collect connection connects consider contribute currentUse
 describeError disabled discard done effectiveGraceMs effectiveMaxOutputBytes effectiveTimeoutMs envelope
 escapeRegExp execute extractFindingExcerpt fail failed failure finish fixPermissions fixableByOwner frameLines
 fromFs fromResult fromRun fsFail getFinding guarded health isDismissReason isFindingNumber isGithubPullUrl isHeadSha
-isLive isNote isPrUrl isPrivateEmptyDir isReportId isRequestKey isRevision isSafeAbsolutePath isSafeName
+isLive isNote isPrUrl isPrivateEmptyDir isQueueEntry isReportId isRequestKey isRevision isSafeAbsolutePath isSafeName
 isSafePathList isTicketId killGroup knownList knownName knownPaths late later list listFindings listManaged listResults look
 managedSocket named now octal oneLine openContained openEntry openError optionalPath outside parseDecision
 parseFindingId parseFindings parseHealth parseJson parseLockInfo parseLogLine parsePlanQueue parseReadiness

@@ -13,10 +13,13 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 - `@getpaseo/plugin` 0.22.3 (with `@getpaseo/client`, `protocol` and `relay`; #82). Between the published 0.22.1 and 0.22.3
   packages, `@getpaseo/plugin` only adds what the plugin does not use (a sidebar footer icon, ACP fields) and changes ACP
-  runtime code; `protocol` moves one provider icon name; `client` and `relay` change only their version. Loaded on a throwaway 0.22.3 daemon on 2026-12-22 (reached `running`; no RPC, screen, browser or phone check).
+  runtime code; `protocol` moves one provider icon name; `client` and `relay` change only their version. Loaded on a throwaway 0.22.3 daemon on 2026-12-22 (reached `running`; the RPC and browser checks came later that day, see Docs below).
 
 ### Fixed
 
+- A configured path that holds both a space and an invisible character is now redacted whole in Meute's text; part of it
+  could be shown before. A plan-queue file full of junk entries, within the 1 MiB cap, no longer blocks the daemon for
+  0.3 to 0.7 s on each read (about 0.03 s now). Tested in tests only, not in a real Paseo.
 - The sidebar row no longer stacks Fleet screens, and covered copies stop polling (#94); direct links without the row's
   `open` parameter still cannot be told apart. A refused reconcile now says the run may still be running or stopping, or
   already be settled. The pull request records a browser check on a throwaway Paseo 0.22.3 daemon; no phone and no other
