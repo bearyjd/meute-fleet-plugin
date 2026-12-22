@@ -106,8 +106,22 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | `fleet.managed.list` | list managed runs and the token's scopes | `allowManagedRuns` |
 | `fleet.managed.budget` | the permanent weekly cap, any override, and this week's spend; whether the token may change it | `allowManagedRuns` |
 | `fleet.managed.budget.set` | change the weekly cap (dollars or runs); needs Meute's separate `budget` token scope and a compare-and-set against the value last read | `allowManagedRuns` |
+| `fleet.managed.repos` | the repo picker: what is in scope, off or not added, and how often each repo gets a run | `allowManagedRuns` |
+| `fleet.managed.repos.set` | switch repos on or off and add new ones; needs Meute's separate `repos` token scope and a compare-and-set against the list last read | `allowManagedRuns` |
+| `fleet.managed.review` | start one read-only report on one repo now; needs the `start` scope | `allowManagedRuns` |
 | `fleet.managed.start`, `fleet.managed.stop`, `fleet.managed.reconcile` | start from a staged selection, stop one run, reconcile one unconfirmed run | `allowManagedRuns` |
 | `fleet.permissions.fix` | preview, or apply, removing group/other write bits the safety check refuses (see Fix permissions) | none |
+
+## Repos
+
+The **Repos** chip shows every repo as in scope, off (configured, resting) or not added, with how often each one gets a
+run and what limits that. Switches only collect changes; a bar shows the pace before and after, and **Apply changes**
+sends them together. **Fit** keeps the most recently active repos that get a run within 1, 2, 4 or 8 weeks. Paste
+`owner/name` or a github.com URL to add, or review once, a repo that has no checkout: Meute keeps its own clone.
+**Review** starts one report on the whole repo, not on a pull request, after a confirmation.
+
+It needs a Meute with the `repos` capability and **Allow managed runs**. The token's `read` scope shows the list, `repos`
+changes it, and `start` runs a review. An older Meute is reported as needing an update.
 
 ## Results (read-only)
 

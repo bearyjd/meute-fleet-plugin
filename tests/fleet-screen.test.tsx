@@ -60,7 +60,7 @@ describe("fleet screen settings section", () => {
   it("has a Results chip and a last Settings chip, and starts on the inbox", async () => {
     h.state = ready;
     const r = await mount();
-    expect(find(r, "Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Inbox", "Finding", "Readiness", "Results", "Health & run", "Settings"]);
+    expect(find(r, "Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Inbox", "Finding", "Repos", "Readiness", "Results", "Health & run", "Settings"]);
     expect(markers(r)).toEqual(["inbox"]);
     expect(find(r, "Input")).toHaveLength(0);
   });
