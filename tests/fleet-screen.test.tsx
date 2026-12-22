@@ -19,14 +19,17 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   SidebarRow: (p: object) => createElement("SidebarRow", p),
 }));
 vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
-vi.mock("../client/inbox", () => ({ Inbox: () => createElement("Marker", { name: "inbox" }) }));
+vi.mock("../client/inbox", async () => {
+  const cover = await import("../client/screen-cover");
+  return { Inbox: () => createElement("Marker", { name: "inbox", visible: cover.useScreenVisible() }) };
+});
 vi.mock("../client/finding-detail", () => ({ FindingDetail: () => createElement("Marker", { name: "finding" }) }));
 vi.mock("../client/readiness", () => ({ Readiness: () => createElement("Marker", { name: "readiness" }) }));
 vi.mock("../client/results", () => ({ Results: () => createElement("Marker", { name: "results" }) }));
 vi.mock("../client/run", () => ({ HealthAndRun: () => createElement("Marker", { name: "run" }) }));
 import { FleetScreen } from "../client/fleet-screen";
 import contribute from "../index.client";
-import { clearFleetOnTop, FleetHostContext, useScreenVisible } from "../client/screen-cover";
+import { clearFleetOnTop, FleetHostContext, publishFleetOnTop, useScreenVisible } from "../client/screen-cover";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const values = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false };
@@ -183,5 +186,98 @@ describe("index.client", () => {
     await act(async () => { item.update(itemProps("other")); });
     expect(visible).toBe(false);
     await act(async () => { probe.unmount(); screen.unmount(); item.unmount(); });
+  });
+
+  // Paseo pushes a route per openScreen call and keeps the covered screens mounted.
+  const paseo = (hostId: string) => {
+    clearFleetOnTop(hostId);
+    const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
+    contribute(client as never);
+    const Item = (client.addSidebarHeaderItem.mock.calls[0]![0] as { Component: (p: never) => ReactNode }).Component;
+    type Params = Record<string, string>;
+    const stack: Array<Params | null> = []; // null: a route that is not Fleet
+    const openScreen = vi.fn((input: { screenId: string; params?: Params }) => { stack.push(input.params ?? {}); });
+    let app: Renderer | undefined;
+    const App = () => {
+      const top = stack.at(-1) ?? null;
+      return createElement("App", null,
+        ...stack.map((params, i) => params && createElement(FleetScreen, { key: `s${i}`, theme, layout: { compact: true }, host: { id: hostId }, params } as never)),
+        createElement(Item as never, { key: "item", host: { id: hostId }, currentScreen: top && { screenId: "fleet", params: top }, openScreen } as never));
+    };
+    const render = async () => {
+      await act(async () => { if (app) app.update(createElement(App)); else app = TestRenderer.create(createElement(App)); });
+      return find(app!, "Marker").map((n) => n.props["visible"]);
+    };
+    return {
+      openScreen,
+      go: async (params: Params | null) => { stack.push(params); return render(); },
+      back: async () => { stack.pop(); return render(); },
+      press: async () => {
+        await act(async () => (find(app!, "SidebarRow")[0]!.props["onPress"] as () => void)());
+        return render();
+      },
+      close: async () => { await act(async () => app!.unmount()); },
+    };
+  };
+
+  it("the sidebar row opens Fleet from another route, and does nothing while Fleet is on top", async () => {
+    const app = paseo("h6");
+    await app.go(null);
+    expect(await app.press()).toEqual([true]);
+    expect(app.openScreen).toHaveBeenCalledTimes(1);
+    expect(app.openScreen.mock.calls[0]![0].screenId).toBe("fleet");
+    expect(await app.press()).toEqual([true]);
+    expect(app.openScreen).toHaveBeenCalledTimes(1);
+    await app.close();
+  });
+
+  it("of several Fleet screens on one host only the one on top counts as visible", async () => {
+    const now = vi.spyOn(Date, "now");
+    try {
+      const app = paseo("h5");
+      expect(await app.go({})).toEqual([true]); // a direct link
+      expect(await app.go(null)).toEqual([false]);
+      now.mockReturnValue(1000);
+      expect(await app.press()).toEqual([false, true]);
+      expect(await app.go(null)).toEqual([false, false]);
+      now.mockReturnValue(2000);
+      expect(await app.press()).toEqual([false, false, true]);
+      expect(await app.back()).toEqual([false, false]);
+      expect(await app.back()).toEqual([false, true]);
+      await app.back();
+      expect(await app.back()).toEqual([true]);
+      await app.close();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("screens that cannot be told apart all count as visible", async () => {
+    const app = paseo("h4");
+    await app.go({});
+    expect(await app.go({})).toEqual([true, true]);
+    await app.close();
+  });
+
+  it("after a plugin reload the covered screens stay paused and the one on top does not", async () => {
+    clearFleetOnTop("h3");
+    const screen = (open: string) => createElement(FleetScreen, { theme, layout: { compact: true }, host: { id: "h3" }, params: { open } } as never);
+    const visible = (r: Renderer) => find(r, "Marker")[0]!.props["visible"];
+    publishFleetOnTop("h3", true, "b"); // the sidebar item came back first
+    let covered!: Renderer;
+    let top!: Renderer;
+    await act(async () => { covered = TestRenderer.create(screen("a")); });
+    await act(async () => { top = TestRenderer.create(screen("b")); });
+    expect([visible(covered), visible(top)]).toEqual([false, true]);
+    await act(async () => { covered.unmount(); top.unmount(); });
+  });
+
+  it("a mounting screen that replaces a leftover report does not say which screen is on top", async () => {
+    clearFleetOnTop("h2");
+    publishFleetOnTop("h2", false);
+    let screen!: Renderer;
+    await act(async () => { screen = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true }, host: { id: "h2" }, params: { open: "a" } } as never)); });
+    expect(find(screen, "Marker")[0]!.props["visible"]).toBe(true);
+    await act(async () => screen.unmount());
   });
 });

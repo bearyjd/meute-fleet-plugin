@@ -2,6 +2,7 @@
 // changed finding, never reported as recorded without Meute's ticket line AND a re-read, never offered
 // again after an answer that may have written, and (with MEUTE_SOURCE_DIR) exercised against the real CLI.
 import { spawn } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -366,15 +367,18 @@ describe.skipIf("skip" in real)(`promotion against the real meute CLI ${"skip" i
 
   it("a run holding the lock gives a retry, and the same request then goes through", async () => {
     const { root, config } = setup();
-    const holder = spawn("flock", ["-x", join(root, "state/.lock"), "sleep", "13"], { stdio: "ignore" });
+    // --no-fork: the holder is one process, so killing it releases the lock. It prints once the lock is held.
+    const holder = spawn("flock", ["--no-fork", "-x", join(root, "state/.lock"), "sh", "-c", "echo held; exec sleep 60"], { stdio: ["ignore", "pipe", "ignore"] });
+    const gone = once(holder, "close");
     try {
-      await new Promise((done) => setTimeout(done, 300));
+      const [said] = await Promise.race([once(holder.stdout, "data"), gone]) as [unknown];
+      expect(String(said)).toBe("held\n");
       expect(await promote(config, request())).toMatchObject({ ok: true, data: { outcome: "retry" } });
       expect(existsSync(join(root, "state/tickets.yaml"))).toBe(false);
     } finally {
       holder.kill("SIGKILL");
+      await gone;
     }
-    await new Promise((done) => setTimeout(done, 200));
     expect(await promote(config, request())).toMatchObject({ ok: true, data: { outcome: "recorded" } });
   }, 60_000);
 });
