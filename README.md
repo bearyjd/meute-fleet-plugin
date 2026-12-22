@@ -391,7 +391,8 @@ unreachable; `tests/runner.test.ts` enumerates them.
   kills the group and returns `truncated`. Identical concurrent calls (same argv, PATH, XDG_RUNTIME_DIR setting and timeout) share one child; at
   most 4 children run at once, further calls are refused as `unavailable`.
 - Failures become `{ok:false, error:{code,message}}` envelopes. Messages are fixed strings; text that comes from
-  meute (a refused decision's explanation, health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped and has
+  meute (a refused decision's explanation, health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped, has
+  invisible format characters removed and has
   absolute paths replaced by `<path>` (configured paths are replaced whole, spaces included).
 - Reads walk the path one component at a time from a descriptor of the root (`/proc/self/fd/<dir>/<name>`, each
   opened with `O_NOFOLLOW`), so no symlink is followed below the root even if a directory is swapped during the
@@ -605,9 +606,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 8. **Processes**: detached descendants can outlive a call (the slot is freed when the call settles); a group kill
    sent shortly after a group emptied could hit a reused process-group id (very small window).
 9. **Reads and parsing (low)**: a symlinked MEUTE_ROOT path is resolved by the file reader (the spawn check refuses
-   it); lock-info keys are not anchored (`fake_pid=` matches); `\r` inside a log field becomes a line break; a few
-   invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
-   does a queue of more than 10 000 entries.
+   it).
 10. **Client (low)**: polling pauses while another route covers the Fleet screen, and refetches when it returns, but
     only when the plugin can tell. `@getpaseo/plugin` 0.22.1 and 0.22.3 document no focus or visibility signal for a screen
     (`useActionScope` tracks keybinding scopes, not routes, so it is not used). The plugin's sidebar item is told which
@@ -634,9 +633,10 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.
-12. **Logs and fonts (low)**: the server log carries only `error.name` of an unexpected error, not its message or
-    stack (no host paths in logs, but little to debug with). Report excerpts and log lines use Menlo on
-    iOS and `monospace` elsewhere; this is not checked on a real device.
+12. **Logs and fonts (low)**: the server log carries an unexpected error's name, its code, and for its stack the names of
+    this plugin's functions (any other is `?`) with line numbers, never its message or a path (so what the message
+    said is not there to debug with).
+    Report excerpts and log lines use Menlo on iOS and `monospace` elsewhere; this is not checked on a real device.
 13. **Client staleness (low)**: an open finding is not polled, so a change on the Meute host is not seen until Reload
     (or leaving and returning); after 5 minutes it is only marked stale. The decision and promote panels on that screen
     do not age: they keep their own rules, and a write is checked against the revision that was on screen.

@@ -132,7 +132,7 @@ export async function runStatus(config: FleetConfig, input: { lines: number }): 
   const queue: RunStatusData["queue"] = queueFile.ok
     ? parsed(parsePlanQueue(queueFile.text))
     : queueFile.code === "not_found"
-      ? { ok: true, data: { present: false, size: 0, names: [] } }
+      ? { ok: true, data: { present: false, size: 0, names: [], unreadable: 0 } }
       : { ok: false, error: fromFs(queueFile) };
 
   return success({ lock, log, queue });

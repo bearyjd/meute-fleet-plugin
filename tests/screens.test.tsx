@@ -140,7 +140,7 @@ describe("Run card", () => {
     await answer("fleet.run.status", ok({
       lock: { ok: true, data: { state: "none" } },
       log: { ok: true, data: { size: 0, partial: false, entries: [] } },
-      queue: { ok: true, data: { present: false, size: 0, names: [] } },
+      queue: { ok: true, data: { present: false, size: 0, names: [], unreadable: 0 } },
     }));
     expect(texts(root!)).toContainEqual({ text: "No run holds the lock", color: "SUCCESS" });
     await act(async () => { vi.advanceTimersByTime(10_000); }); // next poll hangs

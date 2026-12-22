@@ -324,7 +324,9 @@ function lockView(lock: RunStatusData["lock"]): TextTone {
 function queueView(queue: RunStatusData["queue"]): TextTone {
   if (!queue.ok) return { text: `Queue unavailable: ${queue.error.message}`, tone: "danger" };
   if (!queue.data.present) return { text: "No staged plan queue", tone: "muted" };
-  return { text: `${queue.data.size} queued`, tone: queue.data.size > 0 ? "warning" : "muted" };
+  const { size, unreadable } = queue.data;
+  const note = unreadable > 0 ? ` (${unreadable} unreadable)` : "";
+  return { text: `${size} queued${note}`, tone: size > 0 ? "warning" : "muted" };
 }
 
 function logTone(status: string | undefined): Tone {
