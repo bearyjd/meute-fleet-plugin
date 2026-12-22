@@ -1,5 +1,6 @@
 // The polling hook (review 06 paseo F2/F3, tests C5, verifier M1/M2): foreground pause, resume,
 // unmount, refresh storms, out-of-order answers, and staleness that appears with no answer.
+import { useLayoutEffect } from "react";
 import TestRenderer, { act, type Renderer } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Envelope } from "../shared/contracts";
@@ -214,6 +215,35 @@ describe("usePolled", () => {
     await answerAll("new");
     expect(api.state.data).toBe("new");
     expect(freshness(api.state, api.now, BASE).stale).toBe(false);
+  });
+
+  it.each(["app", "cover"])("no committed frame shows the old data as current on resume (%s)", async (how) => {
+    const frames: boolean[] = [];
+    function Frames() {
+      const polled = usePolled(call, { q: 1 }, BASE);
+      useLayoutEffect(() => {
+        if (polled.state.data !== undefined) frames.push(freshness(polled.state, polled.now, BASE).stale);
+      });
+      return null;
+    }
+    await act(async () => {
+      root = TestRenderer.create(<FleetHostContext.Provider value="h1"><Frames /></FleetHostContext.Provider>);
+    });
+    await answerAll("old");
+    await (how === "app" ? setApp("background") : publish(false));
+    await advance(BASE / 2); // well inside the age limit: only the resume makes it old
+    frames.length = 0;
+    await (how === "app" ? setApp("active") : publish(true));
+    expect(frames.length).toBeGreaterThan(0);
+    expect(frames).not.toContain(false);
+  });
+
+  it("marks the held data old when the input changes, until the new answer", async () => {
+    await mount(1);
+    await answerAll("for-1");
+    await act(async () => root!.update(<Probe q={2} />));
+    expect(api.state.data).toBe("for-1");
+    expect(freshness(api.state, api.now, BASE).stale).toBe(true);
   });
 
   it("refresh while backgrounded does nothing (no call from a dead loop)", async () => {

@@ -77,15 +77,17 @@ export function Chip({
 
 /**
  * Always says how old the data is ("as of HH:MM"), and turns into a warning when it is stale
- * (failed call, older than 2x the poll period, or resumed from background before the new answer),
+ * (failed call, older than 2x the poll period or than maxAgeMs, or resumed from background before the new answer),
  * so old data is never presented as current.
  */
-export function FreshnessBanner({ theme, state, now, baseMs, onFixed }: Props & {
+export function FreshnessBanner({ theme, state, now, baseMs, maxAgeMs, onFixed }: Props & {
   state: PollState<unknown>; now: number; baseMs: number | null;
+  /** For data that is not polled: how old an answer may get before it is marked stale. */
+  maxAgeMs?: number;
   /** Refresh the screen's own data; the "Fix permissions" button is offered only when this is given. */
   onFixed?: () => void;
 }) {
-  const view = freshness(state, now, baseMs);
+  const view = freshness(state, now, baseMs, maxAgeMs);
   const scope = { owner: useId(), hostId: useContext(FleetHostContext) };
   // The confirmation of a fix outlives the refusal's banner, but not a new refusal, and only this banner shows it.
   const notice = onFixed && !state.error ? <FixNotice theme={theme} scope={scope} lastOkAt={state.lastOkAt} /> : null;

@@ -7,7 +7,8 @@ import { ActionButton, Card, FreshnessBanner, toneColor } from "./common";
 import { BudgetCard } from "./budget";
 import { ManagedRunsCard } from "./managed";
 import { usePolled } from "./use-polled";
-import { freshness, healthView, runView, type Tone } from "./viewmodel";
+import { monoFont } from "./mono-font";
+import { freshness, healthDisplay, runView, type Tone } from "./viewmodel";
 
 const HEALTH_POLL_MS = 60_000; // meute health calls systemctl
 const RUN_POLL_MS = 10_000; // file reads only
@@ -20,14 +21,14 @@ interface Props {
 function HealthCard({ theme }: { theme: PluginTheme }) {
   const call = useRpc(healthRpc);
   const { state, loading, now, refresh } = usePolled(call, {}, HEALTH_POLL_MS);
-  const view = state.data ? healthView(state.data) : null;
   const stale = freshness(state, now, HEALTH_POLL_MS).stale;
+  const view = state.data ? healthDisplay(state.data, stale) : null;
   return (
     <Card theme={theme} title="Fleet health">
       <FreshnessBanner theme={theme} state={state} now={now} baseMs={HEALTH_POLL_MS} onFixed={refresh} />
       {view ? (
         <>
-          <Text style={{ color: toneColor(theme, stale ? "muted" : view.tone), fontSize: 20, fontWeight: "600" }}>{view.headline}</Text>
+          <Text style={{ color: toneColor(theme, view.tone), fontSize: 20, fontWeight: "600" }}>{view.headline}</Text>
           {view.lines.map((line, index) => (
             <Text key={index} style={{ color: theme.colors.foreground, fontSize: 13 }}>{line}</Text>
           ))}
@@ -57,7 +58,7 @@ function RunCard({ theme }: { theme: PluginTheme }) {
           {view.logNote ? <Text style={{ color: theme.colors.statusDanger }}>{view.logNote}</Text> : null}
           {view.logLines.length === 0 && !view.logNote ? <Text style={{ color: theme.colors.foregroundMuted }}>No runs logged</Text> : null}
           {view.logLines.map((line, index) => (
-            <Text key={index} style={{ color: toneColor(theme, tone(line.tone)), fontFamily: "monospace", fontSize: 12 }}>{line.text}</Text>
+            <Text key={index} style={{ color: toneColor(theme, tone(line.tone)), fontFamily: monoFont(), fontSize: 12 }}>{line.text}</Text>
           ))}
         </View>
       ) : (

@@ -26,16 +26,17 @@ const noop = () => undefined;
 
 /**
  * Calls an RPC while the surface is mounted and the app is visible and not covered by another route, backing off after failures.
- * `baseMs: null` fetches once (and on refresh()). There is one loop per effect run: refresh()
- * during a call queues a single re-run instead of starting another loop, and an answer from a
- * cancelled run (backgrounded, unmounted, input changed) is dropped. `now` is re-read when an
- * answer arrives and when the held answer crosses the stale-by-age threshold, so the view
- * downgrades even if a call hangs.
+ * `baseMs: null` fetches once (and on refresh()); `maxAgeMs` then says when that answer is too old.
+ * There is one loop per effect run: refresh() during a call queues a single re-run instead of starting
+ * another loop, and an answer from a cancelled run (backgrounded, unmounted, input changed) is
+ * dropped. `now` is re-read when an answer arrives and when the held answer crosses the stale-by-age
+ * threshold, so the view downgrades even if a call hangs.
  */
 export function usePolled<Input, Data>(
   call: (input: Input) => Promise<Envelope<Data>>,
   input: Input,
   baseMs: number | null,
+  maxAgeMs?: number,
 ): { state: PollState<Data>; loading: boolean; now: number; refresh(): void } {
   const [state, setState] = useState<PollState<Data>>(INITIAL_POLL);
   const [loading, setLoading] = useState(true);
@@ -49,6 +50,15 @@ export function usePolled<Input, Data>(
   const screenVisible = useScreenVisible();
   const foreground = appForeground && screenVisible;
   const inputKey = JSON.stringify(input);
+  // Mark held data old in the render that resumes: from the effect alone, one frame shows it as current.
+  const [wasForeground, setWasForeground] = useState(foreground);
+  if (wasForeground !== foreground) {
+    setWasForeground(foreground);
+    if (foreground) {
+      setState(markResumed);
+      setNow(Date.now());
+    }
+  }
 
   useEffect(() => {
     if (!foreground) return undefined;
@@ -57,7 +67,7 @@ export function usePolled<Input, Data>(
     let inFlight = false;
     let rerun = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // Anything held now predates this polling session (resume, input change).
+    // Anything held now predates this polling session (resume, input or period change).
     setState((previous) => markResumed(previous));
 
     const run = async () => {
@@ -107,12 +117,13 @@ export function usePolled<Input, Data>(
 
   // Re-render when the held answer becomes too old, even if no answer arrives meanwhile.
   const lastOkAt = state.lastOkAt;
+  const staleAfter = baseMs === null ? maxAgeMs : STALE_AFTER_PERIODS * baseMs;
   useEffect(() => {
-    if (!foreground || baseMs === null || lastOkAt === undefined) return undefined;
-    const due = lastOkAt + STALE_AFTER_PERIODS * baseMs + 1 - Date.now();
+    if (!foreground || staleAfter === undefined || lastOkAt === undefined) return undefined;
+    const due = lastOkAt + staleAfter + 1 - Date.now();
     const tick = setTimeout(() => setNow(Date.now()), Math.max(0, due));
     return () => clearTimeout(tick);
-  }, [foreground, baseMs, lastOkAt]);
+  }, [foreground, staleAfter, lastOkAt]);
 
   const refresh = useCallback(() => refreshRef.current(), []);
   return { state, loading, now, refresh };

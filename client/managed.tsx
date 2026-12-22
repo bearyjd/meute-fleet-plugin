@@ -5,7 +5,7 @@ import { Text, TextInput, View } from "react-native";
 import { ManagedIdSchema, managedListRpc, managedReconcileRpc, managedStartRpc, managedStopRpc, type ManagedRun } from "../shared/contracts";
 import { ActionButton, Card, FreshnessBanner } from "./common";
 import { usePolled } from "./use-polled";
-import { freshness } from "./viewmodel";
+import { describeThrown, freshness } from "./viewmodel";
 
 const POLL_MS = 5_000;
 type Intent = { kind: "start" | "stop" | "reconcile"; id: string; label: string };
@@ -83,8 +83,8 @@ export function ManagedRunsCard({ theme }: { theme: PluginTheme }) {
         const hint = hints[result.error.code];
         setMessage(hint ? `${result.error.message} ${hint}` : result.error.message);
       }
-    } catch {
-      setMessage("Paseo did not receive a reply. Confirm again to retry the same request.");
+    } catch (error) {
+      setMessage(`${describeThrown(error).message}. It may or may not have gone through. Confirm again to retry the same request.`);
     } finally {
       inFlight.current = false;
       setSubmitting(false);

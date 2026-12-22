@@ -158,7 +158,7 @@ export interface Freshness {
 /** Answers older than this many poll periods are stale even if no call has failed yet. */
 export const STALE_AFTER_PERIODS = 2;
 
-export function freshness(state: PollState<unknown>, now: number, baseMs: number | null): Freshness {
+export function freshness(state: PollState<unknown>, now: number, baseMs: number | null, maxAgeMs?: number): Freshness {
   const asOf = state.data !== undefined && state.lastOkAt !== undefined ? `as of ${formatAsOf(state.lastOkAt, now)}` : null;
   const label = staleLabel(state);
   if (label !== null) return { stale: true, label, asOf };
@@ -167,8 +167,18 @@ export function freshness(state: PollState<unknown>, now: number, baseMs: number
   if (aged || state.resumed === true) {
     return { stale: true, label: `Stale: last answer ${asOf ?? "at an unknown time"}, checking again`, asOf };
   }
+  // A view that is not polled ages by its own limit, and nothing is checking: say what does.
+  if (maxAgeMs !== undefined && state.lastOkAt !== undefined && now - state.lastOkAt > maxAgeMs) {
+    return { stale: true, label: `Stale: last answer ${asOf ?? "at an unknown time"}, press Reload to check again`, asOf };
+  }
   return { stale: false, label: null, asOf };
 }
+
+/**
+ * An open finding is read once, not polled; after this long it is marked stale until Reload. Five
+ * minutes, the same span after which a failed poll drops its old data.
+ */
+export const DETAIL_STALE_MS = STALE_DROP_MS;
 
 /** HH:MM today, MM-DD HH:MM on another day. */
 function formatAsOf(at: number, now: number): string {
@@ -284,6 +294,14 @@ export function healthView(data: HealthData): { headline: string; tone: Tone; li
   if (data.state === "healthy") return { headline: "Healthy", tone: "success", lines: [] };
   if (data.state === "unhealthy") return { headline: "Unhealthy", tone: "danger", lines: data.problems };
   return { headline: "Unknown", tone: "warning", lines: data.problems };
+}
+
+/** A health answer that is not current says so in words: a colour alone leaves "Healthy" readable. */
+export function healthDisplay(data: HealthData, stale: boolean): { headline: string; tone: Tone; lines: string[] } {
+  const view = healthView(data);
+  if (!stale) return view;
+  const advice = view.tone === "danger" ? "" : ": treat as unhealthy";
+  return { ...view, tone: "muted", headline: `Last answer ${view.headline}, not current${advice}` };
 }
 
 // ----------------------------------------------------------------------- run
