@@ -17,6 +17,14 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Fixed
 
+- The sidebar row no longer stacks Fleet screens, and covered copies stop polling (#94); direct links without the row's
+  `open` parameter still cannot be told apart. A refused reconcile now says the run may still be running or stopping, or
+  already be settled. The pull request records a browser check on a throwaway Paseo 0.22.3 daemon; no phone and no other
+  version.
+- Server reading and logging (#91): lock-info is read only in the form Meute writes, more invisible characters are
+  removed, one malformed plan-queue entry no longer hides the queue (the 10 000 entry limit is gone), and the server log
+  adds an unexpected error's code and this plugin's function names with line numbers, never its message or a path.
+  Tested in tests only, not in a real Paseo.
 - A private HOME that no longer passes its checks is removed only when no child the plugin started still uses it, and
   the dedup key for identical concurrent calls now includes the grace period and the output cap (#92). The same change
   adds real-Meute tests of scan health on a copy of `ec8a523` (stub `systemctl`, not a live scan): a scan that has not
@@ -34,7 +42,7 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Docs
 
-- Verification on 2026-12-22, all of plugin `8547f57` (before #92 and #93) with Meute `ec8a523`:
+- Verification on 2026-12-22, all of plugin `8547f57` (before #91 to #94) with Meute `ec8a523`:
   - INSTALL.md steps 1 to 5, the step 7 checks that need no app, and update and remove, in one rootless-podman container
     (Ubuntu 24.04.5, systemd 255, Node 22.24.0, `@getpaseo/cli` 0.21.1, stub `claude`): passed. INSTALL.md was corrected
     where the run found it wrong or incomplete.
@@ -43,7 +51,7 @@ file was reconstructed from `git log` and the merged pull requests only.
     as long as a killed manager stays down when the listener is outside it).
   - Paseo 0.17.6 and 0.18.2 (load and RPCs, no screen, a longer readiness wait on an overloaded host) and 0.22.3 (load,
     RPCs, every chip in headless Chromium, polling paused under covering routes): passed. Found on 0.22.3: the sidebar
-    row stacks Fleet screens that keep polling (open, README Known limit 10).
+    row stacked Fleet screens that kept polling (fixed afterwards by #94).
   - Not run: the Paseo app and its screens in the container, a phone, a live fleet, a real `claude` or `codex`, `gh`, a
     VPN, a real systemd host, a timer firing on its calendar. Pausing when Fleet is opened from the Command Center could
     not be tested: it has no entry that opens the screen.

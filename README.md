@@ -142,7 +142,7 @@ screen shows the runner's failure message followed by "This view needs a Meute w
   `https://github.com/<owner>/<repo>/pull/<n>`, and then as selectable text, **not a tappable link** (this client never imports a link opener);
   anything else reads "not reported".
 - **Polling.** Every 30 seconds while the section is mounted, with the same pause while another route covers the Fleet
-  screen (#70; seen working on the 0.22.3 web UI, with the gap in Known limit 10), the same back-off and the same freshness banner as the other sections.
+  screen (#70 and #94; seen working on the 0.22.3 web UI, see Known limit 10), the same back-off and the same freshness banner as the other sections.
 - **What was tested, and what was not.** Tested against fixtures of Meute `ec8a523`: Meute's own `tests/fixtures/results/` input files and documented
   output (copied to `tests/fixtures/meute-results/`), and the real `meute results --json` output on them (captured to
   `tests/fixtures/captured/results.json`). With `MEUTE_SOURCE_DIR` set to a Meute from `ec8a523` or later, `tests/results.test.ts` runs that real CLI through the plugin
@@ -236,7 +236,7 @@ workload, and only a graceful `systemctl restart user@UID.service`.
 systemd 255, Paseo 0.21.1, plugin `8547f57`, Meute `ec8a523`, a stub `claude`), the plugin's `fleet.managed.*` RPCs were
 called through a real daemon; no screen was opened.
 
-- Start (running in about 1 s), a second start (refused, run active), stop (verified `stopped`, no unit or process
+- Start (running in about 1.5 s), a second start (refused, run active), stop (verified `stopped`, no unit or process
   left), reconcile after a killed run unit, and stopping a scheduled run started by hand all worked.
 - With `kill -9` of the user manager and the daemon and listener as user units (the INSTALL layout, one run), both died
   with it, so the plugin was unreachable. After a login restarted the manager, the first answer (about 19 s later) was
@@ -245,8 +245,8 @@ called through a real daemon; no screen was opened.
   no hold, for as long as the manager was down (108 s after the kill in one run). **The 30 second window above does not
   apply here**, and nothing restarted the manager by itself. It read `unconfirmed` 20 s and 27 s after the manager was
   started again. A stop sent meanwhile stayed `stopping` with a hold. A reconcile of a run that is still `stopping` is
-  refused, and the plugin's text for that ("not awaiting reconciliation any more") is wrong there: it is not awaiting it
-  yet.
+  refused; the plugin's text for that then ("not awaiting reconciliation any more") was wrong there, and #94 reworded it
+  (tested in unit tests, not re-run against a stopping run).
 - Tokens with scopes `stop` and `read,stop` were refused start and reconcile by Meute (HTTP 403) and could stop a live
   run. With `stop` alone the plugin cannot list runs, so the screen has nothing to stop: use `read,stop`.
 - `meute-managed-recover.timer` fired every 15 seconds (Meute's `docs/managed-api.md` says 15 minutes) and, with the
@@ -413,7 +413,8 @@ unreachable; `tests/runner.test.ts` enumerates them.
   kills the group and returns `truncated`. Identical concurrent calls (same argv, PATH, XDG_RUNTIME_DIR setting and timeout) share one child; at
   most 4 children run at once, further calls are refused as `unavailable`.
 - Failures become `{ok:false, error:{code,message}}` envelopes. Messages are fixed strings; text that comes from
-  meute (a refused decision's explanation, health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped and has
+  meute (a refused decision's explanation, health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped, has
+  invisible format characters removed and has
   absolute paths replaced by `<path>` (configured paths are replaced whole, spaces included).
 - Reads walk the path one component at a time from a descriptor of the root (`/proc/self/fd/<dir>/<name>`, each
   opened with `O_NOFOLLOW`), so no symlink is followed below the root even if a directory is swapped during the
@@ -564,7 +565,11 @@ Tried on 2026-12-04, against the fixture data:
   Fleet chip rendered with no console error or warning. Polling stopped while another route covered a single Fleet screen
   (app Settings, the Command Center's settings and Schedules entries, New workspace) and resumed on return. The Command
   Center has no entry that opens the Fleet screen, and on the New workspace route it listed no plugin entry. Found: the
-  sidebar row stacks Fleet screens (Known limit 10).
+  sidebar row stacked Fleet screens that kept polling (fixed later that day by #94, next entry).
+- 0.22.3, the fix in #94 (2026-12-22, branch head `940c304`, a throwaway daemon and headless Chromium, as the pull
+  request records it; 40 s windows on Health & run): pressing the row again on Fleet no longer mounts another screen
+  (one screen mounted instead of four), and after a plugin reload with four mounted only one polled. No phone and no other
+  Paseo version.
 - 0.18.2 and 0.17.6 (2026-12-22, plugin `8547f57`, Meute `ec8a523`, fixture data): the plugin loaded (`running`,
   `Plugin ready`) and the same RPCs answered; no screen was opened. Both ran with a copy of `scripts/load-test.sh` whose
   readiness wait was 300 s instead of 60 s, on a host with a load average of about 200; the first 0.18.2 attempt, with
@@ -639,24 +644,23 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 8. **Processes**: detached descendants can outlive a call (the slot is freed when the call settles); a group kill
    sent shortly after a group emptied could hit a reused process-group id (very small window).
 9. **Reads and parsing (low)**: a symlinked MEUTE_ROOT path is resolved by the file reader (the spawn check refuses
-   it); lock-info keys are not anchored (`fake_pid=` matches); `\r` inside a log field becomes a line break; a few
-   invisible format characters survive sanitizing; one malformed plan-queue entry hides the whole queue, and so
-   does a queue of more than 10 000 entries.
+   it).
 10. **Client (low)**: polling pauses while another route covers the Fleet screen, and refetches when it returns, but
     only when the plugin can tell. `@getpaseo/plugin` 0.22.1 and 0.22.3 document no focus or visibility signal for a screen
     (`useActionScope` tracks keybinding scopes, not routes, so it is not used). The plugin's sidebar item is told which
     of its screens is open on its host (`currentScreen`) and publishes that; polling pauses only when the item reports
-    another route on top. Failing open: the item's first report counts only if it says "on top" (a first "not on top"
-    may be an item that mounted before navigation settled), the report is cleared when the item unmounts (a phone
-    drawer closing), and a newly mounted Fleet screen reports itself on top. With no report there is no signal and
-    polling continues as before. Unverified in a real Paseo: that `currentScreen` reports the Fleet screen on every
-    entry path. On the 0.22.3 web UI (2026-12-22, plugin `8547f57`, fixture data) it held for the sidebar and direct-URL
-    paths with one Fleet screen, and the Command Center offers no way to open the screen. **Also seen there:** each press
-    of the sidebar row, even while already on Fleet, stacks another Fleet screen, and the hidden ones keep polling (the
-    likely cause, from reading the code and not proven: the cover state is kept per host, not per screen). Other versions
-    and phones were not tried. If it does not hold on some path, a covered report that arrives after the screen mounted could
-    leave polling paused until the next route change; the screen only re-reports on mount. While the sidebar is closed
-    on a phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. On polled
+    another route, or another Fleet screen, on top. Paseo stacks a new screen for every `openScreen` call, so the row
+    does nothing while Fleet is on top (on a phone the drawer then stays open), and it opens each Fleet screen with
+    its own `open` parameter, which shows in the URL and tells the one on top from the covered ones. Fleet screens
+    opened without it (direct links) cannot be told apart: if two are stacked, both poll while either is on top.
+    Failing open: the item's first report counts only if it says "on top" (a first "not on top" may be an item that
+    mounted before navigation settled), the report is cleared when the item unmounts (a phone drawer closing), and a
+    newly mounted Fleet screen replaces a report of another route on top. With no report there is no signal and polling
+    continues as before. Checked only on the 0.22.3 web UI, with fixture data (2026-12-22): the sidebar and direct-link
+    paths; the Command Center offers no way to open the screen. Other Paseo versions and phones were not tried, so it is
+    unverified there that `currentScreen` reports the Fleet screen on every entry path. If it does not, a covered report that arrives after the screen mounted could leave
+    polling paused until the next route change; the screen only re-reports on mount. While the sidebar is closed on a
+    phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. On polled
     screens, the decision panel and the managed run and budget actions a thrown RPC error is classified first by the
     error name the Paseo daemon client sets, then by the daemon's text: a connection error, a disconnected Paseo host
     or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not
@@ -668,9 +672,10 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.
-12. **Logs and fonts (low)**: the server log carries only `error.name` of an unexpected error, not its message or
-    stack (no host paths in logs, but little to debug with). Report excerpts and log lines use Menlo on
-    iOS and `monospace` elsewhere; this is not checked on a real device.
+12. **Logs and fonts (low)**: the server log carries an unexpected error's name, its code, and for its stack the names of
+    this plugin's functions (any other is `?`) with line numbers, never its message or a path (so what the message
+    said is not there to debug with).
+    Report excerpts and log lines use Menlo on iOS and `monospace` elsewhere; this is not checked on a real device.
 13. **Client staleness (low)**: an open finding is not polled, so a change on the Meute host is not seen until Reload
     (or leaving and returning); after 5 minutes it is only marked stale. The decision and promote panels on that screen
     do not age: they keep their own rules, and a write is checked against the revision that was on screen.

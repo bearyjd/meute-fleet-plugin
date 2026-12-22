@@ -11,7 +11,8 @@ start, stop and reconcile by the plugin's RPCs with the listener of step 6. Not 
 host, the Allow prompt, the settings page; settings were written by RPC), the check from outside a VPN (the container's
 own address stood in for `<VPN_IP>`), a real `claude` (a stub was used) or `codex`, `gh`, a phone, a live fleet, a real
 systemd host and a timer firing on its calendar. The password was typed by `expect` on a terminal, and Meute's load
-gate was switched off because the host was overloaded. The plugin commit predates the later fixes #92 and #93.
+gate was switched off because the host was overloaded. The plugin commit predates the later fixes #91 to #94, and these
+steps were not re-run with them.
 
 Earlier runs of steps 1 to 7 (2026-12-06 and 2026-12-11, Meute `bda9141`, Paseo 0.19.1 and 0.20.2) did use the app and
 its screens. The README also records a live-fleet browser check on Paseo 0.22.1, on an existing deployment. Please
@@ -221,7 +222,7 @@ also appear; Escape dismisses it. Then open Settings, choose that host, open Plu
 
 Skip this unless you turn "Allow managed run controls" on. Read
 [what it allows](README.md#managed-run-controls-off-by-default) and Meute's `docs/managed-api.md` first. Meute also
-needs the system packages `python3-dbus` and `python3-gi`.
+needs the system packages `python3-dbus`, `python3-gi` and `python3-yaml`.
 
 Create the token and the plugin's connection file (run as `meute`). A token that should only stop runs needs
 `read,stop`: with `stop` alone the screen cannot list runs.
@@ -233,8 +234,8 @@ mkdir -p "$HOME/.config/meute" && chmod 700 "$HOME/.config/meute"
   --plaintext-file "$HOME/meute/state/paseo-managed.json"
 ```
 
-Run the listener as a user service. This is the unit used in the 2026-12-22 run; add your `claude` or `node` directory to
-`PATH` if it is elsewhere.
+Run the listener as a user service. This is the unit used in the 2026-12-22 run (apart from its description); add your
+`claude` or `node` directory to `PATH` if it is elsewhere.
 
 ```sh
 cat > "$HOME/.config/systemd/user/meute-listener.service" <<EOF

@@ -12,10 +12,14 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
 
 ## In progress / in review (not released)
 
-- [#91](https://github.com/bearyjd/meute-fleet-plugin/pull/91), open and not merged (2026-12-22): tighter server reading
-  and logging limits (README Known limit 9 except the symlinked `MEUTE_ROOT`, and the log part of limit 12). Its CI
-  checks passed on its head commit; the pull request says the full suite did not pass in one run on the machine it was
-  written on.
+Open pull requests, not merged (checked 2026-12-22). Each needs a matching Meute pull request that is also open:
+
+- [#95](https://github.com/bearyjd/meute-fleet-plugin/pull/95): a Repos section (which repos are in scope, review one
+  now). Needs [bearyjd/meute#141](https://github.com/bearyjd/meute/pull/141).
+- [#96](https://github.com/bearyjd/meute-fleet-plugin/pull/96): a Roadmap section that shows and controls Meute's roadmap,
+  off by default. Needs [bearyjd/meute#142](https://github.com/bearyjd/meute/pull/142).
+
+Both say they were not opened inside a real Paseo, and #96 says the two conflict.
 
 ## Merged, and how far each was checked
 
@@ -37,17 +41,22 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   view run in CI. The PR is shown as text, not a link. Source: README, Results.
 - Private HOME use count and dedup key (#92), and client rough edges from Known limits 10, 12 and 13 (#93): unit, screen
   and real-Meute tests only; neither was run in a real Paseo.
+- Tighter server reading and logging limits (#91, README Known limit 9 except the symlinked `MEUTE_ROOT`, and the log
+  part of limit 12): tests only, not run in a real Paseo.
+- No stacked Fleet screens, no polling from covered ones, and a corrected refused-reconcile message (#94): tests, and the
+  pull request's browser check of the screens on a throwaway Paseo 0.22.3 daemon (README, 0.22.3 entries). No phone, no
+  other Paseo version. The reworded message was not re-run against a stopping run.
 
 ## Planned / open
 
 Known limits to fix or accept (source: README, Known limits, unless named):
 
-- The sidebar row stacks Fleet screens, and hidden ones keep polling (seen on the 0.22.3 web UI; limit 10).
-- A reconcile of a run that is still `stopping` is refused with text saying it is "not awaiting reconciliation any
-  more" (`server/managed.ts`; seen 2026-12-22).
+- Fleet screens opened by direct links cannot be told apart, so two stacked ones both poll; on a phone, pressing the
+  sidebar row while on Fleet leaves the drawer open (limit 10, as #94 left it).
+- A symlinked `MEUTE_ROOT` path is resolved by the file reader, though the spawn check refuses it (limit 9).
 - A scan that has not succeeded yet reads healthy for a grace period after `install-timers`; the grace is Meute's
   (limit 6).
-- Reading and parsing limits (limit 9) and the little-to-debug-with server log (limit 12): see #91 above.
+- The server log never carries an error's message, so there is little to debug with (limit 12).
 - A weekly ceiling wider than 15 integer digits is refused as malformed; fix it on the Meute host (limit 15).
 - The plugin shows one Meute checkout per configured host, and decides one finding at a time. Claim is not in the plugin
   (a later decision, none made). Source: WHY.md "What it does not do yet", docs/proposals/dismiss-resolve.md.
@@ -56,13 +65,14 @@ Known limits to fix or accept (source: README, Known limits, unless named):
 
 ## What is left, and what it needs
 
-Can be done in this repository, no one else needed: the stacked Fleet screens and the reconcile message above, and the
-symlinked `MEUTE_ROOT` item of limit 9.
+Can be done in this repository, no one else needed: the symlinked `MEUTE_ROOT` item of limit 9.
 
 Owner's decision:
 
 - Versioning and releases: none exists (`package.json` is `0.0.0`, no tags). Open.
-- Merging #91.
+- Merging #95 and #96 with their Meute pull requests.
+- Turning on Meute's `state/fleet-writes.enabled`, without which managed start answers `writes_disabled`. No command that
+  writes it was found in Meute `ec8a523` (INSTALL step 6).
 - Whether to add claim or other actions.
 - Meute's recovery timer interval (15 seconds installed, 15 minutes documented).
 
