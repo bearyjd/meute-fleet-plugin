@@ -3,13 +3,20 @@
 This sets up the supported deployment described in the [threat model](README.md#threat-model-read-this-before-installing):
 one unix user that runs Meute and its own Paseo daemon, and nothing else.
 
-**Status: steps 1 to 7 were run on 2026-12-06 and again on 2026-12-11, each in a throwaway Ubuntu 24.04 container, with Meute at `bda9141`, not at the `ec8a523` that step 2 now checks out (the pin was `baf73a6` before). They have not been re-run at `ec8a523` or at `baf73a6`.** The
-second run used systemd, Node 22.24, Paseo 0.20.2 (app 0.20.3), Meute at `bda9141` and this plugin at `45cf4a9`, and also
-ran the update and remove commands (updating to the same commit only; not to a different one, and not a reinstall). The
-first run used Paseo 0.19.1 and plugin `4f5b451`. Neither run had `claude` or `codex`, a VPN (the container's own address
-stood in for `<VPN_IP>`), armed timers, reports or `gh`, so they did not cover real runs, the VPN restrictions, the
-check from outside your network, managed run controls switched on, or dismiss and resolve. The README also records a live-fleet browser check on Paseo 0.22.1. That check used an existing deployment. The `@getpaseo/cli` pin in step 3 is 0.21.1, which got a load check
-only, not these install steps (they ran on 0.19.1 and 0.20.2). Please report anything that does not work.
+**Status (2026-12-22):** the shell commands of steps 1 to 5, the checks of step 7 that need no app, and the update and
+remove sections were run in one throwaway rootless-podman container (Ubuntu 24.04.5, systemd 255, Node 22.24.0,
+`@getpaseo/cli` 0.21.1, plugin `8547f57`, Meute `ec8a523`). Every command in steps 1 to 5 worked, the plugin reached
+`running`, and updating to a different commit applied without a prompt and kept the settings. The same run drove managed
+start, stop and reconcile by the plugin's RPCs with the listener of step 6. Not run: the app part of step 6 (adding the
+host, the Allow prompt, the settings page; settings were written by RPC), the check from outside a VPN (the container's
+own address stood in for `<VPN_IP>`), a real `claude` (a stub was used) or `codex`, `gh`, a phone, a live fleet, a real
+systemd host and a timer firing on its calendar. The password was typed by `expect` on a terminal, and Meute's load
+gate was switched off because the host was overloaded. The plugin commit predates the later fixes #91 to #94, and these
+steps were not re-run with them.
+
+Earlier runs of steps 1 to 7 (2026-12-06 and 2026-12-11, Meute `bda9141`, Paseo 0.19.1 and 0.20.2) did use the app and
+its screens. The README also records a live-fleet browser check on Paseo 0.22.1, on an existing deployment. Please
+report anything that does not work.
 
 Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the full
 40-character ID of the commit of this repository you have reviewed.
@@ -56,7 +63,7 @@ The `umask 022` matters: the plugin refuses a Meute tree that its group or other
 ```sh
 git clone https://github.com/bearyjd/meute "$HOME/meute"
 cd "$HOME/meute"
-git checkout ec8a523599871fd53e1c4d4fc26195311bdb7442   # the commit this plugin's tests run against; the install steps below were not run at it, and other commits are untested here
+git checkout ec8a523599871fd53e1c4d4fc26195311bdb7442   # the commit this plugin's tests run against
 ```
 
 Install `claude` and/or `codex` for this user following their own instructions, and sign in.
@@ -75,7 +82,9 @@ cp repos.yaml repos.local.yaml
 ```
 
 Until `claude` or `codex` is installed and signed in, the dry run stops with `preflight: the 'claude' CLI is not on PATH`
-(exit 1), so there is nothing to look over yet. It still leaves a lock-info file behind (see step 7).
+(exit 1), so there is nothing to look over yet. It still leaves a lock-info file behind (see step 7). On a heavily loaded
+host Meute's load gate comes first: the dry run then prints `status=skipped` with `code=load` and exits **0**, which does
+not show that `claude` or `codex` was found.
 
 **Set a limit before arming anything.** In `repos.local.yaml`, under `policy:`, set `weekly_runs` or
 `weekly_cost_usd` (one, not both). Prefer `weekly_runs`: the cost limit does not count Codex runs.
@@ -166,6 +175,13 @@ paseo daemon status --home "$HOME/.paseo"
 
 The service can look started while the daemon is failing; its log is `~/.paseo/daemon.log`.
 
+`paseo daemon status` can print `localDaemon: stopped` right after `enable --now`, while the daemon is still starting
+(it was running 20 seconds later in the 2026-12-22 run). Wait and run it again.
+
+The daemon is a user service, so it dies with the systemd user manager. If that manager is killed (seen with
+`kill -9`), it does not restart by itself: the daemon, and with it the plugin, stays down until someone logs in as
+`meute`, an administrator runs `sudo systemctl start "user@$(id -u meute)"`, or the machine reboots.
+
 If your `node` is not in `/usr/local/bin` or `/usr/bin`, add its directory to the `PATH` line.
 
 If the daemon starts before the VPN address exists at boot, the service retries until it does. systemd gives up after
@@ -202,6 +218,54 @@ also appear; Escape dismisses it. Then open Settings, choose that host, open Plu
 | Allow promoting findings to tickets | off unless you want it; read [what it allows](README.md#promote-a-finding-to-a-ticket-off-by-default) first. A ticket is later acted on by Meute's own unattended weekly run, which writes code on a local branch and spends the subscription |
 | Allow managed run controls | off unless you want it (while off, Health & run shows no managed section at all); needs a Meute build with the managed API (in Meute main from `1efd82c`; commit `ec8a523` has it) and a private token file. Read [what it allows](README.md#managed-run-controls-off-by-default) first |
 
+### Managed run controls (optional)
+
+Skip this unless you turn "Allow managed run controls" on. Read
+[what it allows](README.md#managed-run-controls-off-by-default) and Meute's `docs/managed-api.md` first. Meute also
+needs the system packages `python3-dbus`, `python3-gi` and `python3-yaml`.
+
+Create the token and the plugin's connection file (run as `meute`). A token that should only stop runs needs
+`read,stop`: with `stop` alone the screen cannot list runs.
+
+```sh
+mkdir -p "$HOME/.config/meute" && chmod 700 "$HOME/.config/meute"
+"$HOME/meute/bin/meute" managed-token create --operator paseo --scopes read,start,stop,reconcile \
+  --credentials "$HOME/.config/meute/paseo-credentials.json" \
+  --plaintext-file "$HOME/meute/state/paseo-managed.json"
+```
+
+Run the listener as a user service. This is the unit used in the 2026-12-22 run (apart from its description); add your
+`claude` or `node` directory to `PATH` if it is elsewhere.
+
+```sh
+cat > "$HOME/.config/systemd/user/meute-listener.service" <<EOF
+[Unit]
+Description=Meute managed listener for Paseo
+
+[Service]
+WorkingDirectory=$HOME/meute
+Environment=PATH=/usr/local/bin:/usr/bin:/bin
+ExecStart=$HOME/meute/bin/meute web --paseo-managed-credentials $HOME/.config/meute/paseo-credentials.json
+UMask=0077
+Restart=on-failure
+RestartSec=1
+
+[Install]
+WantedBy=default.target
+EOF
+systemctl --user daemon-reload
+systemctl --user enable --now meute-listener.service
+```
+
+Meute also keeps its own switch for writes, `state/fleet-writes.enabled`. Without it, start answers `writes_disabled`.
+It is yours to set as the machine's owner: no command that writes it was found in Meute `ec8a523`, and the form it
+accepts is described at `writes_enabled` in Meute's `lib/receipt_keys.py`, which calls that form provisional. These
+steps do not give a file to paste.
+
+Start also needs a staged selection (`meute select stage`; see Meute's README). To have scheduled runs listed and
+stoppable, arm the timers with `./bin/meute install-timers --managed-host`, which also installs
+`meute-managed-recover.timer`.
+
 The Meute Fleet row in the sidebar only opened the screen after a project had been added on that host; on an empty
 "open project" page, clicking it did nothing.
 
@@ -214,8 +278,8 @@ The Meute Fleet row in the sidebar only opened the screen after a project had be
   stale.
 - No section says `Unsafe configuration`. If one does, it names the problem. A common one is group-writable files:
   `chmod -R go-w "$HOME/meute"`.
-- `ss -ltn` shows port 6768 only on `<VPN_IP>`, never `0.0.0.0` or `[::]`. A separate internal port on `127.0.0.1` is
-  expected.
+- `ss -ltn` shows port 6768 only on `<VPN_IP>`, never `0.0.0.0` or `[::]`. Other internal ports on `127.0.0.1` are
+  expected (two were seen in the 2026-12-22 run).
 - Adding the host without the password is refused: the app says `Password required`. Do not use `paseo --host <VPN_IP>:6768 ls`
   as the check: run as this user on the same machine it succeeds without a password, because it uses the credential file
   in `~/.paseo`. Try it with a different `PASEO_HOME` instead, which gives `Password required`.
@@ -255,15 +319,24 @@ Then check your manifest against the new version, and fix what it rejects:
 cd "$HOME/meute" && ./bin/run.sh --validate
 ```
 
-A newer Meute can refuse an older manifest (bda9141 refuses some tool rules that the `repos.yaml` of 2840bdb allowed; whether `baf73a6` or `ec8a523` refuses anything more was not checked),
-and `meute health` can stay quiet about it for days.
+A newer Meute can refuse an older manifest, and `meute health` can stay quiet about it for days. On 2026-12-22 the
+stock `repos.yaml` of `bda9141`, `baf73a6` and `ec8a523`, each with one repo added, validated at `ec8a523` and at
+`02e01d4`; that of `2840bdb` was refused at both (git tool rules). Only those files were tried.
+
+If you run the managed listener, restart it after moving Meute; it otherwise keeps running the code it started with:
+`systemctl --user restart meute-listener.service`.
 
 Run any Git command in that checkout under `umask 022`, or the checks may refuse the files it writes.
 
-To stop everything:
+To stop everything, first stop any managed run that is still running (Health & run): disabling the services below does
+not stop it.
 
 ```sh
 systemctl --user disable --now paseo.service
+# only if you set up managed run controls (step 6):
+systemctl --user disable --now meute-listener.service
+# only if you ran install-timers with --managed-host or --managed-slot (it fires every 15 seconds):
+systemctl --user disable --now meute-managed-recover.timer
 # only if you ran install-timers:
 systemctl --user disable --now meute-daily.timer meute-weekly.timer meute-health.timer
 systemctl --user stop meute-daily.service meute-weekly.service
@@ -271,6 +344,8 @@ systemctl --user stop meute-daily.service meute-weekly.service
 systemctl --user disable --now meute-scan.timer
 systemctl --user stop meute-scan.service
 ```
+
+The unit files stay in `~/.config/systemd/user`.
 
 If you installed this plugin on an everyday daemon while trying it out, disable or remove it there once this setup
 works.

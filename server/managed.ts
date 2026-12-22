@@ -24,14 +24,14 @@ const MAX_ROWS = 200;
 const MAX_RESPONSE = 512 * 1024;
 const MAX_ERROR_BODY = 4096;
 type ManagedAction = "start" | "stop" | "reconcile";
-type Managed = { readonly meuteRoot: string; readonly allowManagedRuns?: boolean };
+export type Managed = { readonly meuteRoot: string; readonly allowManagedRuns?: boolean };
 
-const failed = (code: ErrorCode, message: string): Envelope<never> => ({
+export const failed = (code: ErrorCode, message: string): Envelope<never> => ({
   ok: false, observedAt: new Date().toISOString(), error: { code, message },
 });
-const success = <T>(data: T): Envelope<T> => ({ ok: true, observedAt: new Date().toISOString(), data });
+export const success = <T>(data: T): Envelope<T> => ({ ok: true, observedAt: new Date().toISOString(), data });
 
-const disabled = () => failed("disabled", "Managed run controls are turned off in the plugin settings");
+export const disabled = () => failed("disabled", "Managed run controls are turned off in the plugin settings");
 
 /** A refusal in Meute's body: {"ok":false,"error":"<code>","message":"..."}. The message is never shown. */
 const RefusalBody = z.object({
@@ -57,6 +57,13 @@ const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
   "budget-changed": ["budget_changed", "The weekly cap was changed by someone else after you read it. Nothing was changed; check the current cap and try again."],
   "budget-unwritable": ["budget_unwritable", "This Meute has no repos.local.yaml, so its weekly cap cannot be changed from here."],
   "budget-refused": ["budget_refused", "Meute refused that cap. Use a positive amount (dollars with at most two decimals, or a whole number of runs)."],
+  "scope-changed": ["scope_changed", "The repo list changed after you read it. Nothing was changed; look at the fresh list and try again."],
+  "scope-unwritable": ["scope_unwritable", "This Meute has no repos.local.yaml, so its repos cannot be changed from here."],
+  "scope-refused": ["scope_refused", "Meute refused that change and wrote nothing. Run `meute repos` on the host to see why."],
+  "scope-unreadable": ["scope_refused", "Meute could not read its repos file. Run `meute repos` on the host to see why."],
+  "github-off": ["scope_refused", "No GitHub account is set on this Meute: set scan.account in its repos file."],
+  "repo-not-found": ["not_found", "Meute cannot find that repo, or its GitHub account cannot read it."],
+  "task-refused": ["invalid_input", "Only read-only reports that stay in the checkout can be started from here."],
   "not-found": ["not_found", "Meute does not know that run or selection."],
   "selection-not-found": ["not_found", "Meute does not know that run or selection."],
 };
@@ -72,8 +79,8 @@ function refusal(status: number, body: string): Envelope<never> {
   const known = Object.hasOwn(REFUSALS, code) ? REFUSALS[code] : undefined;
   // writes-disabled is the one 403 that is not about the credential.
   if (known && (status === 403 ? code === "writes-disabled"
-    : status === 404 || status === 409 || (status === 400 && code === "budget-refused")
-      || (status === 503 && code === "systemd-too-old"))) {
+    : status === 404 || status === 409 || (status === 400 && ["budget-refused", "scope-refused", "task-refused"].includes(code))
+      || (status === 503 && ["systemd-too-old", "scope-unreadable"].includes(code)))) {
     return failed(known[0], known[1]);
   }
   if (status === 401 || status === 403) {
@@ -86,7 +93,7 @@ function refusal(status: number, body: string): Envelope<never> {
   return failed("unavailable", `Meute's managed service is unavailable. Try again. ${TRY_AGAIN}`);
 }
 
-async function connection(root: string): Promise<Envelope<Connection>> {
+export async function connection(root: string): Promise<Envelope<Connection>> {
   const file = await readManagedConnection(root);
   if (!file.ok) {
     return file.code === "not_found"
@@ -102,8 +109,8 @@ async function connection(root: string): Promise<Envelope<Connection>> {
   }
 }
 
-function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
-  data?: Record<string, string>, ): Promise<Envelope<T>> {
+export function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
+  data?: Readonly<Record<string, unknown>>, ): Promise<Envelope<T>> {
   return new Promise((resolve) => {
     const body = data === undefined ? undefined : JSON.stringify(data);
     const req = request({

@@ -1,0 +1,129 @@
+// The Repos screen with react-test-renderer: component logic, not native rendering.
+import { createElement, type ReactNode } from "react";
+import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Envelope } from "../shared/contracts";
+
+const host = vi.hoisted(() => ({ pending: [] as Array<{ name: string; input: unknown; resolve(answer: unknown): void }> }));
+vi.mock("react-native", () => {
+  const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
+  return {
+    AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+    Text: element("Text"), View: element("View"), Pressable: element("Pressable"), TextInput: element("TextInput"),
+  };
+});
+vi.mock("@getpaseo/plugin/client/ui", () => ({
+  ScrollView: (props: { children?: ReactNode }) => createElement("ScrollView", null, props.children),
+  FlatList: (props: { data: unknown[]; renderItem(info: { item: unknown }): ReactNode; ListHeaderComponent?: ReactNode; ListFooterComponent?: ReactNode }) =>
+    createElement("FlatList", null, props.ListHeaderComponent, ...props.data.map((item) => props.renderItem({ item })), props.ListFooterComponent),
+}));
+vi.mock("@getpaseo/plugin/client", () => ({
+  useRpc: (contract: { name: string }) => (input: unknown) =>
+    new Promise((resolve) => host.pending.push({ name: contract.name, input, resolve })),
+}));
+
+import { Repos } from "../client/repos";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const theme = { colors: new Proxy({}, { get: (_t, name) => String(name) }) } as never;
+const ok = <D,>(data: D): Envelope<D> => ({ ok: true, observedAt: new Date().toISOString(), data });
+const row = (name: string, state: string, over: object = {}) => ({
+  id: `repo:${name}`, name, state, source: "local", github: `octo/${name}`, private: null, description: "", ready: true,
+  reviews: ["audit-security", "suggest-features"], avgCost: 1, lastRun: "", activity: "", rank: 1, ...over,
+});
+const view = (over: object = {}) => ({
+  revision: "0123456789abcdef", writable: true, running: null, unreadable: 0, canSet: true, canReview: true,
+  repos: [row("one", "on"), row("two", "off", { rank: 2 }), row("far", "new", { id: "gh:octo/far", source: "github" })],
+  github: { account: "octo", loading: false, failed: false, partial: false },
+  capacity: { runsPerWeek: 1, limitedBy: "timers", affordablePerWeek: 5, avgCost: 1, spent: "0", hostOk: true, heldUntil: null,
+    ceiling: { kind: "cost", value: "5.00" } }, ...over,
+});
+
+let root: Renderer | undefined;
+const labelled = (label: string) => root!.root.findAll((n: TestInstance) => typeof n.type === "string" && n.props["accessibilityLabel"] === label);
+const text = () => root!.root.findAll((n: TestInstance) => n.type === "Text").map((n) => [n.props["children"]].flat(3).join("")).join("\n");
+const press = async (label: string) => {
+  expect(labelled(label), label).not.toHaveLength(0);
+  await act(async () => (labelled(label)[0]!.props["onPress"] as () => void)());
+};
+const type = async (label: string, value: string) =>
+  act(async () => (labelled(label)[0]!.props["onChangeText"] as (value: string) => void)(value));
+const answer = async (name: string, value: unknown) => {
+  const index = host.pending.findIndex((entry) => entry.name === name);
+  expect(index, name).toBeGreaterThanOrEqual(0);
+  const [entry] = host.pending.splice(index, 1);
+  await act(async () => entry!.resolve(value));
+  return entry!.input;
+};
+const mount = async (over: object = {}) => {
+  await act(async () => { root = TestRenderer.create(<Repos theme={theme} compact />); });
+  await answer("fleet.managed.repos", ok(view(over)));
+};
+
+beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 11, 22, 9, 0)); host.pending = []; });
+afterEach(async () => {
+  if (root) await act(async () => root!.unmount());
+  root = undefined;
+  vi.useRealTimers();
+});
+
+describe("Repos screen", () => {
+  it("collects switches and sends them once, on Apply", async () => {
+    await mount();
+    await press("one in scope");
+    await press("two in scope");
+    expect(host.pending).toHaveLength(0);
+    await press("Apply changes");
+    expect(await answer("fleet.managed.repos.set", ok({ changed: true, enabled: ["two"], disabled: ["one"], added: [] })))
+      .toEqual({ expect: "0123456789abcdef", enable: ["two"], disable: ["one"], add: [] });
+    expect(text()).toContain("Saved: 1 switched on, 1 switched off");
+    expect(labelled("Discard changes")).toHaveLength(0);
+  });
+
+  it("asks what a new repo is before it can be added", async () => {
+    await mount();
+    await press("far in scope");
+    expect(labelled("Apply changes")).toHaveLength(0);
+    await type("What far is", "A far repo");
+    await press("Apply changes");
+    expect(host.pending[0]!.input).toMatchObject({ add: [{ id: "gh:octo/far", spec: "A far repo", enabled: true }] });
+  });
+
+  it("keeps the picks when Meute refuses", async () => {
+    await mount();
+    await press("one in scope");
+    await press("Apply changes");
+    await answer("fleet.managed.repos.set", { ok: false, observedAt: new Date().toISOString(), error: { code: "scope_changed", message: "The repo list changed" } });
+    expect(text()).toContain("The repo list changed");
+    expect(labelled("Discard changes")).not.toHaveLength(0);
+  });
+
+  it("starts a review only after a confirmation that says where the code goes", async () => {
+    await mount();
+    await press("Review two");
+    expect(host.pending).toHaveLength(0);
+    expect(text()).toContain("sent to the model provider");
+    await press("Confirm review");
+    expect(host.pending[0]).toMatchObject({ name: "fleet.managed.review", input: { name: "two", task: "audit-security" } });
+  });
+
+  it("adds a pasted GitHub repo switched off to review it once", async () => {
+    await mount();
+    await type("Find a repo", "https://github.com/acme/widget");
+    await type("What acme/widget is", "Widgets");
+    await press("Review once");
+    await press("Confirm review");
+    expect(await answer("fleet.managed.repos.set", ok({ changed: true, enabled: [], disabled: [], added: ["widget"] })))
+      .toMatchObject({ add: [{ github: "acme/widget", spec: "Widgets", enabled: false }] });
+    expect(host.pending[0]).toMatchObject({ name: "fleet.managed.review", input: { name: "widget" } });
+  });
+
+  it("is read-only without the scopes", async () => {
+    await mount({ canSet: false, canReview: false });
+    expect(labelled("one in scope")[0]!.props["disabled"]).toBe(true);
+    expect(labelled("Review one")).toHaveLength(0);
+    expect(text()).toContain("no repos permission");
+  });
+});

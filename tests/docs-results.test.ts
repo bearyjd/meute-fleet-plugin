@@ -38,7 +38,7 @@ describe("Results is documented as what it is", () => {
     ["unreadable rows are counted", /counted \("N ticket\(s\) could not be read/],
     ["only a strict pull request URL", /exactly\s+`https:\/\/github\.com\/<owner>\/<repo>\/pull\/<n>`/],
     ["not a tappable link", /not a tappable link/],
-    ["polling pauses while covered, unverified", /pause while another route covers the Fleet\s+screen \(#70, unverified in a real Paseo\)/],
+    ["polling pauses while covered, seen on one version", /pause while another route covers the Fleet\s+screen \(#70 and #94; seen working on the 0\.22\.3 web UI, see Known limit 10\)/],
     ["tested against fixtures of ec8a523", /Tested against fixtures of Meute `ec8a523`/],
     ["an older Meute: non-zero exit, the runner message plus the hint, nothing shown", /with an older Meute the command exits non-zero, and the screen shows the runner's failure message followed by "This view needs a Meute with `meute results` \(from ec8a523\)" and shows nothing/],
     ["needs Meute from ec8a523", /Meute from `ec8a523`, which includes Meute #125/],

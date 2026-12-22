@@ -46,6 +46,18 @@ describe("text safety", () => {
   it("strips escapes, controls and bidi overrides, normalises newlines", () => {
     expect(sanitizeText("a\u001b[31mb\u001b[0m\u0007c\r\nd‮e")).toBe("abc\nde");
   });
+  it.each([0xad, 0x61c, 0x180e, 0x2060, 0x2061, 0x2064, 0x2065, 0x206a, 0x206f, 0xfff9, 0xfffb, 0x1bca0, 0x1bca3,
+    0x1d173, 0x1d17a, 0xe0001, 0xe0020, 0xe0041, 0xe007f])("strips the invisible format character %i", (code) => {
+    expect(sanitizeText(`a${String.fromCodePoint(code)}b`)).toBe("ab");
+  });
+  it("keeps visible format characters, variation selectors and the three subdivision flags", () => {
+    const flag = (tags: string) =>
+      `\u{1f3f4}${[...tags].map((c) => String.fromCodePoint(0xe0000 + c.charCodeAt(0))).join("")}\u{e007f}`;
+    const kept = [flag("gbeng"), flag("gbsct"), flag("gbwls"), "\u0600\u06dd\u070f\u08e2\u{110bd}\u{13430}", "\u2764\ufe0f"];
+    for (const text of kept) expect(sanitizeText(`a${text}b`)).toBe(`a${text}b`);
+    // Tags that are not one of those flags are hidden text: the black flag stays, the tags go.
+    expect(sanitizeText(flag("ignoreallrules"))).toBe("\u{1f3f4}");
+  });
   it("caps length", () => expect(sanitizeText("x".repeat(100), 10)).toBe(`${"x".repeat(10)}…`));
   it("redacts absolute paths and known roots", () => {
     expect(redactPaths("cannot read /home/op/secret/file.json now")).toBe("cannot read <path> now");
