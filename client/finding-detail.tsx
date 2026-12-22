@@ -7,9 +7,10 @@ import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
 import { ActionButton, Badge, Card, FreshnessBanner } from "./common";
 import { Decide } from "./decide";
+import { monoFont } from "./mono-font";
 import { Promote } from "./promote";
 import { usePolled } from "./use-polled";
-import { severityTone } from "./viewmodel";
+import { DETAIL_STALE_MS, severityTone } from "./viewmodel";
 
 interface Props {
   theme: PluginTheme;
@@ -20,7 +21,7 @@ interface Props {
 
 function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string }) {
   const call = useRpc(getFindingRpc);
-  const { state, loading, now, refresh } = usePolled(call, { id }, null);
+  const { state, loading, now, refresh } = usePolled(call, { id }, null, DETAIL_STALE_MS);
   const detail = state.data;
   const [reloads, setReloads] = useState(0);
   const reload = () => { refresh(); setReloads((count) => count + 1); };
@@ -30,7 +31,7 @@ function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string
         <ActionButton theme={theme} label="Back to inbox" onPress={onBack} />
         <ActionButton theme={theme} label="Reload" onPress={reload} />
       </View>
-      <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} onFixed={refresh} />
+      <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} maxAgeMs={DETAIL_STALE_MS} onFixed={refresh} />
       <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{id}</Text>
       <Decide theme={theme} id={id} reloadToken={reloads} onDecided={refresh} />
       <Promote theme={theme} id={id} reloadToken={reloads} onPromoted={refresh} />
@@ -41,7 +42,7 @@ function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string
             <Text selectable style={{ color: theme.colors.foreground, fontSize: 16, flexShrink: 1 }}>{detail.title}</Text>
           </View>
           {/* Report text is untrusted. It is shown only as plain, escaped Text: never as Markdown or HTML. */}
-          <Text selectable style={{ color: theme.colors.foreground, fontFamily: "monospace", fontSize: 13 }}>
+          <Text selectable style={{ color: theme.colors.foreground, fontFamily: monoFont(), fontSize: 13 }}>
             {sanitizeText(detail.excerpt, 20_000)}
           </Text>
           {detail.truncated ? (

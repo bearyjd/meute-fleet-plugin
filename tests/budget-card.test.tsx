@@ -5,7 +5,7 @@ import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Envelope } from "../shared/contracts";
 
-const host = vi.hoisted(() => ({ pending: [] as Array<{ name: string; input: unknown; resolve(answer: unknown): void }> }));
+const host = vi.hoisted(() => ({ pending: [] as Array<{ name: string; input: unknown; resolve(answer: unknown): void; reject(error: Error): void }> }));
 vi.mock("react-native", () => {
   const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
   return {
@@ -20,7 +20,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 }));
 vi.mock("@getpaseo/plugin/client", () => ({
   useRpc: (contract: { name: string }) => (input: unknown) =>
-    new Promise((resolve) => host.pending.push({ name: contract.name, input, resolve })),
+    new Promise((resolve, reject) => host.pending.push({ name: contract.name, input, resolve, reject })),
 }));
 
 import { BudgetCard } from "../client/budget";
@@ -114,6 +114,20 @@ describe("Weekly budget card", () => {
     await press("Confirm new cap");
     expect(host.pending.find((e) => e.name === "fleet.managed.budget.set")?.input)
       .toEqual({ kind: "cost", amount: "20", expect: "cost:5.00" });
+  });
+
+  it.each([
+    [Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }), "The Paseo daemon did not answer"],
+    [new Error("gone"), "The request failed for a reason this client does not recognise"],
+  ])("a thrown write says what went wrong and to check the cap", async (error, cause) => {
+    await act(async () => { root = TestRenderer.create(<BudgetCard theme={theme} />); });
+    await answer("fleet.managed.budget", ok(view("5.00")));
+    await type("20");
+    await press("Change weekly cap");
+    await press("Confirm new cap");
+    await act(async () => host.pending.find((e) => e.name === "fleet.managed.budget.set")!.reject(error));
+    expect(texts(root!)).toContain(`${cause}. The cap may or may not have changed. Check the cap before trying again.`);
+    expect(texts(root!).join("\n")).not.toContain(error.message);
   });
 
   it("drops a confirmation whose cap changed underneath it", async () => {

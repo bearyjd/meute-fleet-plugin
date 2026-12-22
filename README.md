@@ -87,9 +87,11 @@ Polling runs only while the section is mounted and the app is in the foreground,
 during a call queues one re-run), and backs off exponentially (cap 120 s) after failures. Every section shows
 `as of HH:MM` (with the date if not today). Data is stale when a call failed (`Stale since HH:MM`, or `Unavailable`),
 when the answer is older than 2x the poll period, or after a resume from background until the new answer arrives;
+an open finding, which is not polled, is stale 5 minutes after its last answer (Reload reads it again);
 stale data loses every success colour. Old data is dropped at the first failure that comes more than 5 minutes after the last success. Readiness fails closed: any
 error reads `UNKNOWN: treat as NOT READY`, a stale READY reads `Last answer READY, not current: treat as NOT READY`,
-and ready with zero checks is never READY.
+a stale health answer reads `Last answer Healthy, not current: treat as unhealthy` (or `Unhealthy` / `Unknown` in the
+same form), and ready with zero checks is never READY.
 
 The Fleet RPCs cover findings, readiness, health, run status and results. Finding decisions and managed run controls are
 separate opt-ins (below). The plugin keeps those actions distinct from the CLI commands used to read fleet state.
@@ -616,24 +618,24 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     polling continues as before. Unverified in a real Paseo: that `currentScreen` reports the Fleet screen on every
     entry path (Command Center, deep link). If it does not, a covered report that arrives after the screen mounted could
     leave polling paused until the next route change; the screen only re-reports on mount. While the sidebar is closed
-    on a phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. A stale Health headline
-    keeps its text (only the colour changes). On polled screens and the decision panel a thrown RPC error is
-    classified first by the error name the Paseo daemon client sets, then by the daemon's text: a connection
-    error, a disconnected Paseo host or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not available", "is
-    stopping", "process exited", "service is unavailable" or "has stopped" is "not running this plugin"; a
-    host-side "Plugin RPC timed out" is "did not reply to the daemon in time"; any other daemon reply is "the
-    daemon answered with an error"; an error of an unknown shape is "a reason this client does not recognise".
-    Only those connection failures say "did not answer". The texts are matched as the Paseo source words them, so
-    a reworded host message falls into one of the last two classes. The managed run and budget actions still
-    show one message for every thrown error.
+    on a phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. On polled
+    screens, the decision panel and the managed run and budget actions a thrown RPC error is classified first by the
+    error name the Paseo daemon client sets, then by the daemon's text: a connection error, a disconnected Paseo host
+    or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not
+    available", "is stopping", "process exited", "service is unavailable" or "has stopped" is "not running this
+    plugin"; a host-side "Plugin RPC timed out" is "did not reply to the daemon in time"; any other daemon reply is
+    "the daemon answered with an error"; an error of an unknown shape is "a reason this client does not recognise".
+    Only those connection failures say "did not answer". The texts are matched as the Paseo source words them, so a
+    reworded host message falls into one of the last two classes.
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.
 12. **Logs and fonts (low)**: the server log carries only `error.name` of an unexpected error, not its message or
-    stack (no host paths in logs, but little to debug with). Report excerpts and log lines use `fontFamily:
-    "monospace"`, which iOS does not resolve to a monospaced font (needs a real-device check).
-13. **Client staleness (low)**: an open finding detail never ages (it shows "as of" only, it is not marked
-    stale); on resume, one frame of old data is drawn before it is marked stale.
+    stack (no host paths in logs, but little to debug with). Report excerpts and log lines use Menlo on
+    iOS and `monospace` elsewhere; this is not checked on a real device.
+13. **Client staleness (low)**: an open finding is not polled, so a change on the Meute host is not seen until Reload
+    (or leaving and returning); after 5 minutes it is only marked stale. The decision and promote panels on that screen
+    do not age: they keep their own rules, and a write is checked against the revision that was on screen.
 14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
     and 0.86.3); `@getpaseo/plugin` 0.22.3 (the current dependency; its peer ranges for `react`, `react-native` and `zod` are the same as 0.21.6's and 0.22.1's, from the published packages on 2026-12-22) lists peer ranges of `react` `>=19.1.0 <20` and
     `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (`package.json` declares `^4.6.7`, and the lockfile resolves 4.6.7). The pins are not tied to the 0.21 app. `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.

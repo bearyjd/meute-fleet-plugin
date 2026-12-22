@@ -5,7 +5,7 @@ import { Text, TextInput, View } from "react-native";
 import { budgetRpc, budgetSetRpc } from "../shared/contracts";
 import { ActionButton, Card, FreshnessBanner } from "./common";
 import { usePolled } from "./use-polled";
-import { freshness } from "./viewmodel";
+import { describeThrown, freshness } from "./viewmodel";
 
 const POLL_MS = 30_000;
 const AMOUNT = /^[0-9]{1,5}(\.[0-9]{1,2})?$/;
@@ -58,8 +58,8 @@ export function BudgetCard({ theme }: { theme: PluginTheme }) {
       } else {
         setMessage(result.error.message);
       }
-    } catch {
-      setMessage("Paseo did not receive a reply. Check the cap before trying again.");
+    } catch (error) {
+      setMessage(`${describeThrown(error).message}. The cap may or may not have changed. Check the cap before trying again.`);
     } finally {
       inFlight.current = false;
       setPending(null);
