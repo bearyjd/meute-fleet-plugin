@@ -8,8 +8,7 @@ second run used systemd, Node 22.24, Paseo 0.20.2 (app 0.20.3), Meute at `bda914
 ran the update and remove commands (updating to the same commit only; not to a different one, and not a reinstall). The
 first run used Paseo 0.19.1 and plugin `4f5b451`. Neither run had `claude` or `codex`, a VPN (the container's own address
 stood in for `<VPN_IP>`), armed timers, reports or `gh`, so they did not cover real runs, the VPN restrictions, the
-check from outside your network, managed run controls switched on, or dismiss and resolve. Beyond these runs the plugin has
-been tried only against sample data (see the README). The `@getpaseo/cli` pin in step 3 is 0.21.1, which got a load check
+check from outside your network, managed run controls switched on, or dismiss and resolve. The README also records a live-fleet browser check on Paseo 0.22.1. That check used an existing deployment. The `@getpaseo/cli` pin in step 3 is 0.21.1, which got a load check
 only, not these install steps (they ran on 0.19.1 and 0.20.2). Please report anything that does not work.
 
 Placeholders: `meute` is the new user, `<VPN_IP>` is this machine's tailnet or VPN address, `<PLUGIN_COMMIT>` is the full

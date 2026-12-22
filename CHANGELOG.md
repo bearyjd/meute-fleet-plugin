@@ -11,11 +11,12 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Fixed
 
+- Readiness shows the repo and plan slice beside the verdict when Meute reports them (#88).
 - Paseo 0.22.x: `requirements.paseo` is now `>=0.17.0 <0.23.0` and `@getpaseo/plugin` 0.22.1 (with `@getpaseo/client`,
   `protocol` and `relay`, lockfile integrity hashes checked against the registry). Of 0.22.x only 0.22.1 was loaded. A 0.22.1 daemon refused the install
   with `Plugin "meute-fleet" requires Paseo >=0.17.0 <0.22.0. Your daemon is 0.22.1. Use a compatible plugin version or update the daemon.`; no code change was needed. Loaded on throwaway 0.22.1 and
-  0.21.1 daemons on 2026-12-20 and the plugin's settings and fleet RPCs answered on both; no browser screen check on
-  either (see the README).
+  0.21.1 daemons on 2026-12-20. The plugin's settings and fleet RPCs answered on both. The README records the separate
+  0.22.1 browser check on 2026-12-21.
 
 ### Docs
 
@@ -52,7 +53,7 @@ file was reconstructed from `git log` and the merged pull requests only.
   exactly a `https://github.com/<owner>/<repo>/pull/<n>` URL, as selectable text and not a tappable link). Polling every
   30 s, paused while another route covers the Fleet screen, with the freshness banner. Needs Meute from `ec8a523` (#125);
   an older Meute is reported as such. Tested against fixtures of Meute `ec8a523` (Meute's own `tests/fixtures/results/`
-  and the real CLI's output on them, also run through the plugin with `MEUTE_SOURCE_DIR`), screen tests and mutants. **Not
+  and the real CLI's output on them, also run through the plugin with `MEUTE_SOURCE_DIR`), screen tests and mutants. At introduction: **Not
   tested against a live fleet** and not run in a real Paseo.
 - Promote a finding to a Meute ticket: a "Promote to ticket…" button on a `new` finding and an RPC,
   `fleet.finding.promote`, behind a new setting "Allow promoting findings to tickets" (`allowPromote`, off by default,

@@ -41,7 +41,7 @@ describe("promote is documented as what it is", () => {
     ["a tier-3 build task wired for the repo", /a tier-3 build task wired for the repo \(the `review: true` marker is attached only to a task with `requires_specced_ticket` on a tier that writes code\)/],
     ["the review runs on the other engine, so a reviewing engine must work", /a reviewing engine that works \(the review runs on the other engine, claude or codex\)/],
     ["the recorded base commit must exist, the branch sits under the meute/ prefix, the in-flight cap applies", /a recorded base commit that exists in the repository, a branch under the `meute\/` prefix \(`policy\.branch_prefix`, `meute` by default\), and room under the tier-3 in-flight cap \(`policy\.tier3_max_in_flight`, 3 by default\)/],
-    ["the plugin does not run or start the draft; the Results view only reads what Meute records, fixtures only", /does not run that draft or start it; the \[Results\]\(#results-read-only\) view only reads what Meute records about it \(fixtures only, not a live fleet\)/],
+    ["the plugin does not run or start the draft; the Results view only reads what Meute records, fixtures only", /does not run that draft or start it; the \[Results\]\(#results-read-only\) view only reads what Meute records about it \(populated results verified on fixtures only\)/],
     ["the concurrent second writer was not exercised", /from reading the code[\s\S]*a concurrent second writer was not exercised/],
   ])("says: %s", (_label, pattern) => expect(section).toMatch(pattern));
   it("does not claim a result view, a verdict or a pull request", () => {
@@ -55,8 +55,8 @@ describe("promote is documented as what it is", () => {
   it("WHY.md does not say the plugin shows nothing of a promoted ticket, and names the Results view with its limits", () => {
     const why = flat(read("WHY.md"));
     expect(why).not.toMatch(/Scratch branches and drafts are not shown/);
-    expect(why).toMatch(/The Promote screen does not show what becomes of the ticket afterwards[\s\S]*the Results view shows what Meute records about it, tested against fixtures only/);
-    expect(why).toMatch(/A read-only Results view shows[\s\S]*draft pull request \(as text to copy\)[\s\S]*tested against fixtures only, not a live fleet/);
+    expect(why).toMatch(/The Promote screen does not show what becomes of the ticket afterwards[\s\S]*the Results view shows what Meute records about it, with populated results tested against fixtures only/);
+    expect(why).toMatch(/A read-only Results view shows[\s\S]*draft pull request \(as text to copy\)[\s\S]*populated results were tested against fixtures only/);
   });
   it("WHY.md counts the three switches and says nothing is dismissed, resolved, promoted or started without its own", () => {
     const why = flat(read("WHY.md"));
