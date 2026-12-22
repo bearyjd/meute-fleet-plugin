@@ -87,9 +87,11 @@ Polling runs only while the section is mounted and the app is in the foreground,
 during a call queues one re-run), and backs off exponentially (cap 120 s) after failures. Every section shows
 `as of HH:MM` (with the date if not today). Data is stale when a call failed (`Stale since HH:MM`, or `Unavailable`),
 when the answer is older than 2x the poll period, or after a resume from background until the new answer arrives;
+an open finding, which is not polled, is stale 5 minutes after its last answer (Reload reads it again);
 stale data loses every success colour. Old data is dropped at the first failure that comes more than 5 minutes after the last success. Readiness fails closed: any
 error reads `UNKNOWN: treat as NOT READY`, a stale READY reads `Last answer READY, not current: treat as NOT READY`,
-and ready with zero checks is never READY.
+a stale health answer reads `Last answer Healthy, not current: treat as unhealthy` (or `Unhealthy` / `Unknown` in the
+same form), and ready with zero checks is never READY.
 
 The Fleet RPCs cover findings, readiness, health, run status and results. Finding decisions and managed run controls are
 separate opt-ins (below). The plugin keeps those actions distinct from the CLI commands used to read fleet state.
@@ -365,9 +367,10 @@ unreachable; `tests/runner.test.ts` enumerates them.
   `LC_ALL=C.UTF-8`, `MEUTE_ROOT`, and:
   - `HOME` is always a **private, empty directory** the plugin makes with `mkdtemp` in the daemon's temp dir:
     owned by the daemon user, mode 0700, re-verified (and replaced if changed or non-empty) before every spawn.
-    The daemon's calls share it while it stays intact. A replaced HOME is removed (recursively only while it is
-    still a 0700 directory of the daemon user, otherwise only if empty), and the current one when the daemon
-    process exits. A HOME that fails the checks right after `mkdtemp` is removed at once, and the call fails with
+    The daemon's calls share it while it stays intact. A replaced HOME is removed once no child the plugin
+    started uses it (recursively only while it is still a 0700 directory of the daemon user, otherwise only if
+    empty), and whatever is left when the daemon process exits. A HOME that fails the checks right after `mkdtemp`
+    is removed at once, and the call fails with
     `No private HOME could be made for Meute: the daemon's temp dir (TMPDIR, default /tmp) or a directory above it
     is owned by another user or open to others; set TMPDIR for the daemon to a private directory`.
     HOME is not configurable: meute runs `python3` without `-I` and runs git, which load code from HOME (user
@@ -579,19 +582,21 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    listener proves a bus, not that `systemctl` answered; a `systemctl` that fails on a trusted PATH is still not
    seen (meute's `nobus` state prints nothing; the fix belongs upstream). A bus that dies after the runner's probe
    but before meute's `systemctl` runs (milliseconds) still reads healthy.
-6. **Private HOMEs**: up to 4 concurrent children share one HOME (same trust domain; one HOME per daemon process). A
-   daemon killed without an exit leaves its one HOME in the temp dir, and a replaced HOME that is neither 0700 nor
-   empty (only the daemon user or root can make it so) is left for the temp dir's cleaner. With an empty
+6. **Private HOMEs**: up to 4 concurrent children share one HOME (same trust domain; one HOME per daemon process, plus
+   replaced ones that a child still uses). A daemon killed without an exit leaves these in the temp dir, and a
+   replaced HOME that is neither 0700 nor empty (only the daemon user or root can make it so) is left for the temp dir's cleaner. With an empty
    `state/log`, meute's "never fired" timing uses the time in `state/timers-armed` (there is no timer unit file in the
    private HOME); with neither, it counts the time as 0 and reports that no run has been logged. Before Meute
    [#92](https://github.com/bearyjd/meute/issues/92) was fixed (in `baf73a6`, by Meute #108; the issue is closed),
    **with Meute's `scan:` section configured, `healthy` here could be wrong**: a scan that had never succeeded was not
-   reported, and every saved scan renewed the mtime of `state/`, which could hide a daily timer that never fired. That
-   fix is read from Meute's code and its own tests; it has not been exercised through this plugin against a
-   configured scan, and on an older Meute the old behaviour applies. Check `meute health` as the Meute user.
-   A replaced HOME is removed when the next call finds it non-empty, even if another child is still running in it,
-   so a concurrent child that writes into `$HOME` can fail or recreate it (no per-HOME use count yet; all
-   involved paths belong to the daemon user).
+   reported, and every saved scan renewed the mtime of `state/`, which could hide a daily timer that never fired. The
+   plugin's health path is tested against a copy of the pinned Meute (`ec8a523`) with `scan:` configured, a stub
+   `systemctl` and written state files, not a live scan: a scan that never succeeded is reported, a recent success is
+   not, and a saved scan does not hide a daily timer that never fired. One case still reads healthy, by Meute's
+   design: a scan that has not succeeded yet is not reported until three scan intervals, and at least a day, after
+   `install-timers`. On an older Meute the old behaviour applies: check `meute health` as the Meute user.
+   A HOME found non-empty is replaced for the next call, and removed only when no child started by the plugin uses it
+   any more. Two exceptions: the daemon's own exit removes them all, and a detached descendant (limit 8) is not counted.
 7. **Read-only proof blind spots**: deep writes into existing temp directories, removals in `/tmp`, temp files
    that vanish within a second (ignored because other programs make them), writes
    elsewhere on the filesystem, and late writers that drop MEUTE_ROOT from their environment (`setsid env -i`)
@@ -612,30 +617,27 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     polling continues as before. Unverified in a real Paseo: that `currentScreen` reports the Fleet screen on every
     entry path (Command Center, deep link). If it does not, a covered report that arrives after the screen mounted could
     leave polling paused until the next route change; the screen only re-reports on mount. While the sidebar is closed
-    on a phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. A stale Health headline
-    keeps its text (only the colour changes). On polled screens and the decision panel a thrown RPC error is
-    classified first by the error name the Paseo daemon client sets, then by the daemon's text: a connection
-    error, a disconnected Paseo host or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not available", "is
-    stopping", "process exited", "service is unavailable" or "has stopped" is "not running this plugin"; a
-    host-side "Plugin RPC timed out" is "did not reply to the daemon in time"; any other daemon reply is "the
-    daemon answered with an error"; an error of an unknown shape is "a reason this client does not recognise".
-    Only those connection failures say "did not answer". The texts are matched as the Paseo source words them, so
-    a reworded host message falls into one of the last two classes. The managed run and budget actions still
-    show one message for every thrown error.
+    on a phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. On polled
+    screens, the decision panel and the managed run and budget actions a thrown RPC error is classified first by the
+    error name the Paseo daemon client sets, then by the daemon's text: a connection error, a disconnected Paseo host
+    or a closed daemon client is "did not answer"; a protocol or schema error is "could not read"; "Plugin is not
+    available", "is stopping", "process exited", "service is unavailable" or "has stopped" is "not running this
+    plugin"; a host-side "Plugin RPC timed out" is "did not reply to the daemon in time"; any other daemon reply is
+    "the daemon answered with an error"; an error of an unknown shape is "a reason this client does not recognise".
+    Only those connection failures say "did not answer". The texts are matched as the Paseo source words them, so a
+    reworded host message falls into one of the last two classes.
 11. **Legitimate trees that are refused** (deployment limit): a socket in the checkout (git's built-in fsmonitor,
     `.git/fsmonitor--daemon.ipc`) is a "special file"; more than 20 000 walked entries (for example
     `.git/modules/*/objects`, which are not skipped) fails closed. meute's own checkout has about 200 entries.
 12. **Logs and fonts (low)**: the server log carries an unexpected error's name, its code and the function names and
     line numbers of its stack, never its message or a path (so what the message said is not there to debug with).
-    Report excerpts and log lines use `fontFamily: "monospace"`, which iOS does not resolve to a monospaced font (needs
-    a real-device check).
-13. **Client staleness (low)**: an open finding detail never ages (it shows "as of" only, it is not marked
-    stale); on resume, one frame of old data is drawn before it is marked stale.
+    Report excerpts and log lines use Menlo on iOS and `monospace` elsewhere; this is not checked on a real device.
+13. **Client staleness (low)**: an open finding is not polled, so a change on the Meute host is not seen until Reload
+    (or leaving and returning); after 5 minutes it is only marked stale. The decision and promote panels on that screen
+    do not age: they keep their own rules, and a write is checked against the revision that was on screen.
 14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
     and 0.86.3); `@getpaseo/plugin` 0.22.3 (the current dependency; its peer ranges for `react`, `react-native` and `zod` are the same as 0.21.6's and 0.22.1's, from the published packages on 2026-12-22) lists peer ranges of `react` `>=19.1.0 <20` and
     `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (`package.json` declares `^4.6.7`, and the lockfile resolves 4.6.7). The pins are not tied to the 0.21 app. `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
-    The runner's dedup key leaves out `graceMs` and `maxOutputBytes`
-    (internal, not settable from settings).
 15. **Very large weekly ceiling (low)**: the "Weekly budget" card reads a ceiling, spend or remainder of at most 15
     integer digits. Meute does not limit a ceiling written into the manifest by hand or set by `meute policy set`; a
     wider one is refused as a malformed answer, so the card shows an error and cannot change the cap. Fix it on the

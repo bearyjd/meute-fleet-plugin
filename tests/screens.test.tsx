@@ -5,12 +5,16 @@ import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, HealthData, ReadinessData } from "../shared/contracts";
 
-const host = vi.hoisted(() => ({ pending: [] as Array<{ name: string; input: unknown; resolve(answer: unknown): void }> }));
+const host = vi.hoisted(() => ({
+  os: "web",
+  pending: [] as Array<{ name: string; input: unknown; resolve(answer: unknown): void; reject(error: Error): void }>,
+}));
 vi.mock("react-native", () => {
   const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
   return {
+    Platform: { get OS() { return host.os; } },
     AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
-    Text: element("Text"), View: element("View"), Pressable: element("Pressable"),
+    Text: element("Text"), View: element("View"), Pressable: element("Pressable"), TextInput: element("TextInput"),
   };
 });
 vi.mock("@getpaseo/plugin/client/ui", () => ({
@@ -20,7 +24,7 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 }));
 vi.mock("@getpaseo/plugin/client", () => ({
   useRpc: (contract: { name: string }) => (input: unknown) =>
-    new Promise((resolve) => host.pending.push({ name: contract.name, input, resolve })),
+    new Promise((resolve, reject) => host.pending.push({ name: contract.name, input, resolve, reject })),
 }));
 
 import { Inbox } from "../client/inbox";
@@ -54,6 +58,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 10, 25, 9, 0));
   host.pending = [];
+  host.os = "web";
 });
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
@@ -112,7 +117,20 @@ describe("Health card", () => {
     await answer("fleet.health.get", ok<HealthData>({ state: "healthy", problems: [] }));
     expect(texts(root!)).toContainEqual({ text: "Healthy", color: "SUCCESS" });
     await act(async () => { vi.advanceTimersByTime(120_001); });
-    expect(texts(root!).find((entry) => entry.text === "Healthy")?.color).toBe("MUTED");
+    const shown = texts(root!);
+    expect(shown.some((entry) => entry.text === "Healthy")).toBe(false);
+    expect(shown).toContainEqual({ text: "Last answer Healthy, not current: treat as unhealthy", color: "MUTED" });
+  });
+
+  it("says the answer is the last one after a failed poll", async () => {
+    await act(async () => { root = TestRenderer.create(<HealthAndRun theme={theme} compact />); });
+    await answer("fleet.health.get", ok<HealthData>({ state: "unhealthy", problems: ["timer never fired"] }));
+    expect(texts(root!)).toContainEqual({ text: "Unhealthy", color: "DANGER" });
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    await answer("fleet.health.get", { ok: false, observedAt: "", error: { code: "unavailable", message: "x" } });
+    const shown = texts(root!);
+    expect(shown).toContainEqual({ text: "Last answer Unhealthy, not current", color: "MUTED" });
+    expect(shown.some((entry) => entry.text === "timer never fired")).toBe(true);
   });
 });
 
@@ -128,6 +146,21 @@ describe("Run card", () => {
     await act(async () => { vi.advanceTimersByTime(10_000); }); // next poll hangs
     await act(async () => { vi.advanceTimersByTime(10_001); });
     expect(texts(root!).find((entry) => entry.text === "No run holds the lock")?.color).toBe("MUTED");
+  });
+});
+
+describe("Run card log font", () => {
+  it.each([["ios", "Menlo"], ["android", "monospace"], ["web", "monospace"]])("uses a font %s ships", async (os, font) => {
+    host.os = os;
+    await act(async () => { root = TestRenderer.create(<HealthAndRun theme={theme} compact />); });
+    await answer("fleet.run.status", ok({
+      lock: { ok: true, data: { state: "none" } },
+      log: { ok: true, data: { size: 1, partial: false, entries: [{ time: "2026-11-25T08:00:00Z", fields: { status: "ok", repo: "sample" } }] } },
+      queue: { ok: true, data: { present: false, size: 0, names: [] } },
+    }));
+    const line = root!.root.findAll((n: TestInstance) =>
+      n.type === "Text" && [n.props["children"]].flat().join("").includes("ok sample"))[0];
+    expect(line?.props["style"]).toMatchObject({ fontFamily: font });
   });
 });
 
@@ -213,6 +246,37 @@ describe("Managed runs", () => {
     await answer("fleet.managed.list", ok({ runs: [done], canStart: false, canStop: true }));
     expect(texts(root!).some(({ text }) => text === "Scheduled weekly · Unconfirmed")).toBe(true);
     expect(texts(root!).some(({ text }) => text.includes("Stopped"))).toBe(false);
+  });
+
+  it.each(["start", "stop", "reconcile"])("a thrown %s says what went wrong and keeps the retry of the same request", async (kind) => {
+    const id = "b".repeat(32);
+    const run = { id, origin: "scheduled", slot: "weekly", phase: kind === "reconcile" ? "unconfirmed" : "running",
+      can_stop: kind === "stop", exit_code: null, reason: null, scratch_cleanup_pending: false, proof: null,
+      fleet_hold: false, reconciliation: null };
+    const press = async (label: string) => {
+      const node = root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0];
+      expect(node, label).toBeDefined();
+      await act(async () => (node!.props["onPress"] as () => void)());
+    };
+    await act(async () => { root = TestRenderer.create(<HealthAndRun theme={theme} compact />); });
+    await answer("fleet.managed.list", ok({ canStart: kind === "start", canStop: true, canReconcile: true,
+      truncated: false, unreadable: 0, apiVersion: null, runs: kind === "start" ? [] : [run] }));
+    if (kind === "start") {
+      const input = root!.root.findAll((n: TestInstance) => n.type === "TextInput")[0]!;
+      await act(async () => (input.props["onChangeText"] as (value: string) => void)(id));
+    }
+    await press({ start: "Start managed run", stop: "Stop run", reconcile: "Reconcile run" }[kind]!);
+    const confirm = { start: "Confirm start", stop: "Confirm stop", reconcile: "Confirm reconciliation" }[kind]!;
+    await press(confirm);
+    const sent = () => host.pending.filter((entry) => entry.name === `fleet.managed.${kind}`);
+    const first = sent()[0]!;
+    host.pending.splice(host.pending.indexOf(first), 1);
+    await act(async () => first.reject(Object.assign(new Error("Request failed: Plugin RPC timed out: meute-fleet.x"), { name: "DaemonRpcError" })));
+    const shown = texts(root!).map(({ text }) => text);
+    expect(shown).toContain("The plugin did not reply to the Paseo daemon in time. It may or may not have gone through. Confirm again to retry the same request.");
+    expect(shown.join("\n")).not.toContain("meute-fleet.x");
+    await press(confirm);
+    expect(sent()[0]?.input).toEqual(first.input);
   });
 
   describe("setting, list and refusals", () => {
