@@ -1,6 +1,7 @@
 // The server log: enough to find a failure, never a message, path, token or report text.
 import { readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import contribute from "../index.server";
 import { describeError } from "../server/log-error";
 
 const SECRET = "ghp_0123456789abcdefSECRET";
@@ -60,5 +61,27 @@ describe("describeError", () => {
     Object.defineProperty(trap, "name", { get: () => { throw new Error(SECRET); } });
     expect(describeError(trap)).toBe("unknown");
     expect(describeError(`string ${SECRET}`)).toBe("unknown");
+  });
+});
+
+describe("the handlers' log line", () => {
+  it("carries the code and the stack's functions, not the message", async () => {
+    const handlers: Array<(input: object) => Promise<unknown>> = [];
+    const readSettings = async () => {
+      throw Object.assign(new Error(`cannot open /home/op/${SECRET}`), { code: "EACCES" });
+    };
+    contribute({
+      registerSettings: () => ({ read: readSettings }),
+      handle: (_rpc: unknown, handler: (input: object) => Promise<unknown>) => handlers.push(handler),
+    } as unknown as Parameters<typeof contribute>[0]);
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      expect(await handlers[0]!({})).toMatchObject({ ok: false, error: { code: "internal" } });
+      const line = log.mock.calls.flat().join(" ");
+      expect(line).toMatch(/^meute-fleet handler failed: Error code=EACCES at .*readSettings:\d+/);
+      expect(line).not.toMatch(/SECRET|\/home/);
+    } finally {
+      log.mockRestore();
+    }
   });
 });
