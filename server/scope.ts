@@ -9,6 +9,8 @@ import { api, connection, disabled, failed, type Managed, success } from "./mana
 const MAX_REPOS = 2000;
 // Meute lists up to 1000 GitHub repos, each with up to 200 characters of description: more than the usual cap.
 const MAX_LIST = 4 * 1024 * 1024;
+// No reply, or one that cannot be read, leaves the outcome of a write unknown: Meute may have done it.
+const UNCLEAR: readonly string[] = ["timeout", "unavailable", "malformed", "too_large"];
 const Session = z.object({
   scopes: z.array(z.string().max(32)).max(32), capabilities: z.array(z.string().max(32)).max(64).default([]),
 });
@@ -71,7 +73,7 @@ export async function setScope(config: Managed, input: ScopeSetInput) {
   const connected = await connection(config.meuteRoot);
   if (!connected.ok) return connected;
   const result = await api(connected.data, "repos", ScopeSetSchema.extend({ ok: z.literal(true) }), input);
-  if (!result.ok && (result.error.code === "timeout" || result.error.code === "unavailable")) {
+  if (!result.ok && UNCLEAR.includes(result.error.code)) {
     return failed(result.error.code, "Meute did not confirm the change. Check the list before trying again.");
   }
   return result.ok ? success(ScopeSetSchema.parse(result.data)) : result;
@@ -84,8 +86,7 @@ export async function reviewRepo(config: Managed, input: RepoReviewInput) {
   if (!connected.ok) return connected;
   const { requestKey, ...rest } = input;
   const result = await api(connected.data, "review", ManagedKnownRowSchema, { ...rest, request_key: requestKey });
-  // No reply, or one that cannot be read, leaves the outcome unknown: the review may be running, or done.
-  if (!result.ok && ["timeout", "unavailable", "malformed", "too_large"].includes(result.error.code)) {
+  if (!result.ok && UNCLEAR.includes(result.error.code)) {
     return failed(result.error.code, REVIEW_UNCONFIRMED);
   }
   return result;

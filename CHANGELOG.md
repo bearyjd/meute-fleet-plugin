@@ -26,10 +26,10 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Fixed
 
-- Repos and Roadmap (after #95 and #96). Repos: a review with no clear reply no longer says that repeating it is safe; a list
+- Repos and Roadmap (after #95 and #96). Repos: a review with no clear reply no longer says that repeating it is safe, and a change whose reply cannot be read says to check the list; a list
   of up to 4 MiB is read (512 KiB before, too little for about 900 GitHub repos); a run no longer makes the list reload every
   3 seconds; a confirmation that must wait for a fresh list says so; a repo that was added is named when its review is then
-  refused. Roadmap: only the pull request link skips path redaction, not any text that starts like one; a requested plan
+  refused. Roadmap: only whole GitHub links skip path redaction, not any text that starts like one; a requested plan
   can be cancelled while nothing runs; text that cannot be sent says why. CI now runs the real `meute roadmap` test, and the
   mutation check covers both features. Tested in tests only, not in a real Paseo.
 - A configured path that holds both a space and an invisible character is now redacted whole in Meute's text; part of it

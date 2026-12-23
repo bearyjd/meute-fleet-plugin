@@ -12,13 +12,20 @@ const ok = <T>(data: T): Envelope<T> => ({ ok: true, observedAt: now(), data });
 const fail = (code: "malformed" | "unsupported_version" | "disabled", message: string): Envelope<never> =>
   ({ ok: false, observedAt: now(), error: { code, message } });
 
+// A whole link to a GitHub repo, issue or pull request, ending where the word ends. It names no host path, and redaction
+// would hide what an item points to.
+const GITHUB_LINK = /(https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\/(?:issues|pull)\/[1-9][0-9]{0,9})?(?=$|[\s"'()<>[\],;:!?]|\.(?:\s|$)))/;
+
 /** Every string in Meute's answer, cleaned: models wrote some of it, and errors can carry host paths. */
 function cleaned(value: unknown, config: FleetConfig): unknown {
-  if (typeof value === "string") return redactPaths(sanitizeText(value, 6100), [config.meuteRoot]);
+  if (typeof value === "string") {
+    // Splitting on one group leaves the links at the odd places.
+    return sanitizeText(value, 6100).split(GITHUB_LINK)
+      .map((part, index) => index % 2 === 1 ? part : redactPaths(part, [config.meuteRoot])).join("");
+  }
   if (Array.isArray(value)) return value.map((entry) => cleaned(entry, config));
   if (typeof value === "object" && value !== null) {
-    // pr_url alone is left as it is: the schema takes only a whole pull request URL there, and redaction would break it.
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, key === "pr_url" ? entry : cleaned(entry, config)]));
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, cleaned(entry, config)]));
   }
   return value;
 }

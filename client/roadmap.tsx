@@ -154,7 +154,7 @@ function Overview({ theme, data, live, stale, act }: { theme: PluginTheme; data:
           {running && !data.finished ? <ActionButton theme={theme} label="Pause after this step" onPress={() => void act({ action: "pause" })} /> : null}
           {/* A requested plan or research run waits for the driver, running or not: Meute's stop takes it back. */}
           {stoppable || data.plan?.state === "requested"
-            ? <ActionButton theme={theme} label={stoppable ? "Stop now" : "Cancel the request"} onPress={() => void act({ action: "stop" })} /> : null}
+            ? <ActionButton theme={theme} label={stoppable ? "Stop now" : running ? "Cancel the request and stop the roadmap" : "Cancel the request"} onPress={() => void act({ action: "stop" })} /> : null}
         </View>
       ) : null}
     </Card>

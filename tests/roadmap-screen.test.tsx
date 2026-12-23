@@ -107,6 +107,10 @@ describe("controls", () => {
     await act(async () => root!.unmount());
     await mount(doc({ plan: { ...plan, state: "done" } }));
     expect(buttons()).not.toContain("Cancel the request");
+    await act(async () => root!.unmount());
+    // Finished but still switched on: Meute's stop also switches it off, so the button says so.
+    await mount(doc({ desired: "running", finished: true, items: [item("R-1", "delivered")], plan }));
+    expect(buttons()).toContain("Cancel the request and stop the roadmap");
   });
   it("say why typed text cannot be added", async () => {
     await mount(doc());

@@ -22,7 +22,7 @@ export type ScopeFilter = "all" | RepoState;
 
 export const MAX_SPEC = 200;
 export const REVIEW_UNCONFIRMED =
-  "Meute did not confirm the review: it may have started. Check the runs in Health & run before trying again, or you may pay for a second one.";
+  "Meute did not confirm the review: it may have started. Look for a new manual run in Health & run before trying again, or you may pay for a second one.";
 export const FIT_WEEKS = [1, 2, 4, 8] as const;
 
 export function everyText(weeks: number | null): string {

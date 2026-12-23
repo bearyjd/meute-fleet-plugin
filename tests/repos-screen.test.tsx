@@ -147,6 +147,21 @@ describe("Repos screen", () => {
     expect(host.pending.at(-1)).toMatchObject({ name: "fleet.managed.review" });
   });
 
+  it("keeps a typed repo's confirmation while the list is not current", async () => {
+    await mount();
+    await type("Find a repo", "acme/widget");
+    await type("What acme/widget is", "Widgets");
+    await press("Review once");
+    await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+    expect(labelled("Confirm review")).toHaveLength(0);
+    expect(labelled("Cancel review")).not.toHaveLength(0);
+    expect(text()).toContain("You can confirm once it has been read again");
+    await press("Cancel review");
+    expect(labelled("Add to scope")).toHaveLength(0);
+    await answer("fleet.managed.repos", ok(view()));
+    expect(labelled("Add to scope")).not.toHaveLength(0);
+  });
+
   it("reads faster while GitHub loads, not for the length of a run", async () => {
     const reads = () => host.pending.filter((entry) => entry.name === "fleet.managed.repos").length;
     await mount({ running: "" });
@@ -157,7 +172,7 @@ describe("Repos screen", () => {
     await answer("fleet.managed.repos", loading);
     await answer("fleet.managed.repos", loading); // the new period reads once at its start
     expect(reads()).toBe(0);
-    await act(async () => { await vi.advanceTimersByTimeAsync(6_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
     expect(reads()).toBe(1);
   });
 

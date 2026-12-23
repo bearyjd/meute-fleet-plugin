@@ -15,8 +15,9 @@ import { freshness } from "./viewmodel";
 
 const POLL_MS = 30_000;
 // Only while GitHub is loading, which is short. Each read makes Meute build the whole list, so a run, which can
-// take an hour, does not speed it up; and an answer must fit well within two periods, or the list goes stale.
-const WAIT_MS = 5_000;
+// take an hour, does not speed it up. The list goes stale after two periods, and the next read starts after one:
+// an answer has one period to arrive, and Meute can take 8 seconds over its git questions alone.
+const WAIT_MS = 10_000;
 const FILTERS: ReadonlyArray<{ id: ScopeFilter; label: string }> = [
   { id: "all", label: "All" }, { id: "on", label: "In scope" }, { id: "off", label: "Off" }, { id: "new", label: "Not added" },
 ];
@@ -292,11 +293,11 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
             label={`${label} ${id === "all" ? data.repos.length : data.repos.filter((row) => row.state === id).length}`} />
         ))}
       </View>
-      {unlisted !== null && canSet ? (
+      {unlisted !== null && data.canSet && data.writable ? (
         <Card theme={theme} title="On GitHub, not in your list">
           <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{unlisted}</Text>
           <Field theme={theme} label={`What ${unlisted} is`} placeholder="One line on what it is" value={typedSpec} onChange={setTypedSpec} />
-          {typedReview ? confirmReview(typedReview, true) : typedSpec.trim() ? (
+          {typedReview ? confirmReview(typedReview, true) : typedSpec.trim() && settled ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <ActionButton theme={theme} label="Add to scope" onPress={() => void addTyped(unlisted)} />
               {data.canReview && data.running === null && firstTask ? (

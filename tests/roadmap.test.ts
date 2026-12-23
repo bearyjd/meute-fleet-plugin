@@ -50,6 +50,18 @@ describe("reading", () => {
     expect(JSON.stringify(answer)).not.toMatch(/someone|\u202e/);
   });
   it.each([
+    ["https://github.com/o/n/issues/5", "https://github.com/o/n/issues/5"],
+    ["fix https://github.com/o/n.", "fix https://github.com/o/n."],
+    ["https://github.com/some_corp/n.js/pull/7", "https://github.com/some_corp/n.js/pull/7"],
+    ["(https://github.com/o/n/pull/7), then /home/someone/x", "(https://github.com/o/n/pull/7), then <path>"],
+    ["https://github.com/o/n:/home/someone/x", "https://github.com/o/n:<path>"],
+    ["https://github.com/o/n/home/someone/x", "https:<path>"],
+    ["https://github.com.evil/home/someone", "https:<path>"],
+  ])("keeps a whole GitHub link and nothing else that looks like a path: %s", async (title, shown) => {
+    box = makeSandbox(answering({ ...DOC, items: [{ ...ITEM, title }] }));
+    expect(await readRoadmap(box.config)).toMatchObject({ ok: true, data: { items: [{ title: shown }] } });
+  });
+  it.each([
     ["an older Meute", "echo 'meute: unknown command' >&2; exit 1", "exit_nonzero"],
     ["text", "echo hello", "malformed"],
     ["another format", answering({ ...DOC, schema: 2 }), "unsupported_version"],

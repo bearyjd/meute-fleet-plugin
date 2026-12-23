@@ -93,7 +93,8 @@ describe("repo picker over the managed API", () => {
 
   it("never calls a review that was not confirmed safe to repeat", async () => {
     const ask = { name: "one", task: "audit-security", requestKey: "k".repeat(16) };
-    const lost: RequestListener[] = [refuse(503, "controller-failed"), (req) => void req.socket.destroy(), (_req, res) => void res.end("{}")];
+    const lost: RequestListener[] = [refuse(503, "controller-failed"), (req) => void req.socket.destroy(), (_req, res) => void res.end("{}"),
+      (_req, res) => void res.end(" ".repeat(600 * 1024))];
     for (const handler of lost) {
       const result = await reviewRepo(await fixture(handler), ask);
       expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining("may have started") } });
@@ -111,15 +112,17 @@ describe("repo picker over the managed API", () => {
   });
 
   it("sends you to the list after a change with no clear reply", async () => {
-    for (const handler of [refuse(503, "controller-failed"), ((req) => void req.socket.destroy()) as RequestListener]) {
+    const unclear: RequestListener[] = [refuse(503, "controller-failed"), (req) => void req.socket.destroy(), (_req, res) => void res.end("{}"),
+      (_req, res) => void res.end(" ".repeat(600 * 1024))];
+    for (const handler of unclear) {
       expect(await setScope(await fixture(handler), change))
         .toMatchObject({ ok: false, error: { message: "Meute did not confirm the change. Check the list before trying again." } });
     }
   });
 
   it("reads the longest list Meute sends", async () => {
-    const repos = Array.from({ length: 1000 }, (_, n) => ({ ...repo, id: `gh:octo/r${n}`, name: `r${n}`, state: "new", description: "é".repeat(200) }));
-    const result = await readScope(await fixture((_req, res) => void res.end(JSON.stringify({ ...raw, repos }).replaceAll("é", "\\u00e9"))));
+    const repos = Array.from({ length: 1000 }, (_, n) => ({ ...repo, id: `gh:octo/r${n}`, name: `r${n}`, state: "new", description: "😀".repeat(200) }));
+    const result = await readScope(await fixture((_req, res) => void res.end(JSON.stringify({ ...raw, repos }).replaceAll("😀", "\\ud83d\\ude00"))));
     expect(result).toMatchObject({ ok: true, data: { unreadable: 0 } });
     expect(result.ok && result.data.repos.length).toBe(1000);
   });

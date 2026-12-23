@@ -126,7 +126,8 @@ Turn on "Allow roadmap controls" (`allowRoadmap`) in the settings to act on it. 
 command (the `roadmap_*` rows of the allowlist below) that records what should happen and returns:
 
 - **Start** (with a confirmation), **Pause after this step**, **Stop now**. While nothing runs, **Cancel the request** takes back a
-  plan or research run that has not started (the same `stop` command).
+  plan or research run that has not started. It is the same `stop` command, so a roadmap that is finished but still switched on
+  is stopped too, and the button says so.
 - **Approve**, for one item or all: the command carries the revision that was on screen, so Meute refuses it if the text changed since.
 - **Try again**, **Skip** and **Bring back** an item; **Add item**; **Propose items** from a repo's own roadmap, or
   **Research new features** for it on the web (one read-only run each; both only propose).
@@ -149,8 +150,8 @@ The **Repos** chip shows every repo as in scope, off (configured, resting) or no
 run and what limits that. Switches only collect changes; a bar shows the pace before and after, and **Apply changes**
 sends them together. **Fit** keeps the most recently active repos that get a run within 1, 2, 4 or 8 weeks. Paste
 `owner/name` or a github.com URL to add, or review once, a repo that has no checkout: Meute keeps its own clone.
-**Review** starts one report on the whole repo, not on a pull request, after a confirmation. If no reply arrives, check the runs in
-Health & run before you ask again: each confirmation is a new request, so a second one can be a second paid run.
+**Review** starts one report on the whole repo, not on a pull request, after a confirmation. If no clear reply arrives, look for a
+new manual run in Health & run before you ask again: each confirmation is a new request, so a second one can be a second paid run.
 
 It needs a Meute with the `repos` capability and **Allow managed runs**. The token's `read` scope shows the list, `repos`
 changes it, and `start` runs a review. An older Meute is reported as needing an update.
