@@ -104,10 +104,18 @@ function Capacity({ theme, data, picks, locked, onFit }: {
 
 /** What Meute works on and how thinly it is spread. Switches only collect changes; Apply sends them as one compare-and-set. */
 export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean }) {
-  const read = useRpc(scopeRpc);
+  const ask = useRpc(scopeRpc);
   const write = useRpc(scopeSetRpc);
   const start = useRpc(repoReviewRpc);
   const [baseMs, setBaseMs] = useState(POLL_MS);
+  // Each list carries the number of writes begun or ended when it was asked for. One asked for before a write ended may
+  // not show it, however late it arrives, so the list stays shut until one asked for afterwards is here.
+  const writes = useRef(0);
+  const read = async (input: Record<string, never>) => {
+    const asked = writes.current;
+    const answer = await ask(input);
+    return answer.ok ? { ...answer, data: { ...answer.data, asked } } : answer;
+  };
   const { state, loading, now, refresh } = usePolled(read, {}, baseMs);
   const [filter, setFilter] = useState<ScopeFilter>("all");
   const [query, setQuery] = useState("");
@@ -119,8 +127,6 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  // After a write the list stays shut until a newer read has arrived.
-  const [lockedOn, setLockedOn] = useState<unknown>(null);
   const data = state.data;
   const waiting = data !== undefined && data.github.loading;
   useEffect(() => setBaseMs(waiting ? WAIT_MS : POLL_MS), [waiting]);
@@ -137,7 +143,7 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
     );
   }
 
-  const settled = !busy && data !== lockedOn && !freshness(state, now, baseMs).stale;
+  const settled = !busy && data.asked === writes.current && !freshness(state, now, baseMs).stale;
   const canSet = data.canSet && data.writable && settled;
   const request = scopeRequest(data.repos, picks, specs);
   const before = everyText(projectScope(data.capacity, data.repos.filter((row) => row.state === "on").length).weeks);
@@ -151,12 +157,13 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
     inFlight.current = true;
     setBusy(true);
     setMessage("");
-    setLockedOn(data);
+    writes.current += 1;
     try {
       setMessage(await work());
     } catch {
       setMessage("Paseo did not receive a reply. Check the list before trying again.");
     } finally {
+      writes.current += 1;
       inFlight.current = false;
       setBusy(false);
       setReview(null);
@@ -192,6 +199,10 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
     const run = await start({ name, task: wish.task, requestKey: wish.key }).catch(() => null);
     if (run === null) return added + REVIEW_UNCONFIRMED;
     if (!run.ok) return added + run.error.message;
+    // Meute can accept a review and answer with a run that is already over, or whose end it cannot confirm.
+    if (run.data.phase !== "launching" && run.data.phase !== "running" && !(run.data.phase === "finished" && run.data.exit_code === 0)) {
+      return `${added}Meute accepted ${wish.task} on ${name}, but it is not running. Look at the newest manual run in Health & run.`;
+    }
     return `Started ${wish.task} on ${name}. Its findings appear in the Inbox when it ends.`;
   });
   const fit = (weeks: number) => {

@@ -617,8 +617,13 @@ MUTANTS = [
     ("scope: oversized reply to a write treated as clear", "server/scope.ts", "\"malformed\", \"too_large\"];", "\"malformed\"];"),
     ("scope: typed repo's confirmation vanishes on a stale list", "client/repos.tsx", "unlisted !== null && data.canSet && data.writable ? (", "unlisted !== null && canSet ? ("),
     ("roadmap: GitHub links redacted", "server/roadmap.ts", "index % 2 === 1 ? part : redactPaths", "redactPaths"),
-    ("roadmap: a link may run on into a path", "server/roadmap.ts", "(?=$|[\\s\"'()<>[\\],;:!?]|\\.(?:\\s|$)))/;", ")/;"),
+    ("roadmap: a link may run on into a path", "server/roadmap.ts", "(?=$|[\\s\"'`*()<>[\\],;:!?]|\\.{1,3}(?:\\s|$)))/;", ")/;"),
     ("roadmap: cancel hides that the roadmap stops", "client/roadmap.tsx", "running ? \"Cancel the request and stop the roadmap\" : \"Cancel the request\"", "\"Cancel the request\""),
+    ("scope: a run that is over reads as started", "client/repos.tsx", "!(run.data.phase === \"finished\" && run.data.exit_code === 0)) {", "run.data.phase !== \"finished\") {"),
+    ("scope: unconfirmed run reads as started", "client/repos.tsx", "if (run.data.phase !== \"launching\" && ", "if (run.data.phase !== \"unconfirmed\" && run.data.phase !== \"launching\" && "),
+    ("scope: list reopens on a read from before the write", "client/repos.tsx", "data.asked === writes.current && ", ""),
+    ("scope: list reopens on a read from during the write", "client/repos.tsx", "    } finally {\n      writes.current += 1;\n", "    } finally {\n"),
+    ("roadmap: a link's tail may be any path", "server/roadmap.ts", "(?:\\/(?:files|commits|checks))?", "(?:\\/[a-z\\/]+)?"),
 ]
 
 
