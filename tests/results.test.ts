@@ -282,7 +282,7 @@ describe("the RPC is read-only and gated by no write switch", () => {
     const map = new Map<string, (input: unknown) => Promise<unknown>>();
     const values = {
       meutePath: fixture.config.meutePath, meuteRoot: fixture.config.meuteRoot, readinessRecordPath: "", readinessPolicyPath: "",
-      runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false,
+      runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false, allowRoadmap: false,
     };
     contribute({
       registerSettings: () => ({ read: async () => ({ status: "ready", revision: "1", values }), subscribe: () => () => {} }),

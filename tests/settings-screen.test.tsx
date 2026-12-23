@@ -17,7 +17,7 @@ vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
 import { FleetSettings } from "../client/settings-screen";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const base = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false };
+const base = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false, allowRoadmap: false };
 const common = {
   saving: false, saveError: null,
   // Like the host's PluginSettingsStore: a save against any revision but the stored one is a conflict.
@@ -62,8 +62,8 @@ describe("settings screen", () => {
     let r!: Renderer;
     await act(async () => { r = TestRenderer.create(screen()); });
     const switches = find(r, "Switch");
-    expect(switches.map((n) => n.props["label"])).toEqual(["Allow dismiss and resolve", "Allow managed run controls", "Allow promoting findings to tickets"]);
-    expect(switches.map((n) => n.props["value"])).toEqual([false, false, false]);
+    expect(switches.map((n) => n.props["label"])).toEqual(["Allow dismiss and resolve", "Allow managed run controls", "Allow promoting findings to tickets", "Allow roadmap controls"]);
+    expect(switches.map((n) => n.props["value"])).toEqual([false, false, false, false]);
     expect(String(switches[1]!.props["hint"])).toMatch(/Claude subscription/);
     expect(String(switches[1]!.props["hint"])).toMatch(/every plugin or device sharing it/);
     await act(async () => (switches[1]!.props["onValueChange"] as (v: boolean) => void)(true));

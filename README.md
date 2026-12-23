@@ -72,13 +72,14 @@ in review and open: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
 
-A **Fleet** screen (sidebar item plus screen) with five read sections and a Settings section:
+A **Fleet** screen (sidebar item plus screen) with six sections and a Settings section:
 
 | Section | Source | Poll |
 |---|---|---|
 | Inbox: list with filters (state new/open/dismissed, severity) and a repo picker (one or more repos, "All repos" by default; the repos are the ones in the findings answer, i.e. the `reports/<repo>/` directories meute scanned, so a repo with no report is not listed; the choice is remembered on this client only, in memory and the host's localStorage when it has one, never sent to the daemon; names that are not plain path segments are not offered or stored). A row is `repo/report#n`, title, severity, state. A list, not a table, so it works on a phone. | `meute findings --all --json` | 30 s |
 | Finding: the report excerpt as escaped plain text | `reports/<repo>/<name>.md` read directly, never `meute show` (which marks the report read) | on open |
 | Readiness: per-check status, pending vs ready, fail-closed wording | `meute readiness validate` JSON | 60 s |
+| Roadmap: what Meute is delivering item by item, what waits for you, and the controls (see [Roadmap](#roadmap-controls-off-by-default)) | `meute roadmap status --json` | 10 s |
 | Results: per tier-3 ticket, the stage, the review verdict, the reviewed commit, the branch, the draft PR and the checks snapshot (see [Results](#results-read-only)) | `meute results --json --limit 200` | 30 s |
 | Health & run: healthy/unhealthy, lock holder, recent log lines, queue size | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json` | 60 s / 10 s |
 
@@ -102,6 +103,8 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | `fleet.findings.list`, `fleet.finding.get` | read findings | none |
 | `fleet.readiness.get`, `fleet.health.get`, `fleet.run.status` | read readiness, health, run status | none |
 | `fleet.results.list` | read where each tier-3 ticket stands (read-only) | none |
+| `fleet.roadmap.get` | read the roadmap Meute is delivering | none |
+| `fleet.roadmap.act` | approve, retry, skip, restore or add an item, ask for a plan, start, pause or stop | `allowRoadmap` |
 | `fleet.finding.decide` | dismiss or resolve one finding | `allowDecisions` |
 | `fleet.finding.promote` | promote one finding to a Meute ticket | `allowPromote` |
 | `fleet.managed.list` | list managed runs and the token's scopes | `allowManagedRuns` |
@@ -112,6 +115,32 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | `fleet.managed.review` | start one read-only report on one repo now; needs the `start` scope | `allowManagedRuns` |
 | `fleet.managed.start`, `fleet.managed.stop`, `fleet.managed.reconcile` | start from a staged selection, stop one run, reconcile one unconfirmed run | `allowManagedRuns` |
 | `fleet.permissions.fix` | preview, or apply, removing group/other write bits the safety check refuses (see Fix permissions) | none |
+
+## Roadmap controls (off by default)
+
+The **Roadmap** chip shows the list `meute roadmap` is working through: progress, the step running now, items that wait for
+your approval, blocked items with the reason, draft pull requests ready for you to merge, and what comes next. It needs a
+Meute that has `meute roadmap`. Reading it needs no setting.
+
+Turn on "Allow roadmap controls" (`allowRoadmap`) in the settings to act on it. Each button runs one fixed `meute roadmap`
+command (the `roadmap_*` rows of the allowlist below) that records what should happen and returns:
+
+- **Start** (with a confirmation), **Pause after this step**, **Stop now**.
+- **Approve**, for one item or all: the command carries the revision that was on screen, so Meute refuses it if the text changed since.
+- **Try again**, **Skip** and **Bring back** an item; **Add item**; **Propose items** from a repo's own roadmap, or
+  **Research new features** for it on the web (one read-only run each; both only propose).
+
+What this allows, and what it does not:
+
+- With it on, anyone who can manage this daemon can have Meute build code item after item on the Claude and Codex
+  subscriptions, within Meute's own hold, budget, quota and tier-3 limits. In a repo with `push: true` each reviewed item
+  is pushed as a draft pull request. Meute never merges, and items that depend on another wait until a person has merged it.
+- The plugin never runs an engine, `git push` or `gh`. The work is done by Meute's own systemd user service, installed once on
+  the Meute host with `meute roadmap install`; without it, an action is recorded and nothing happens until a driver runs.
+- To start work at once, and not within 10 minutes, Meute needs the user's systemd: set `XDG_RUNTIME_DIR` in the settings.
+- An answer that was lost or timed out reads "Check the roadmap before you try again": an added item may already be there.
+
+Tested with a stub Meute, against a real `meute roadmap` in a throwaway fleet, and in screen tests. Not run in a real Paseo.
 
 ## Repos
 
@@ -363,10 +392,22 @@ draft or start it; the [Results](#results-read-only) view only reads what Meute 
 | `decide_dismiss` | `meute dismiss <report> -f <n> -r <reason> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>]` | 0, 2, 3, 4, 5, 70, 75 |
 | `decide_resolve` | `meute resolve <report> -f <n> --request-key <key> --expected-revision <rev> --operator paseo-plugin [-m <note>] [--pr <url>]` | 0, 2, 3, 4, 5, 70, 75 |
 | `promote_ticket` | `meute promote <report> -f <n>` (never `-t`) | 0, 1 |
+| `roadmap_status` | `meute roadmap status --json` | 0 |
+| `roadmap_start` | `meute roadmap start --json` | 0, 2, 3, 4 |
+| `roadmap_pause` | `meute roadmap pause --json` | 0, 2, 3, 4 |
+| `roadmap_stop` | `meute roadmap stop --json` | 0, 2, 3, 4 |
+| `roadmap_approve` | `meute roadmap approve <item> --expect <rev> --json` | 0, 2, 3, 4 |
+| `roadmap_approve_all` | `meute roadmap approve --all --expect <rev> --json` | 0, 2, 3, 4 |
+| `roadmap_retry` | `meute roadmap retry <item> --json` | 0, 2, 3, 4 |
+| `roadmap_skip` | `meute roadmap skip <item> --json` | 0, 2, 3, 4 |
+| `roadmap_restore` | `meute roadmap restore <item> --json` | 0, 2, 3, 4 |
+| `roadmap_plan` | `meute roadmap plan <repo> --json` | 0, 2, 3, 4 |
+| `roadmap_discover` | `meute roadmap discover <repo> --json` | 0, 2, 3, 4 |
+| `roadmap_add` | `meute roadmap add <repo> --title <title> --spec <spec> --json [--after <items>]` | 0, 2, 3, 4 |
 
 `<record>` and `<policy>` come from the plugin settings (which any `daemon.manage` client can write, see the threat
 model), never from RPC input, and must pass a strict absolute-path validator. The values of the two `decide_` commands
-and of `promote_ticket` do come from RPC input; each passes its own validator (`shared/decisions.ts`) and is one argument, with no shell. They
+and of `promote_ticket` and the `roadmap_` actions do come from RPC input; each passes its own validator (`shared/decisions.ts`, `shared/roadmap.ts`) and is one argument, with no shell. They
 are refused unless their setting is on. Everything else (show, `findings verify`, `branches --prune`, claim, run, drain,
 plan/enqueue, pause/policy, install-timers, doctor, image, discover, evidence export, status, reports, tui/web) is
 unreachable; `tests/runner.test.ts` enumerates them.

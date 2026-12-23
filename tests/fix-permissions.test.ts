@@ -40,7 +40,7 @@ const ok = async (b: Sandbox, m: "preview" | "apply", extra: [number?] = []) => 
 };
 const settingsFor = (b: Sandbox) => ({
   meutePath: b.config.meutePath, meuteRoot: b.config.meuteRoot, readinessRecordPath: "", readinessPolicyPath: "",
-  runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false,
+  runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false, allowRoadmap: false,
 });
 
 describe("the refusal says whether the fix can help", () => {
@@ -562,7 +562,7 @@ describe("the RPC", () => {
     const others = ALL_RPCS.filter((rpc) => rpc.name !== fixPermissionsRpc.name);
     expect(others.map((rpc) => rpc.name).sort()).toEqual([
       "fleet.finding.decide", "fleet.finding.get", "fleet.finding.promote", "fleet.findings.list", "fleet.health.get", "fleet.managed.budget", "fleet.managed.budget.set",
-      "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.repos", "fleet.managed.repos.set", "fleet.managed.review", "fleet.managed.start", "fleet.managed.stop", "fleet.readiness.get", "fleet.results.list", "fleet.run.status",
+      "fleet.managed.list", "fleet.managed.reconcile", "fleet.managed.repos", "fleet.managed.repos.set", "fleet.managed.review", "fleet.managed.start", "fleet.managed.stop", "fleet.readiness.get", "fleet.results.list", "fleet.roadmap.act", "fleet.roadmap.get", "fleet.run.status",
     ]);
     for (const rpc of others) {
       const answer = await map.get(rpc.name)!({});
@@ -608,7 +608,7 @@ describe("the documents say what the code does (no setting gates it)", () => {
     expect(flat("README.md")).toMatch(/\*\*Linux only\*\* \(`\/proc\/self\/fd`\)/);
     expect(flat("OVERVIEW.md")).toMatch(/never on a file with another hard link, and never when the daemon runs as root/);
     expect(Object.keys(fleetSettings.schema.shape).sort()).toEqual([
-      "allowDecisions", "allowManagedRuns", "allowPromote", "meutePath", "meuteRoot", "readinessPolicyPath", "readinessRecordPath", "runnerPath", "xdgRuntimeDir",
+      "allowDecisions", "allowManagedRuns", "allowPromote", "allowRoadmap", "meutePath", "meuteRoot", "readinessPolicyPath", "readinessRecordPath", "runnerPath", "xdgRuntimeDir",
     ]);
   });
 });

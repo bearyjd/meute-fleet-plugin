@@ -29,6 +29,7 @@ setProcProbeForTests settle shortHead shown stampOf stop success tailLog takeHom
 unsure verifiedOrNew viaFd writeManaged
 everyText filterRepos fitScope githubName limitText pick projectScope readRepo readScope reviewRepo runsNeeded
 scopeRequest setScope wanted
+actOnRoadmap cleaned isItemId isItemList isItemRev isSpec isTitle ok parse plain readRoadmap roadmap
 `.trim().split(/\s+/));
 
 // The daemon runs one bundle, where a repeated name gets a number ("viaFd2"), and a frame may say "Object.fn".

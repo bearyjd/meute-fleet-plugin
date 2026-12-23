@@ -9,15 +9,17 @@ import { Inbox } from "./inbox";
 import { Readiness } from "./readiness";
 import { Repos } from "./repos";
 import { Results } from "./results";
+import { Roadmap } from "./roadmap";
 import { HealthAndRun } from "./run";
 import { FleetSettings } from "./settings-screen";
 
-type Section = "inbox" | "finding" | "repos" | "readiness" | "results" | "run" | "settings";
+type Section = "roadmap" | "inbox" | "finding" | "repos" | "readiness" | "results" | "run" | "settings";
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "inbox", label: "Inbox" },
   { id: "finding", label: "Finding" },
   { id: "repos", label: "Repos" },
   { id: "readiness", label: "Readiness" },
+  { id: "roadmap", label: "Roadmap" },
   { id: "results", label: "Results" },
   { id: "run", label: "Health & run" },
   { id: "settings", label: "Settings" },
@@ -56,6 +58,7 @@ export function FleetScreen(props: PluginScreenProps) {
         ) : null}
         {section === "repos" ? <Repos theme={theme} compact={compact} /> : null}
         {section === "readiness" ? <Readiness theme={theme} compact={compact} /> : null}
+        {section === "roadmap" ? <Roadmap theme={theme} compact={compact} /> : null}
         {section === "results" ? <Results theme={theme} compact={compact} /> : null}
         {section === "run" ? <HealthAndRun theme={theme} compact={compact} /> : null}
         {section === "settings" ? (

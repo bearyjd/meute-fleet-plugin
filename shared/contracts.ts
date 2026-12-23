@@ -2,6 +2,7 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { DECISION_ACTIONS, MAX_NOTE_LENGTH, MAX_PR_LENGTH } from "./decisions";
 import { isTicketId } from "./promote";
+import { RoadmapActionSchema, RoadmapAnswerSchema, RoadmapDataSchema } from "./roadmap";
 import { MAX_SPEC } from "./scope";
 import {
   isGithubPullUrl, isHeadSha, MAX_RESULTS, RESULT_CHECKS, RESULT_OUTCOMES, RESULT_PHASES, RESULT_STAGES, RESULT_TEXT_MAX,
@@ -536,7 +537,21 @@ export const resultsRpc = defineRpc({
   output: envelope(ResultsDataSchema),
 });
 
+/** Read-only: the roadmap Meute is delivering, item by item. No setting gates it. */
+export const roadmapRpc = defineRpc({
+  name: "fleet.roadmap.get",
+  input: empty,
+  output: envelope(RoadmapDataSchema),
+});
+/** Disabled unless the settings turn roadmap controls on. */
+export const roadmapActRpc = defineRpc({
+  name: "fleet.roadmap.act",
+  input: RoadmapActionSchema,
+  output: envelope(RoadmapAnswerSchema),
+});
+
 export const ALL_RPCS = [
+  roadmapRpc, roadmapActRpc,
   listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, resultsRpc, decideRpc, promoteRpc,
   managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc, budgetRpc, budgetSetRpc, fixPermissionsRpc,
   scopeRpc, scopeSetRpc, repoReviewRpc,

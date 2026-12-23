@@ -11,6 +11,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Added
 
+- A **Roadmap** section: what `meute roadmap` is delivering, what waits for you, and, behind the new setting "Allow roadmap
+  controls" (`allowRoadmap`, off by default), buttons to have new features researched, to approve, add, retry or skip items and to start, pause or stop the
+  work. Each is one allowlisted `meute roadmap` command. Needs a Meute with `meute roadmap`. Not run in a real Paseo.
 - A **Repos** screen: see what Meute has in scope and how often each repo gets a run, switch repos on and off, fit the scope
   to a pace, add a GitHub repo that has no checkout, and start one review. New RPCs `fleet.managed.repos`,
   `fleet.managed.repos.set` and `fleet.managed.review`, behind `allowManagedRuns`. Needs a Meute with the `repos` capability.

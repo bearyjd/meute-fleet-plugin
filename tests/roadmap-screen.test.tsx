@@ -1,0 +1,118 @@
+// The Roadmap screen: what it shows, that controls appear only when allowed and current, that an approval
+// sends the revision on screen, and that Start asks first. react-native is replaced by plain host elements.
+import { createElement, type ReactNode } from "react";
+import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const host = vi.hoisted(() => ({ doc: {} as unknown, answer: {} as unknown, sent: [] as unknown[] }));
+vi.mock("react-native", () => {
+  const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
+  return {
+    AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+    Text: element("Text"), View: element("View"), Pressable: element("Pressable"), TextInput: element("TextInput"),
+  };
+});
+vi.mock("@getpaseo/plugin/client/ui", () => ({ ScrollView: (props: { children?: ReactNode }) => createElement("ScrollView", null, props.children) }));
+vi.mock("@getpaseo/plugin/client", () => ({
+  useRpc: (contract: { name: string }) => async (input: unknown) => {
+    if (contract.name === "fleet.roadmap.get") return host.doc;
+    host.sent.push(input);
+    return host.answer;
+  },
+}));
+
+import { Roadmap } from "../client/roadmap";
+import type { RoadmapData, RoadmapItem } from "../shared/roadmap";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const theme = { colors: new Proxy({}, { get: (_t, name) => String(name) }) } as never;
+const item = (id: string, state: RoadmapItem["state"], over: Partial<RoadmapItem> = {}): RoadmapItem => ({
+  id, repo: "app", title: `Title ${id}`, spec: `Spec ${id}`, after: [], waits_for: [], state, reason: null, branch: null, pr_url: null,
+  checks: null, needs_pull: false, rev: id.slice(2).padStart(16, "0"), updated: "",
+  actions: { proposed: ["approve", "skip"], ready: ["skip"], blocked: ["retry", "skip"], merge: ["skip"], skipped: ["restore"] }[state as string] ?? [], ...over,
+});
+const ok = (data: unknown) => ({ ok: true, observedAt: new Date().toISOString(), data });
+const doc = (over: Partial<RoadmapData> = {}) => ok({
+  desired: "stopped", installed: true, driver_running: false, finished: false, working_on: null, wait: null, plan: null, allowed: true,
+  proposed_rev: "f".repeat(16), items: [], setup: [], repos: ["app"], ...over,
+} satisfies RoadmapData);
+
+let root: Renderer | undefined;
+const all = (type: string) => root!.root.findAll((n: TestInstance) => n.type === type);
+const text = () => all("Text").map((n) => [n.props["children"]].flat().join("")).join(" | ");
+const buttons = () => all("Pressable").map((n) => n.props["accessibilityLabel"] as string);
+const press = async (label: string) => {
+  const target = all("Pressable").find((n) => n.props["accessibilityLabel"] === label);
+  if (!target) throw new Error(`no button ${label}: ${buttons().join(", ")}`);
+  await act(async () => { (target.props["onPress"] as () => void)(); });
+};
+const mount = async (value: unknown) => {
+  host.doc = value;
+  await act(async () => { root = TestRenderer.create(createElement(Roadmap, { theme, compact: true })); });
+};
+beforeEach(() => { host.sent = []; host.answer = ok({ outcome: "done", message: "Meute did it" }); });
+afterEach(async () => { await act(async () => root?.unmount()); root = undefined; });
+
+describe("what it shows", () => {
+  it("sorts items under what they need, with progress", async () => {
+    await mount(doc({
+      desired: "running", working_on: { item: "R-3", state: "review", since: "" },
+      items: [item("R-1", "delivered"), item("R-2", "merge", { pr_url: "https://github.com/o/n/pull/7", checks: "pass" }), item("R-3", "review"),
+        item("R-4", "blocked", { reason: "the review said no" }), item("R-5", "ready", { waits_for: ["R-2"] }), item("R-6", "skipped")],
+    }));
+    const shown = text();
+    for (const part of ["Working", "1 of 5 delivered", "In review: Title R-3", "Ready for you to merge (1)", "https://github.com/o/n/pull/7",
+      "Blocked (1)", "the review said no", "Up next (1)", "Waits for R-2", "Skipped (1)"]) expect(shown).toContain(part);
+  });
+  it("says why nothing happens: setup, no driver, a wait", async () => {
+    await mount(doc({ desired: "running", installed: false, wait: "no engine quota", setup: [{ repo: "app", problems: ["set review: true on app"] }], items: [item("R-1", "ready")] }));
+    for (const part of ["Waiting: no engine quota", "set review: true on app", "meute roadmap install"]) expect(text()).toContain(part);
+  });
+});
+
+describe("controls", () => {
+  it("are absent while the setting is off", async () => {
+    await mount(doc({ allowed: false, items: [item("R-1", "proposed"), item("R-2", "blocked")] }));
+    expect(buttons()).toEqual(["Hide details", "Details of R-2"]);
+    expect(text()).toContain("Allow roadmap controls");
+  });
+  it("approve the revision on screen", async () => {
+    await mount(doc({ items: [item("R-1", "proposed"), item("R-2", "proposed")] }));
+    await press("Approve R-2");
+    await press("Approve all 2");
+    expect(host.sent).toEqual([{ action: "approve", id: "R-2", rev: "2".padStart(16, "0") }, { action: "approve_all", rev: "f".repeat(16) }]);
+    expect(text()).toContain("Meute did it");
+  });
+  it("start only after a confirmation that says what follows", async () => {
+    await mount(doc({ items: [item("R-1", "ready")] }));
+    await press("Start…");
+    expect(host.sent).toEqual([]);
+    expect(text()).toContain("Merging stays with you");
+    await press("Start building");
+    expect(host.sent).toEqual([{ action: "start" }]);
+  });
+  it("offer pause and stop while running", async () => {
+    await mount(doc({ desired: "running", working_on: { item: "R-1", state: "building", since: "" }, items: [item("R-1", "building")] }));
+    expect(buttons()).not.toContain("Start…");
+    await press("Pause after this step");
+    await press("Stop now");
+    expect(host.sent).toEqual([{ action: "pause" }, { action: "stop" }]);
+  });
+  it("show a refusal, and keep a typed item that was not added", async () => {
+    host.answer = ok({ outcome: "refused", message: "the roadmap is full" });
+    await mount(doc({ items: [] }));
+    expect(buttons()).not.toContain("Add item");
+    await press("app");
+    await press("Research new features for app");
+    expect(host.sent.splice(0)).toEqual([{ action: "discover", repo: "app" }]);
+    const type = async (label: string, value: string) => act(async () => {
+      (all("TextInput").find((n) => n.props["accessibilityLabel"] === label)!.props["onChangeText"] as (v: string) => void)(value);
+    });
+    await type("Item title", "New");
+    await type("Item details", "Build\nDone when: x");
+    await press("Add item");
+    expect(host.sent).toEqual([{ action: "add", repo: "app", title: "New", spec: "Build\nDone when: x" }]);
+    expect(text()).toContain("the roadmap is full");
+    expect(all("TextInput")[0]!.props["value"]).toBe("New");
+  });
+});

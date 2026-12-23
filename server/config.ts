@@ -14,6 +14,8 @@ export interface FleetConfig extends RunnerConfig {
   readonly allowManagedRuns?: boolean;
   /** The operator turned "promote a finding to a ticket" on. */
   readonly allowPromote?: boolean;
+  /** The operator turned roadmap controls on. */
+  readonly allowRoadmap?: boolean;
 }
 
 const refuse = (code: "not_configured" | "invalid_config", message: string, fixable = false): Result<FleetConfig> => ({
@@ -161,6 +163,7 @@ export async function resolveUnchecked(values: FleetSettingsValues): Promise<Res
       ...(values.allowDecisions === true ? { allowDecisions: true } : {}),
       ...(values.allowManagedRuns === true ? { allowManagedRuns: true } : {}),
       ...(values.allowPromote === true ? { allowPromote: true } : {}),
+      ...(values.allowRoadmap === true ? { allowRoadmap: true } : {}),
     },
   };
 }

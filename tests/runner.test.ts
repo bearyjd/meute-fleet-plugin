@@ -19,7 +19,7 @@ afterEach(() => {
 const ALLOWED_IDS = Object.keys(ALLOWLIST);
 
 describe("allowlist table", () => {
-  it("is exactly the four read commands, the two decisions and promote, with fixed argv", () => {
+  it("is exactly the five read commands, the two decisions, promote and the roadmap actions, with fixed argv", () => {
     const tail = ["--request-key", "{key}", "--expected-revision", "{revision}", "--operator", "paseo-plugin"];
     expect(Object.fromEntries(Object.entries(ALLOWLIST).map(([id, spec]) => [id, spec.argv]))).toEqual({
       findings_list: ["findings", "--all", "--json"],
@@ -29,6 +29,18 @@ describe("allowlist table", () => {
       decide_dismiss: ["dismiss", "{id}", "-f", "{finding}", "-r", "{reason}", ...tail],
       decide_resolve: ["resolve", "{id}", "-f", "{finding}", ...tail],
       promote_ticket: ["promote", "{id}", "-f", "{finding}"],
+      roadmap_status: ["roadmap", "status", "--json"],
+      roadmap_start: ["roadmap", "start", "--json"],
+      roadmap_pause: ["roadmap", "pause", "--json"],
+      roadmap_stop: ["roadmap", "stop", "--json"],
+      roadmap_approve: ["roadmap", "approve", "{id}", "--expect", "{rev}", "--json"],
+      roadmap_approve_all: ["roadmap", "approve", "--all", "--expect", "{rev}", "--json"],
+      roadmap_retry: ["roadmap", "retry", "{id}", "--json"],
+      roadmap_skip: ["roadmap", "skip", "{id}", "--json"],
+      roadmap_restore: ["roadmap", "restore", "{id}", "--json"],
+      roadmap_plan: ["roadmap", "plan", "{repo}", "--json"],
+      roadmap_discover: ["roadmap", "discover", "{repo}", "--json"],
+      roadmap_add: ["roadmap", "add", "{repo}", "--title", "{title}", "--spec", "{spec}", "--json"],
     });
   });
 
@@ -57,6 +69,12 @@ describe("allowlist table", () => {
         expect(spec.argv).not.toContain("-t");
         expect(spec.argv).not.toContain("--title");
         expect(Object.keys(spec.slots).sort()).toEqual(["finding", "id"]);
+        continue;
+      }
+      // The roadmap actions are pinned to their verb above. `run` (the driver) and `install` are not among them.
+      if (id.startsWith("roadmap_")) {
+        expect(spec.argv[0]).toBe("roadmap");
+        expect(["run", "install", "uninstall", "import", "edit"]).not.toContain(spec.argv[1]);
         continue;
       }
       for (const token of spec.argv) expect(banned.has(token)).toBe(false);
@@ -305,6 +323,8 @@ describe("timeout, size cap, exit mapping", () => {
   });
 
   it("ids come from a fixed table", () => {
-    expect(ALLOWED_IDS.sort()).toEqual(["decide_dismiss", "decide_resolve", "findings_list", "health", "promote_ticket", "readiness_validate", "results_list"]);
+    expect(ALLOWED_IDS.sort()).toEqual(["decide_dismiss", "decide_resolve", "findings_list", "health", "promote_ticket", "readiness_validate", "results_list",
+      "roadmap_add", "roadmap_approve", "roadmap_approve_all", "roadmap_discover", "roadmap_pause", "roadmap_plan", "roadmap_restore", "roadmap_retry", "roadmap_skip",
+      "roadmap_start", "roadmap_status", "roadmap_stop"]);
   });
 });
