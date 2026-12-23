@@ -1,12 +1,14 @@
 import { execFileSync } from "node:child_process";
 import {
-  appendFileSync, linkSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync,
+  appendFileSync, chmodSync, closeSync, linkSync, mkdirSync, mkdtempSync, openSync, realpathSync, rmSync, symlinkSync,
+  writeFileSync,
 } from "node:fs";
+import { createServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  MAX_REPORT_BYTES, readLockInfo, readPlanQueue, readReportFile, tailLog,
+  managedSocket, MAX_REPORT_BYTES, readLockInfo, readManagedConnection, readPlanQueue, readReportFile, tailLog,
 } from "../server/safefs";
 
 let dir: string;
@@ -208,5 +210,60 @@ describe("log tail", () => {
     rmSync(join(root, "state/log"));
     writeFileSync(join(root, "state/log"), "x\n");
     expect(code(await tailLog(root, { lines: 5, tailBytes: 1e12 }))).toBe("ok");
+  });
+});
+
+describe("a Meute root that goes through a symbolic link", () => {
+  let server: Server;
+  let socketDir: number;
+
+  // Everything below the root is valid, so the root is the only reason to refuse.
+  beforeEach(async () => {
+    writeFileSync(join(root, "reports/sample/audit.md"), "hello");
+    writeFileSync(join(root, "state/lock-info"), "pid=1 started=x slot=daily key=-\n");
+    writeFileSync(join(root, "state/plan-queue.json"), "[]");
+    writeFileSync(join(root, "state/log"), "a\n");
+    writeFileSync(join(root, "state/paseo-managed.json"), "{}", { mode: 0o600 });
+    chmodSync(join(root, "state"), 0o700);
+    mkdirSync(join(root, "state/managed-api"), { mode: 0o700 });
+    // Bound through the directory's descriptor: a Unix socket path is limited to about 107 bytes.
+    socketDir = openSync(join(root, "state/managed-api"), "r");
+    server = createServer();
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(`/proc/self/fd/${socketDir}/meute.sock`, resolve);
+    });
+    chmodSync(join(root, "state/managed-api/meute.sock"), 0o600);
+    symlinkSync(root, join(dir, "root-link"));
+    symlinkSync(dir, join(dir, "parent-link"));
+  });
+  afterEach(async () => {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    closeSync(socketDir);
+  });
+
+  const readers: Array<[string, (from: string) => Promise<{ ok: boolean; code?: string }>]> = [
+    ["readReportFile", (from) => readReportFile(from, "sample", "audit")],
+    ["readLockInfo", readLockInfo],
+    ["readPlanQueue", readPlanQueue],
+    ["readManagedConnection", readManagedConnection],
+    ["tailLog", (from) => tailLog(from, { lines: 5 })],
+    ["managedSocket", managedSocket],
+  ];
+
+  it.each(readers)("%s refuses it and still works through the real root", async (_name, read) => {
+    expect(code(await read(root))).toBe("ok");
+    for (const linked of [join(dir, "root-link"), join(dir, "parent-link", "root")]) {
+      const result = await read(linked);
+      expect(result).toEqual({
+        ok: false, code: "unsafe_path", message: "Refusing a Meute root that goes through a symbolic link",
+      });
+      expect(JSON.stringify(result)).not.toContain(dir);
+    }
+  });
+
+  it.each(readers)("%s keeps its answers for a relative and a missing root", async (_name, read) => {
+    expect(code(await read("relative"))).toBe("invalid_config");
+    expect(code(await read(join(dir, "missing")))).toBe("unavailable");
   });
 });

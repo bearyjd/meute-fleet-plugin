@@ -1,12 +1,13 @@
 // Read-only file access. Only these files can be read, all under MEUTE_ROOT:
 //   reports/<repo>/<name>.md, state/lock-info, state/log (tail), state/plan-queue.json,
 //   and state/paseo-managed.json (daemon-owned and private)
-// Every read walks the path one component at a time from a descriptor of the (realpath'd) root,
+// A root that is, or lies below, a symbolic link is refused: its realpath must be the configured path.
+// Every read then walks the path one component at a time from a descriptor of the root,
 // openat-style through /proc/self/fd/<dir>/<name>, each component opened with O_NOFOLLOW (and
 // O_DIRECTORY for directories), so no symlink is followed anywhere below the root, even if a
 // directory is swapped while the walk runs. The opened file's /proc/self/fd link must then name
 // exactly the expected path, and fstat on the descriptor must show a regular, single-link file
-// within the size cap. The root itself is trusted as configured (see config.ts checks).
+// within the size cap. The owner and mode of the root are not checked here (see config.ts checks).
 import { constants } from "node:fs";
 import { lstat, open, readlink, realpath, type FileHandle } from "node:fs/promises";
 import { join } from "node:path";
@@ -26,6 +27,8 @@ export type TailRead =
   | FsError;
 
 const fsFail = (code: ErrorCode, message: string): FsError => ({ ok: false, code, message });
+// isSafeAbsolutePath leaves nothing else for realpath to change, so a different result means a link.
+const LINKED_ROOT = fsFail("unsafe_path", "Refusing a Meute root that goes through a symbolic link");
 
 const DIR_FLAGS = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
 const FILE_FLAGS = constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK;
@@ -84,6 +87,7 @@ async function readRegular(
   } catch {
     return fsFail("unavailable", "Meute root is not readable");
   }
+  if (rootReal !== root) return LINKED_ROOT;
   const opened = await openContained(rootReal, segments);
   if (!opened.ok) return opened;
   const handle = opened.handle;
@@ -151,6 +155,7 @@ export async function managedSocket(root: string): Promise<{ ok: true; path: str
   try {
     const uid = process.getuid?.();
     const rootReal = await realpath(root);
+    if (rootReal !== root) return LINKED_ROOT;
     const state = join(rootReal, "state");
     const directory = join(state, "managed-api");
     const path = join(directory, "meute.sock");

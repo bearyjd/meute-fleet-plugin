@@ -702,8 +702,8 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
    new entries with their owner; rerun on a quiet machine. The mutation check can count such a failure as a kill.
 8. **Processes**: detached descendants can outlive a call (the slot is freed when the call settles); a group kill
    sent shortly after a group emptied could hit a reused process-group id (very small window).
-9. **Reads and parsing (low)**: a symlinked MEUTE_ROOT path is resolved by the file reader (the spawn check refuses
-   it).
+9. **Reads and parsing (low)**: a MEUTE_ROOT that is a symbolic link, or lies below one, is refused by the file reader
+   (`unsafe_path`), as by the spawn check. No setting allows it: configure the path `realpath` prints.
 10. **Client (low)**: polling pauses while another route covers the Fleet screen, and refetches when it returns, but
     only when the plugin can tell. `@getpaseo/plugin` 0.22.1 and 0.22.3 document no focus or visibility signal for a screen
     (`useActionScope` tracks keybinding scopes, not routes, so it is not used). The plugin's sidebar item is told which
