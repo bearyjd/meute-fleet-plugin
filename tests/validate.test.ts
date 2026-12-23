@@ -64,6 +64,14 @@ describe("text safety", () => {
     expect(redactPaths("in /srv/meute root now", ["/srv/meute root"])).toBe("in <path> now");
     expect(redactPaths("value a/b stays")).toBe("value a/b stays");
   });
+  it.each(["\u200b", "\u00ad", "\u2060", "\u202e"])("redacts a known path holding a space and the invisible %j, before and after sanitizing", (hidden) => {
+    const root = `/srv/me${hidden}ute fleet root`;
+    expect(redactPaths(sanitizeText(`in ${root}/state now`), [root])).toBe("in <path> now");
+    expect(redactPaths(`in ${root}/state now`, [root])).toBe("in <path> now");
+  });
+  it("a known path that sanitizes to a bare slash redacts nothing extra", () => {
+    expect(redactPaths("a / b", ["/\u200b"])).toBe("a / b");
+  });
 });
 
 describe("settings", () => {

@@ -166,6 +166,8 @@ describe("run status parsers", () => {
   it("reads the plan queue entry by entry and counts what it cannot read", () => {
     const raw = JSON.stringify({ entries: [1, null, { task: "x" }, { name: 5 }, { name: "a", task: 2 }, { name: "ok", task: "audit" }] });
     expect(parsePlanQueue(raw)).toEqual({ ok: true, data: { present: true, size: 6, names: ["ok/audit"], unreadable: 5 } });
+    const odd = JSON.stringify({ entries: [[], ["a"], "name", true, {}, { name: null }, { name: "a", task: null }, { name: "bare", extra: 1 }] });
+    expect(parsePlanQueue(odd)).toEqual({ ok: true, data: { present: true, size: 8, names: ["bare"], unreadable: 7 } });
   });
 
   it("shows the size and a bounded number of names of a very long queue", () => {
@@ -204,7 +206,7 @@ describe("run status parsers", () => {
     const queue = parsePlanQueue(fixture("meute-root/state/plan-queue.json"));
     expect(queue).toMatchObject({ ok: true, data: { present: true, size: 2, names: ["sample/audit", "other/docs"] } });
     expect(JSON.stringify(queue)).not.toContain("/home/op");
-    for (const raw of ["", "nope", "[]", '{"entries":5}']) {
+    for (const raw of ["", "nope", "[]", "null", "5", "{}", '{"entries":5}', '{"entries":{"length":1}}']) {
       expect(parsePlanQueue(raw)).toMatchObject({ ok: false, error: { code: "malformed" } });
     }
   });

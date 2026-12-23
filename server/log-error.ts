@@ -12,23 +12,24 @@ const FRAME_RE = /^ {4}at (?:async )?(?:new )?([A-Za-z_$<][A-Za-z0-9_$.<>]{0,79}
 const MAX_FRAMES = 8;
 // Every function declared in index.server.ts, server/ and shared/; tests/log-error.test.ts keeps it that way.
 export const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(`
-actOnRoadmap api bad buildArgv buildEnv ceiling change checkAncestors checkCodeTree checkExecutable
-checkRunnerPath checkRuntimeDir clean cleaned collect connection connects consider contribute currentUser
-daemonUid decide decisionProblem describeError disabled discard done effectiveGraceMs effectiveMaxOutputBytes
-effectiveTimeoutMs envelope escapeRegExp everyText execute extractFindingExcerpt fail failed failure filterRepos
-finish fitScope fixableByOwner fixPermissions frameLines fromFs fromResult fromRun fsFail getFinding githubName
-guarded health isDismissReason isFindingNumber isGithubPullUrl isHeadSha isItemId isItemList isItemRev isLive
-isNote isPrivateEmptyDir isPrUrl isReportId isRequestKey isRevision isSafeAbsolutePath isSafeName isSafePathList
-isSpec isTicketId isTitle killGroup knownList knownName knownPaths late later limitText list listFindings
-listManaged listResults look managedSocket named now octal ok oneLine openContained openEntry openError
-optionalPath outside parse parsed parseDecision parseFindingId parseFindings parseHealth parseJson parseLockInfo
-parseLogLine parsePlanQueue parseReadiness parseResults part pick plain positive prepareEnv privateHome probePid
-probeProc procProbe procUsable procWorks projectScope promote promoteProblem pyStrip readBudget readiness
-readLockInfo readManagedConnection readPlanQueue readRegular readRepo readReportFile readRoadmap readRow
-readScope readText reason redactPaths refusal refuse releaseHome removePrivateHomes resolveConfig
-resolveUnchecked result reviewRepo roadmap run runAllowlisted runFix runsNeeded runStatus safetyFields
-sanitizeText savedForm scan scopeRequest setBudget setProcProbeForTests setScope settle shortHead shown stampOf
-stop success tailLog takeHome text timeout unavailable unsafe unsure verifiedOrNew viaFd wanted writeManaged
+api bad buildArgv buildEnv ceiling change checkAncestors checkCodeTree checkExecutable checkRunnerPath
+checkRuntimeDir clean collect connection connects consider contribute currentUser daemonUid decide decisionProblem
+describeError disabled discard done effectiveGraceMs effectiveMaxOutputBytes effectiveTimeoutMs envelope
+escapeRegExp execute extractFindingExcerpt fail failed failure finish fixPermissions fixableByOwner frameLines
+fromFs fromResult fromRun fsFail getFinding guarded health isDismissReason isFindingNumber isGithubPullUrl isHeadSha
+isLive isNote isPrUrl isPrivateEmptyDir isQueueEntry isReportId isRequestKey isRevision isSafeAbsolutePath isSafeName
+isSafePathList isTicketId killGroup knownList knownName knownPaths late later list listFindings listManaged listResults look
+managedSocket named now octal oneLine openContained openEntry openError optionalPath outside parseDecision
+parseFindingId parseFindings parseHealth parseJson parseLockInfo parseLogLine parsePlanQueue parseReadiness
+parseResults parsed part positive prepareEnv privateHome probePid probeProc procProbe procUsable procWorks promote
+promoteProblem pyStrip readBudget readLockInfo readManagedConnection readPlanQueue readRegular readReportFile
+readRow readText readiness reason redactPaths refusal refuse releaseHome removePrivateHomes resolveConfig
+resolveUnchecked result run runAllowlisted runFix runStatus safetyFields sanitizeText savedForm scan setBudget
+setProcProbeForTests settle shortHead shown stampOf stop success tailLog takeHome text timeout unavailable unsafe
+unsure verifiedOrNew viaFd writeManaged
+everyText filterRepos fitScope githubName limitText pick projectScope readRepo readScope reviewRepo runsNeeded
+scopeRequest setScope wanted
+actOnRoadmap cleaned isItemId isItemList isItemRev isSpec isTitle ok parse plain readRoadmap roadmap
 `.trim().split(/\s+/));
 
 // The daemon runs one bundle, where a repeated name gets a number ("viaFd2"), and a frame may say "Object.fn".
