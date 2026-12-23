@@ -27,6 +27,8 @@ readRow readText readiness reason redactPaths refusal refuse releaseHome removeP
 resolveUnchecked result run runAllowlisted runFix runStatus safetyFields sanitizeText savedForm scan setBudget
 setProcProbeForTests settle shortHead shown stampOf stop success tailLog takeHome text timeout unavailable unsafe
 unsure verifiedOrNew viaFd writeManaged
+everyText filterRepos fitScope githubName limitText pick projectScope readRepo readScope reviewRepo runsNeeded
+scopeRequest setScope wanted
 `.trim().split(/\s+/));
 
 // The daemon runs one bundle, where a repeated name gets a number ("viaFd2"), and a frame may say "Object.fn".

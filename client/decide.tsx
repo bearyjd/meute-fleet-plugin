@@ -13,7 +13,7 @@ import { ActionButton, Card, Chip } from "./common";
 import { usePolled } from "./use-polled";
 import { describeThrown, findingStateGroup } from "./viewmodel";
 
-const newKey = (): string =>
+export const newKey = (): string =>
   `fleet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
 
 interface Draft {

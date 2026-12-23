@@ -7,14 +7,16 @@ import { correctFleetOnTop, FleetHostContext, FleetOpenContext, openIdOf } from 
 import { FindingDetail } from "./finding-detail";
 import { Inbox } from "./inbox";
 import { Readiness } from "./readiness";
+import { Repos } from "./repos";
 import { Results } from "./results";
 import { HealthAndRun } from "./run";
 import { FleetSettings } from "./settings-screen";
 
-type Section = "inbox" | "finding" | "readiness" | "results" | "run" | "settings";
+type Section = "inbox" | "finding" | "repos" | "readiness" | "results" | "run" | "settings";
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
   { id: "inbox", label: "Inbox" },
   { id: "finding", label: "Finding" },
+  { id: "repos", label: "Repos" },
   { id: "readiness", label: "Readiness" },
   { id: "results", label: "Results" },
   { id: "run", label: "Health & run" },
@@ -52,6 +54,7 @@ export function FleetScreen(props: PluginScreenProps) {
         {section === "finding" ? (
           <FindingDetail theme={theme} compact={compact} id={selected} onBack={() => setSection("inbox")} />
         ) : null}
+        {section === "repos" ? <Repos theme={theme} compact={compact} /> : null}
         {section === "readiness" ? <Readiness theme={theme} compact={compact} /> : null}
         {section === "results" ? <Results theme={theme} compact={compact} /> : null}
         {section === "run" ? <HealthAndRun theme={theme} compact={compact} /> : null}

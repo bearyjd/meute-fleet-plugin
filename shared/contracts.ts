@@ -2,6 +2,7 @@ import { defineRpc } from "@getpaseo/plugin";
 import { z } from "zod";
 import { DECISION_ACTIONS, MAX_NOTE_LENGTH, MAX_PR_LENGTH } from "./decisions";
 import { isTicketId } from "./promote";
+import { MAX_SPEC } from "./scope";
 import {
   isGithubPullUrl, isHeadSha, MAX_RESULTS, RESULT_CHECKS, RESULT_OUTCOMES, RESULT_PHASES, RESULT_STAGES, RESULT_TEXT_MAX,
   RESULT_VERDICTS,
@@ -39,6 +40,10 @@ export const ERROR_CODES = [
   "budget_changed",
   "budget_unwritable",
   "budget_refused",
+  // Repo picker.
+  "scope_changed",
+  "scope_unwritable",
+  "scope_refused",
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -384,6 +389,73 @@ export const budgetSetRpc = defineRpc({
   output: envelope(BudgetSetSchema),
 });
 
+const REPO_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
+const GITHUB_REPO = /^[A-Za-z0-9][A-Za-z0-9_-]*\/[A-Za-z0-9._-]{1,100}$/;
+const ScopeIdSchema = z.string().regex(/^(repo:|new:|gh:)[A-Za-z0-9._/-]{1,200}$/);
+const amount = z.number().min(0).max(1e9).nullable();
+/** One repo Meute works on ("on"), rests ("off"), or could add ("new"). No host path ever reaches the client. */
+export const ScopeRepoSchema = z.object({
+  id: ScopeIdSchema,
+  name: z.string().min(1).max(255),
+  state: z.enum(["on", "off", "new"]),
+  source: z.enum(["local", "clone", "github"]),
+  github: z.string().regex(GITHUB_REPO).nullable(),
+  private: z.boolean().nullable(),
+  description: z.string().max(400),
+  ready: z.boolean(),
+  reviews: z.array(z.string().regex(REPO_NAME)).max(50),
+  avgCost: amount,
+  lastRun: z.string().max(40),
+  activity: z.string().max(40),
+  rank: z.number().int().min(0),
+});
+export type ScopeRepo = z.infer<typeof ScopeRepoSchema>;
+export const ScopeDataSchema = z.object({
+  revision: z.string().regex(/^[0-9a-f]{16}$/),
+  writable: z.boolean(),
+  // The forced run in progress ("repo/task"), "" for a timer's, null for none.
+  running: z.string().max(300).nullable(),
+  repos: z.array(ScopeRepoSchema),
+  // Rows this plugin could not read: shown as a count, never guessed.
+  unreadable: z.number().int().min(0),
+  // Whether the plugin's token carries Meute's separate `repos` scope, and its `start` scope.
+  canSet: z.boolean(),
+  canReview: z.boolean(),
+  github: z.object({ account: z.string().max(39).nullable(), loading: z.boolean(), failed: z.boolean(), partial: z.boolean() }),
+  capacity: z.object({
+    runsPerWeek: amount, limitedBy: z.enum(["timers", "budget", "no-timers", "unknown"]), affordablePerWeek: amount, avgCost: amount,
+    spent: z.string().max(20), hostOk: z.boolean(), heldUntil: z.string().max(40).nullable(),
+    ceiling: z.object({ kind: z.enum(["cost", "runs"]).nullable(), value: z.string().max(20).nullable() }),
+  }),
+});
+export type ScopeData = z.infer<typeof ScopeDataSchema>;
+export const ScopeSetSchema = z.object({
+  changed: z.boolean(), enabled: z.array(z.string()), disabled: z.array(z.string()), added: z.array(z.string()),
+});
+const spec = z.string().trim().min(1).max(MAX_SPEC);
+const ScopeSetInputSchema = z.object({
+  // What the list was read at: a stale view is refused, not merged.
+  expect: z.string().regex(/^[0-9a-f]{16}$/),
+  enable: z.array(z.string().regex(REPO_NAME)).max(500),
+  disable: z.array(z.string().regex(REPO_NAME)).max(500),
+  add: z.array(z.union([
+    z.object({ id: ScopeIdSchema, spec, enabled: z.boolean().default(true) }).strict(),
+    z.object({ github: z.string().regex(GITHUB_REPO), spec, enabled: z.boolean().default(true) }).strict(),
+  ])).max(100),
+}).strict();
+export type ScopeSetInput = z.infer<typeof ScopeSetInputSchema>;
+const RepoReviewInputSchema = z.object({
+  name: z.string().regex(REPO_NAME), task: z.string().regex(REPO_NAME), requestKey: z.string().regex(/^[A-Za-z0-9_-]{16,128}$/),
+}).strict();
+export type RepoReviewInput = z.infer<typeof RepoReviewInputSchema>;
+export const scopeRpc = defineRpc({ name: "fleet.managed.repos", input: empty, output: envelope(ScopeDataSchema) });
+export const scopeSetRpc = defineRpc({
+  name: "fleet.managed.repos.set", input: ScopeSetInputSchema, output: envelope(ScopeSetSchema),
+});
+export const repoReviewRpc = defineRpc({
+  name: "fleet.managed.review", input: RepoReviewInputSchema, output: envelope(ManagedRunSchema),
+});
+
 /**
  * One tier-3 ticket as `meute results --json` reports it, in the plugin's own field names. A null is "Meute did not
  * report it", never "none" or "pass". `checks` is the snapshot taken when publish opened the PR, not live CI.
@@ -467,4 +539,5 @@ export const resultsRpc = defineRpc({
 export const ALL_RPCS = [
   listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, resultsRpc, decideRpc, promoteRpc,
   managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc, budgetRpc, budgetSetRpc, fixPermissionsRpc,
+  scopeRpc, scopeSetRpc, repoReviewRpc,
 ];

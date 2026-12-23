@@ -9,6 +9,12 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
 
+### Added
+
+- A **Repos** screen: see what Meute has in scope and how often each repo gets a run, switch repos on and off, fit the scope
+  to a pace, add a GitHub repo that has no checkout, and start one review. New RPCs `fleet.managed.repos`,
+  `fleet.managed.repos.set` and `fleet.managed.review`, behind `allowManagedRuns`. Needs a Meute with the `repos` capability.
+
 ### Changed
 
 - `@getpaseo/plugin` 0.22.3 (with `@getpaseo/client`, `protocol` and `relay`; #82). Between the published 0.22.1 and 0.22.3

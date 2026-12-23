@@ -1,5 +1,6 @@
 import type { PluginServerContext } from "@getpaseo/plugin/server";
 import { listManaged, readBudget, setBudget, writeManaged } from "./server/managed";
+import { readScope, reviewRepo, setScope } from "./server/scope";
 import { resolveConfig, resolveUnchecked, type FleetConfig } from "./server/config";
 import { fixPermissions } from "./server/fixperms";
 import { describeError } from "./server/log-error";
@@ -7,7 +8,7 @@ import { promote } from "./server/promote";
 import { decide, getFinding, health, listFindings, listResults, readiness, runStatus } from "./server/fleet";
 import {
   budgetRpc, budgetSetRpc, decideRpc, type Envelope, type FixPermissionsData, fixPermissionsRpc, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc, promoteRpc,
-  managedReconcileRpc, managedStartRpc, managedStopRpc, readinessRpc, resultsRpc, runStatusRpc,
+  managedReconcileRpc, managedStartRpc, managedStopRpc, readinessRpc, repoReviewRpc, resultsRpc, runStatusRpc, scopeRpc, scopeSetRpc,
 } from "./shared/contracts";
 import { fleetSettings } from "./shared/settings";
 
@@ -68,6 +69,9 @@ export default function contribute(server: PluginServerContext) {
     writeManaged(config, "reconcile", runId), "allowManagedRuns"));
   server.handle(budgetRpc, guarded((config) => readBudget(config), "allowManagedRuns"));
   server.handle(budgetSetRpc, guarded((config, input) => setBudget(config, input), "allowManagedRuns"));
+  server.handle(scopeRpc, guarded((config) => readScope(config), "allowManagedRuns"));
+  server.handle(scopeSetRpc, guarded((config, input) => setScope(config, input), "allowManagedRuns"));
+  server.handle(repoReviewRpc, guarded((config, input) => reviewRepo(config, input), "allowManagedRuns"));
   // Settings are client input: the paths are re-validated (not re-trusted) and the handler scans the tree
   // itself. No setting gates it: it only removes group/other write bits, only from entries the refusal
   // names and the daemon user owns, so it grants nothing and is wanted exactly when the refusal appears.
