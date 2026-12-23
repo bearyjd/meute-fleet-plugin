@@ -183,6 +183,9 @@ describe.skipIf("skip" in real)(`real meute health without systemd ${"skip" in r
     const config = copyRealMeute((real as { source: string }).source, join(dir, "root"));
     // The fixture log has fixed dates, which real meute reports as a stopped fleet once they age.
     writeFileSync(join(config.meuteRoot, "state/log"), "");
+    // The fixture lock names pid 4242 and an old start. Meute reports a hung run if that pid is live: its own pid, or a
+    // command line with run.sh in it. Which process gets 4242 is chance, so these tests hold no lock.
+    rmSync(join(config.meuteRoot, "state/lock-info"));
     // Since Meute #108 the install time comes from state/timers-armed (written by install-timers) when the private HOME has no unit file.
     writeFileSync(join(config.meuteRoot, "state/timers-armed"), `${Math.floor(Date.now() / 1000)}\n`);
     return { dir, config: { ...config, runnerPath: `${stubs}:/usr/bin` } };

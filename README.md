@@ -256,7 +256,7 @@ called through a real daemon; no screen was opened.
   with it, so the plugin was unreachable. After a login restarted the manager, the first answer (about 19 s later) was
   already `unconfirmed` and held; reconcile reopened admission.
 - With the daemon and listener outside the manager (two runs), the dead run kept reading `running`, with stop offered and
-  no hold, for as long as the manager was down (108 s after the kill in one run). **The 30 second window above does not
+  no hold, for as long as the manager was down (81 s in one run, where it turned `unconfirmed` 108 s after the kill). **The 30 second window above does not
   apply here**, and nothing restarted the manager by itself. It read `unconfirmed` 20 s and 27 s after the manager was
   started again. A stop sent meanwhile stayed `stopping` with a hold. A reconcile of a run that is still `stopping` is
   refused; the plugin's text for that then ("not awaiting reconciliation any more") was wrong there, and #94 reworded it

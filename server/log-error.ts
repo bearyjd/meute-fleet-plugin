@@ -13,21 +13,22 @@ const MAX_FRAMES = 8;
 // Every function declared in index.server.ts, server/ and shared/; tests/log-error.test.ts keeps it that way.
 export const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(`
 api bad buildArgv buildEnv ceiling change checkAncestors checkCodeTree checkExecutable checkRunnerPath
-checkRuntimeDir clean collect connection connects consider contribute currentUser daemonUid decide
-decisionProblem describeError disabled discard done effectiveGraceMs effectiveMaxOutputBytes effectiveTimeoutMs
-envelope escapeRegExp everyText execute extractFindingExcerpt fail failed failure filterRepos finish fitScope
-fixableByOwner fixPermissions frameLines fromFs fromResult fromRun fsFail getFinding githubName guarded health
-isDismissReason isFindingNumber isGithubPullUrl isHeadSha isLive isNote isPrivateEmptyDir isPrUrl isReportId
-isRequestKey isRevision isSafeAbsolutePath isSafeName isSafePathList isTicketId killGroup knownList knownName
-knownPaths late later limitText list listFindings listManaged listResults look managedSocket named now octal
-oneLine openContained openEntry openError optionalPath outside parsed parseDecision parseFindingId parseFindings
-parseHealth parseJson parseLockInfo parseLogLine parsePlanQueue parseReadiness parseResults part pick positive
-prepareEnv privateHome probePid probeProc procProbe procUsable procWorks projectScope promote promoteProblem
-pyStrip readBudget readiness readLockInfo readManagedConnection readPlanQueue readRegular readRepo
-readReportFile readRow readScope readText reason redactPaths refusal refuse releaseHome removePrivateHomes
-resolveConfig resolveUnchecked result reviewRepo run runAllowlisted runFix runsNeeded runStatus safetyFields
-sanitizeText savedForm scan scopeRequest setBudget setProcProbeForTests setScope settle shortHead shown stampOf
-stop success tailLog takeHome text timeout unavailable unsafe unsure verifiedOrNew viaFd wanted writeManaged
+checkRuntimeDir clean collect connection connects consider contribute currentUser daemonUid decide decisionProblem
+describeError disabled discard done effectiveGraceMs effectiveMaxOutputBytes effectiveTimeoutMs envelope
+escapeRegExp execute extractFindingExcerpt fail failed failure finish fixPermissions fixableByOwner frameLines
+fromFs fromResult fromRun fsFail getFinding guarded health isDismissReason isFindingNumber isGithubPullUrl isHeadSha
+isLive isNote isPrUrl isPrivateEmptyDir isQueueEntry isReportId isRequestKey isRevision isSafeAbsolutePath isSafeName
+isSafePathList isTicketId killGroup knownList knownName knownPaths late later list listFindings listManaged listResults look
+managedSocket named now octal oneLine openContained openEntry openError optionalPath outside parseDecision
+parseFindingId parseFindings parseHealth parseJson parseLockInfo parseLogLine parsePlanQueue parseReadiness
+parseResults parsed part positive prepareEnv privateHome probePid probeProc procProbe procUsable procWorks promote
+promoteProblem pyStrip readBudget readLockInfo readManagedConnection readPlanQueue readRegular readReportFile
+readRow readText readiness reason redactPaths refusal refuse releaseHome removePrivateHomes resolveConfig
+resolveUnchecked result run runAllowlisted runFix runStatus safetyFields sanitizeText savedForm scan setBudget
+setProcProbeForTests settle shortHead shown stampOf stop success tailLog takeHome text timeout unavailable unsafe
+unsure verifiedOrNew viaFd writeManaged
+everyText filterRepos fitScope githubName limitText pick projectScope readRepo readScope reviewRepo runsNeeded
+scopeRequest setScope wanted
 `.trim().split(/\s+/));
 
 // The daemon runs one bundle, where a repeated name gets a number ("viaFd2"), and a frame may say "Object.fn".

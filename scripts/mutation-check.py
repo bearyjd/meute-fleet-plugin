@@ -16,6 +16,8 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # HOME. For this mutant only, that refusal as the sole unhandled error counts as a kill.
 HOME_REFUSAL_MUTANT = "H1 vitest.config does not set HOME"
 
+BASELINE = "baseline (unmutated)"
+
 # (name, file, old, new)
 MUTANTS = [
     # --- runner: allowlist, argv, env
@@ -161,6 +163,8 @@ MUTANTS = [
     ("findings cap removed", "server/parsers.ts", ".max(MAX_FINDINGS)", ""),
     ("readiness checks cap removed", "server/parsers.ts", "{ check: z.string(), status: z.string(), reason: z.string() }).loose()).max(200)", "{ check: z.string(), status: z.string(), reason: z.string() }).loose())"),
     ("no path redaction", "shared/validate.ts", '/g, "<path>");\n}', '/g, "$&");\n}'),
+    ("known path not redacted as sanitizing leaves it", "shared/validate.ts", "[path, sanitizeText(path, Number.MAX_SAFE_INTEGER)]", "[path]"),
+    ("known path redacted only as sanitizing leaves it", "shared/validate.ts", "[path, sanitizeText(path, Number.MAX_SAFE_INTEGER)]", "[sanitizeText(path, Number.MAX_SAFE_INTEGER)]"),
     ("lock startedAt not redacted", "server/parsers.ts", "startedAt: redactPaths(clean(started, 64)),", "startedAt: clean(started, 64),"),
     ("lock key not redacted", "server/parsers.ts", "key: redactPaths(clean(key, 200)),", "key: clean(key, 200),"),
     ("log fields not redacted", "server/parsers.ts", "fields[key] = redactPaths(clean(oneLine(part.slice(at + 1)), 200));", "fields[key] = clean(oneLine(part.slice(at + 1)), 200);"),
@@ -520,7 +524,8 @@ MUTANTS = [
     ("parsing: log time keeps a CR", "server/parsers.ts", 'clean(oneLine(parts[0] ?? ""), 64)', 'clean(parts[0] ?? "", 64)'),
     ("parsing: invisible format characters kept", "shared/validate.ts", '.replace(INVISIBLE_RE, "$1")', ""),
     ("parsing: subdivision flags broken", "shared/validate.ts", '.replace(INVISIBLE_RE, "$1")', '.replace(INVISIBLE_RE, "")'),
-    ("parsing: unreadable queue entry not counted", "server/parsers.ts", "if (!entry.success) unreadable += 1;", "if (!entry.success) continue;"),
+    ("parsing: unreadable queue entry not counted", "server/parsers.ts", "if (!isQueueEntry(entry)) unreadable += 1;", "if (!isQueueEntry(entry)) continue;"),
+    ("parsing: queue entry task not checked", "server/parsers.ts", ' && (task === undefined || typeof task === "string");', ";"),
     ("parsing: queue names not bounded", "server/parsers.ts", "else if (names.length < MAX_QUEUE_NAMES) {", "else {"),
     ("parsing: unreadable queue entries not shown", "client/viewmodel.ts", "const note = unreadable > 0 ?", "const note = false ?"),
     ("log: message logged", "server/log-error.ts", "      name,\n", "      name,\n      error.message,\n"),
@@ -645,6 +650,8 @@ def run(mutant):
         if report["incomplete"] or report["reason"] == "interrupted":
             return name, "INCONCLUSIVE (suite did not complete)", 0
         failed = report["failedTests"]
+        if name == BASELINE and failed:  # why, or a failure seen once in CI cannot be explained afterwards
+            print("\n".join(report["failureMessages"])[:8000], file=sys.stderr, flush=True)
         if result.returncode == 1 and report["reason"] == "failed" and failed:
             return name, "KILLED", len(failed), failed[:2]
         if result.returncode == 0 and report["reason"] == "passed" and not failed:
@@ -671,7 +678,7 @@ if __name__ == "__main__":
     if not selected:
         sys.exit(f"no mutant name or file contains {only!r}")
     os.umask(0o022)
-    baseline = run(("baseline (unmutated)", "README.md", "", ""))
+    baseline = run((BASELINE, "README.md", "", ""))
     if baseline[1] != "SURVIVED":
         print(" | ".join(str(x) for x in baseline))
         print("The unmutated suite fails, so no mutant verdict would mean anything. Check `npm test`; if socket "
