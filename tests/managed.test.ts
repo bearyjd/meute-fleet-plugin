@@ -255,7 +255,8 @@ describe("daemon-local managed API", () => {
       ["a dropped connection", (req) => { req.socket.destroy(); }],
       ["a 503", (_req, res) => { res.statusCode = 503; res.end("{}"); }],
       ["a 503 with a long body", (_req, res) => { res.statusCode = 503; res.end("x".repeat(9000)); }],
-      ["no answer in time", () => { vi.advanceTimersByTime(22_000); }],
+      // A read sends two requests: the second can arrive after a failed check put the real timers back.
+      ["no answer in time", () => { if (vi.isFakeTimers()) vi.advanceTimersByTime(22_000); }],
     ])("after %s only a write that carries a key says that repeating it is safe", async (_name, handler) => {
       const box = await fixture(handler);
       box.configure();
