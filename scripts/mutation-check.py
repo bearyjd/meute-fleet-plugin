@@ -258,7 +258,7 @@ MUTANTS = [
     ("managed: writes-disabled shown as credential", "server/managed.ts", 'status === 403 ? code === "writes-disabled"\n    :', 'status === 403 ? false\n    :'),
     ("managed: any 403 code trusted", "server/managed.ts", 'status === 403 ? code === "writes-disabled"\n    :', 'status === 403 ? true\n    :'),
     ("managed: every 409 is one error", "server/managed.ts", "status === 404 || status === 409 ||", "status === 404 ||"),
-    ("managed: error body uncapped", "server/managed.ts", "const cap = ok ? MAX_RESPONSE : MAX_ERROR_BODY;", "const cap = MAX_RESPONSE;"),
+    ("managed: error body uncapped", "server/managed.ts", "const cap = ok ? maxResponse : MAX_ERROR_BODY;", "const cap = MAX_RESPONSE;"),
     ("managed: error hints dropped", "client/managed.tsx", "setMessage(hint ? ", "setMessage(false ? "),
     ("managed: key differs per attempt", "server/managed.ts", 'update(operation + "\\0" + target)', 'update(operation + "\\0" + target + Math.random())'),
     ("managed: key ignores the operation", "server/managed.ts", 'update(operation + "\\0" + target)', "update(target)"),
