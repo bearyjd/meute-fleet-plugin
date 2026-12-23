@@ -37,6 +37,8 @@ file was reconstructed from `git log` and the merged pull requests only.
   refused. Roadmap: only whole GitHub links skip path redaction, not any text that starts like one; a requested plan
   can be cancelled while nothing runs; text that cannot be sent says why. CI now runs the real `meute roadmap` test, and the
   mutation check covers both features. Tested in tests only, not in a real Paseo.
+- The file reader now refuses a `MEUTE_ROOT` that is a symbolic link or lies below one (`unsafe_path`), as the spawn check
+  and Fix permissions already did; before, it read the link's target. Tested in tests only, not in a real Paseo.
 - A configured path that holds both a space and an invisible character is now redacted whole in Meute's text; part of it
   could be shown before. A plan-queue file full of junk entries, within the 1 MiB cap, no longer blocks the daemon for
   0.3 to 0.7 s on each read (about 0.03 s now). Tested in tests only, not in a real Paseo.
