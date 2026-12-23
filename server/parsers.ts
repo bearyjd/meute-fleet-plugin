@@ -252,27 +252,32 @@ export function parseLogLine(line: string): LogEntryData | null {
 }
 
 // No bound on the entry count: the file read is bounded (safefs MAX_QUEUE_BYTES), and only a few names are listed.
-const RawQueue = z.object({ entries: z.array(z.unknown()) }).loose();
-const RawQueueEntry = z.object({ name: z.string(), task: z.string().optional() }).loose();
+// Plain checks, not zod: a file of junk within that bound holds about half a million entries, and building a zod
+// error for each one blocked the daemon for 0.3 to 0.7 s when measured.
 const MAX_QUEUE_NAMES = 20;
+
+function isQueueEntry(raw: unknown): raw is { name: string; task?: string } {
+  if (typeof raw !== "object" || raw === null) return false;
+  const { name, task } = raw as Record<string, unknown>;
+  return typeof name === "string" && (task === undefined || typeof task === "string");
+}
 
 /** Each entry is read on its own: one that is not readable is counted, never named or guessed at. */
 export function parsePlanQueue(text: string): Result<Queue> {
   const json = parseJson(text);
   if (!json.ok) return bad("malformed", "plan-queue.json was not valid JSON");
-  const parsed = RawQueue.safeParse(json.value);
-  if (!parsed.success) return bad("malformed", "plan-queue.json had an unexpected shape");
+  const entries = typeof json.value === "object" && json.value !== null ? (json.value as Record<string, unknown>)["entries"] : undefined;
+  if (!Array.isArray(entries)) return bad("malformed", "plan-queue.json had an unexpected shape");
   const names: string[] = [];
   let unreadable = 0;
-  for (const raw of parsed.data.entries) {
-    const entry = RawQueueEntry.safeParse(raw);
-    if (!entry.success) unreadable += 1;
+  for (const entry of entries as unknown[]) {
+    if (!isQueueEntry(entry)) unreadable += 1;
     else if (names.length < MAX_QUEUE_NAMES) {
-      const { name, task } = entry.data;
+      const { name, task } = entry;
       names.push(clean(task ? `${name}/${task}` : name, 120));
     }
   }
-  return { ok: true, data: { present: true, size: parsed.data.entries.length, names, unreadable } };
+  return { ok: true, data: { present: true, size: entries.length, names, unreadable } };
 }
 
 // ----------------------------------------------------------------- reports
