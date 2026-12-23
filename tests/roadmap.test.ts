@@ -8,7 +8,7 @@ import type { FleetConfig } from "../server/config";
 import { actOnRoadmap, readRoadmap } from "../server/roadmap";
 import { roadmapActRpc } from "../shared/contracts";
 import { fleetSettings } from "../shared/settings";
-import type { RoadmapAction } from "../shared/roadmap";
+import { NO_STEP, type RoadmapAction } from "../shared/roadmap";
 import { makeSandbox, RECORD_ARGS, type Sandbox } from "./helpers";
 
 const REV = "0123456789abcdef";
@@ -165,7 +165,7 @@ describe.skipIf(!REAL)("against the real meute roadmap", () => {
     expect(await read()).toMatchObject({ desired: "running", setup: [], items: [{ state: "ready" }] });
     expect(await act({ action: "discover", repo: "app" })).toMatchObject({ outcome: "done", message: expect.stringMatching(/research new features/) });
     expect(await read()).toMatchObject({ plan: { kind: "discover", state: "requested" }, setup: [] });
-    expect(await act({ action: "stop" })).toMatchObject({ outcome: "done" });
-    expect(await read()).toMatchObject({ desired: "stopped" });
+    expect(await act({ action: "stop" })).toEqual({ outcome: "done", message: NO_STEP }); // the app tells a cancelled request by it
+    expect(await read()).toMatchObject({ desired: "stopped", plan: null });
   }, 60_000);
 });

@@ -92,3 +92,5 @@ export const RoadmapAnswerSchema = z.object({
   message: z.string(),
 });
 export type RoadmapAnswer = z.infer<typeof RoadmapAnswerSchema>;
+/** Meute's answer to a stop when its driver was not running. */
+export const NO_STEP = "No step is running.";

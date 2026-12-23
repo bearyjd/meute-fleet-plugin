@@ -86,11 +86,14 @@ export function limitText(cap: ScopeCapacity): string {
 }
 
 const ORDER: Record<RepoState, number> = { on: 0, off: 1, new: 2 };
+/** Every word must match, or the query is the repo's GitHub name or URL, as pasted (Meute's own page has no such match yet). */
 export function filterRepos<Row extends ScopeRow>(rows: readonly Row[], filter: ScopeFilter, query: string): Row[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const pasted = githubName(query)?.toLowerCase();
   return rows
     .filter((row) => (filter === "all" || row.state === filter)
-      && words.every((word) => `${row.name} ${row.github ?? ""} ${row.description}`.toLowerCase().includes(word)))
+      && ((pasted !== undefined && row.github?.toLowerCase() === pasted)
+        || words.every((word) => `${row.name} ${row.github ?? ""} ${row.description}`.toLowerCase().includes(word))))
     .sort((a, b) => ORDER[a.state] - ORDER[b.state] || a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
 }
 

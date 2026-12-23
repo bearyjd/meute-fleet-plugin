@@ -1,8 +1,9 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type RequestListener, type Server, type ServerResponse } from "node:http";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { listManaged, writeManaged } from "../server/managed";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { listManaged, readBudget, writeManaged } from "../server/managed";
+import { readScope } from "../server/scope";
 import contribute from "../index.server";
 import { fleetSettings } from "../shared/settings";
 import { makeSandbox } from "./helpers";
@@ -248,6 +249,30 @@ describe("daemon-local managed API", () => {
       expect(await writeManaged(box.cfg, "stop", RUN)).toMatchObject({
         ok: false, error: { code: "unavailable", message: expect.stringMatching(/try again/i) },
       });
+    });
+
+    it.each<[string, RequestListener]>([
+      ["a dropped connection", (req) => { req.socket.destroy(); }],
+      ["a 503", (_req, res) => { res.statusCode = 503; res.end("{}"); }],
+      ["a 503 with a long body", (_req, res) => { res.statusCode = 503; res.end("x".repeat(9000)); }],
+      ["no answer in time", () => { vi.advanceTimersByTime(22_000); }],
+    ])("after %s only a write that carries a key says that repeating it is safe", async (_name, handler) => {
+      const box = await fixture(handler);
+      box.configure();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      try {
+        for (const read of [listManaged, readBudget, readScope]) {
+          const result = await read(box.cfg);
+          expect(result.ok ? "" : result.error.message, read.name).toMatch(/^Meute.*\. Try again\.$/);
+        }
+        for (const operation of ["start", "stop", "reconcile"] as const) {
+          const result = await writeManaged(box.cfg, operation, RUN);
+          expect(result.ok ? "" : result.error.message, operation)
+            .toMatch(/ Try again\. Repeating the request is safe: it carries the same request key\.$/);
+        }
+      } finally {
+        vi.useRealTimers();
+      }
     });
   });
 

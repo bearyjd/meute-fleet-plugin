@@ -6,7 +6,7 @@ import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useRef, useState, type ReactNode } from "react";
 import { Text, TextInput, View } from "react-native";
 import { roadmapActRpc, roadmapRpc } from "../shared/contracts";
-import { isSpec, isTitle, SPEC_MAX, textProblem, TITLE_MAX, type RoadmapAction, type RoadmapData, type RoadmapItem } from "../shared/roadmap";
+import { isSpec, isTitle, NO_STEP, SPEC_MAX, textProblem, TITLE_MAX, type RoadmapAction, type RoadmapData, type RoadmapItem } from "../shared/roadmap";
 import { ActionButton, Badge, Card, Chip, FreshnessBanner } from "./common";
 import { usePolled } from "./use-polled";
 import { describeThrown, freshness, type Tone } from "./viewmodel";
@@ -21,7 +21,8 @@ const STEP: Readonly<Record<RoadmapItem["state"], string>> = {
 const TONE: Partial<Record<RoadmapItem["state"], Tone>> = { merge: "success", blocked: "danger", proposed: "warning" };
 const isWorking = (item: RoadmapItem) => ["building", "review", "resolve", "review-2", "publish"].includes(item.state);
 
-type Act = (action: RoadmapAction) => Promise<boolean>;
+/** `cancelled`: what to say when a stop that takes back a request finds no step to stop. */
+type Act = (action: RoadmapAction, cancelled?: string) => Promise<boolean>;
 
 export function Roadmap({ theme, compact }: { theme: PluginTheme; compact: boolean }) {
   const read = useRpc(roadmapRpc);
@@ -34,7 +35,7 @@ export function Roadmap({ theme, compact }: { theme: PluginTheme; compact: boole
   const stale = freshness(state, now, POLL_MS).label !== null;
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
 
-  const act: Act = async (action) => {
+  const act: Act = async (action, cancelled) => {
     if (busy.current) return false; // a double press must not send twice
     busy.current = true;
     setSending(true);
@@ -42,7 +43,8 @@ export function Roadmap({ theme, compact }: { theme: PluginTheme; compact: boole
     try {
       const answer = await send(action);
       good = answer.ok && answer.data.outcome === "done";
-      setNotice({ good, text: answer.ok ? answer.data.message : `${answer.error.message}. Nothing changed.` });
+      const said = answer.ok && good && answer.data.message === NO_STEP ? cancelled : undefined;
+      setNotice({ good, text: answer.ok ? said ?? answer.data.message : `${answer.error.message}. Nothing changed.` });
     } catch (error) {
       setNotice({ good, text: `${describeThrown(error).message}. Check the roadmap before you try again.` });
     }
@@ -154,7 +156,9 @@ function Overview({ theme, data, live, stale, act }: { theme: PluginTheme; data:
           {running && !data.finished ? <ActionButton theme={theme} label="Pause after this step" onPress={() => void act({ action: "pause" })} /> : null}
           {/* A requested plan or research run waits for the driver, running or not: Meute's stop takes it back. */}
           {stoppable || data.plan?.state === "requested"
-            ? <ActionButton theme={theme} label={stoppable ? "Stop now" : running ? "Cancel the request and stop the roadmap" : "Cancel the request"} onPress={() => void act({ action: "stop" })} /> : null}
+            ? <ActionButton theme={theme} label={stoppable ? "Stop now" : running ? "Cancel the request and stop the roadmap" : "Cancel the request"}
+                onPress={() => void act({ action: "stop" }, stoppable ? undefined
+                  : running ? "The request was cancelled and the roadmap is stopped." : "The request was cancelled.")} /> : null}
         </View>
       ) : null}
     </Card>
