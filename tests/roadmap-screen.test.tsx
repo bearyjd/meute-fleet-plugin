@@ -98,6 +98,33 @@ describe("controls", () => {
     await press("Stop now");
     expect(host.sent).toEqual([{ action: "pause" }, { action: "stop" }]);
   });
+  it("take back a requested plan while the roadmap is not running", async () => {
+    const plan = { kind: "discover", repo: "app", state: "requested", message: null } as const;
+    await mount(doc({ installed: false, plan }));
+    expect(buttons()).not.toContain("Stop now");
+    await press("Cancel the request");
+    expect(host.sent).toEqual([{ action: "stop" }]);
+    await act(async () => root!.unmount());
+    await mount(doc({ plan: { ...plan, state: "done" } }));
+    expect(buttons()).not.toContain("Cancel the request");
+  });
+  it("say why typed text cannot be added", async () => {
+    await mount(doc());
+    await press("app");
+    const type = async (label: string, value: string) => act(async () => {
+      (all("TextInput").find((n) => n.props["accessibilityLabel"] === label)!.props["onChangeText"] as (v: string) => void)(value);
+    });
+    await type("Item title", "New");
+    await type("Item details", "- one\n- two");
+    expect(buttons()).not.toContain("Add item");
+    expect(text()).toContain('The details cannot start with "-"');
+    await type("Item details", "Do:\n- one");
+    expect(text()).not.toContain("cannot");
+    await type("Item title", "A\u200dB");
+    expect(text()).toContain("The title cannot be sent");
+    await type("Item title", "New");
+    expect(buttons()).toContain("Add item");
+  });
   it("show a refusal, and keep a typed item that was not added", async () => {
     host.answer = ok({ outcome: "refused", message: "the roadmap is full" });
     await mount(doc({ items: [] }));

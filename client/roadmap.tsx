@@ -6,7 +6,7 @@ import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useRef, useState, type ReactNode } from "react";
 import { Text, TextInput, View } from "react-native";
 import { roadmapActRpc, roadmapRpc } from "../shared/contracts";
-import { isSpec, isTitle, SPEC_MAX, TITLE_MAX, type RoadmapAction, type RoadmapData, type RoadmapItem } from "../shared/roadmap";
+import { isSpec, isTitle, SPEC_MAX, textProblem, TITLE_MAX, type RoadmapAction, type RoadmapData, type RoadmapItem } from "../shared/roadmap";
 import { ActionButton, Badge, Card, Chip, FreshnessBanner } from "./common";
 import { usePolled } from "./use-polled";
 import { describeThrown, freshness, type Tone } from "./viewmodel";
@@ -106,6 +106,7 @@ function Overview({ theme, data, live, stale, act }: { theme: PluginTheme; data:
   const current = data.working_on;
   const item = data.items.find((entry) => entry.id === current?.item);
   const running = data.desired === "running";
+  const stoppable = (running && !data.finished) || current !== null;
   const label = data.finished ? "Finished" : running ? (current ? "Working" : "Waiting") : data.desired === "paused" ? "Paused" : "Stopped";
   const share = planned === 0 ? 0 : Math.round((100 * delivered) / planned);
   return (
@@ -151,7 +152,9 @@ function Overview({ theme, data, live, stale, act }: { theme: PluginTheme; data:
         <View style={ROW}>
           {!running && !data.finished && planned > 0 ? <ActionButton theme={theme} label="Start…" onPress={() => setConfirming(true)} /> : null}
           {running && !data.finished ? <ActionButton theme={theme} label="Pause after this step" onPress={() => void act({ action: "pause" })} /> : null}
-          {(running && !data.finished) || current ? <ActionButton theme={theme} label="Stop now" onPress={() => void act({ action: "stop" })} /> : null}
+          {/* A requested plan or research run waits for the driver, running or not: Meute's stop takes it back. */}
+          {stoppable || data.plan?.state === "requested"
+            ? <ActionButton theme={theme} label={stoppable ? "Stop now" : "Cancel the request"} onPress={() => void act({ action: "stop" })} /> : null}
         </View>
       ) : null}
     </Card>
@@ -215,6 +218,8 @@ function AddWork({ theme, data, live, act }: { theme: PluginTheme; data: Roadmap
             value={title} maxLength={TITLE_MAX} onChangeText={setTitle} style={input} />
           <TextInput accessibilityLabel="Item details" placeholder="What to build, and how to tell it is done" placeholderTextColor={theme.colors.foregroundMuted}
             value={spec} maxLength={SPEC_MAX} multiline onChangeText={setSpec} style={{ ...input, minHeight: 80 }} />
+          {[textProblem("title", title), textProblem("details", spec)].map((problem) => problem
+            ? <Text key={problem} accessibilityLiveRegion="polite" style={{ color: theme.colors.statusWarning }}>{problem}</Text> : null)}
           {live && isTitle(title.trim()) && isSpec(spec.trim()) ? <ActionButton theme={theme} label="Add item" onPress={() => void add()} /> : null}
         </>
       ) : null}

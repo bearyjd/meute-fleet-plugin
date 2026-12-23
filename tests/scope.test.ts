@@ -91,6 +91,39 @@ describe("repo picker over the managed API", () => {
     expect(review).toMatchObject({ ok: false, error: { code: "writes_disabled" } });
   });
 
+  it("never calls a review that was not confirmed safe to repeat", async () => {
+    const ask = { name: "one", task: "audit-security", requestKey: "k".repeat(16) };
+    const lost: RequestListener[] = [refuse(503, "controller-failed"), (req) => void req.socket.destroy(), (_req, res) => void res.end("{}")];
+    for (const handler of lost) {
+      const result = await reviewRepo(await fixture(handler), ask);
+      expect(result).toMatchObject({ ok: false, error: { message: expect.stringContaining("may have started") } });
+      expect(JSON.stringify(result)).not.toContain("safe");
+    }
+    // A refusal that is known keeps its own words: nothing started.
+    expect(await reviewRepo(await fixture(refuse(409, "run-active")), ask)).toMatchObject({ ok: false, error: { code: "run_active" } });
+  });
+
+  it("offers only what the token's scopes allow", async () => {
+    const list: RequestListener = (_req, res) => void res.end(JSON.stringify(raw));
+    for (const [scopes, canSet, canReview] of [[["read"], false, false], [["read", "repos"], true, false], [["read", "start"], false, true]] as const) {
+      expect(await readScope(await fixture(list, { scopes, capabilities: ["repos"] }))).toMatchObject({ ok: true, data: { canSet, canReview } });
+    }
+  });
+
+  it("sends you to the list after a change with no clear reply", async () => {
+    for (const handler of [refuse(503, "controller-failed"), ((req) => void req.socket.destroy()) as RequestListener]) {
+      expect(await setScope(await fixture(handler), change))
+        .toMatchObject({ ok: false, error: { message: "Meute did not confirm the change. Check the list before trying again." } });
+    }
+  });
+
+  it("reads the longest list Meute sends", async () => {
+    const repos = Array.from({ length: 1000 }, (_, n) => ({ ...repo, id: `gh:octo/r${n}`, name: `r${n}`, state: "new", description: "é".repeat(200) }));
+    const result = await readScope(await fixture((_req, res) => void res.end(JSON.stringify({ ...raw, repos }).replaceAll("é", "\\u00e9"))));
+    expect(result).toMatchObject({ ok: true, data: { unreadable: 0 } });
+    expect(result.ok && result.data.repos.length).toBe(1000);
+  });
+
   it("takes no path and no account from a client", () => {
     const input = (add: object) => scopeSetRpc.input.safeParse({ ...change, add: [add] }).success;
     expect(input({ id: "gh:octo/far", spec: "s" })).toBe(true);

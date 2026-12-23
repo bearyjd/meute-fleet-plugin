@@ -42,6 +42,13 @@ describe("reading", () => {
     expect(answer).toMatchObject({ ok: true, data: { items: [{ pr_url: null }] } });
     expect(JSON.stringify(answer)).not.toContain("someone");
   });
+  it("cleans text that starts like a GitHub link", async () => {
+    const text = "https://github.com/o/n/pull/7 see /home/someone/secret/log\u202e";
+    box = makeSandbox(answering({ ...DOC, wait: text, items: [{ ...ITEM, reason: text }] }));
+    const answer = await readRoadmap(box.config);
+    expect(answer).toMatchObject({ ok: true, data: { items: [{ pr_url: ITEM.pr_url }] } });
+    expect(JSON.stringify(answer)).not.toMatch(/someone|\u202e/);
+  });
   it.each([
     ["an older Meute", "echo 'meute: unknown command' >&2; exit 1", "exit_nonzero"],
     ["text", "echo hello", "malformed"],

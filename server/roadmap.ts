@@ -14,13 +14,11 @@ const fail = (code: "malformed" | "unsupported_version" | "disabled", message: s
 
 /** Every string in Meute's answer, cleaned: models wrote some of it, and errors can carry host paths. */
 function cleaned(value: unknown, config: FleetConfig): unknown {
-  if (typeof value === "string") {
-    // A pull request URL is checked whole by the schema, and holds no host path.
-    return value.startsWith("https://github.com/") ? value : redactPaths(sanitizeText(value, 6100), [config.meuteRoot]);
-  }
+  if (typeof value === "string") return redactPaths(sanitizeText(value, 6100), [config.meuteRoot]);
   if (Array.isArray(value)) return value.map((entry) => cleaned(entry, config));
   if (typeof value === "object" && value !== null) {
-    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, cleaned(entry, config)]));
+    // pr_url alone is left as it is: the schema takes only a whole pull request URL there, and redaction would break it.
+    return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key, key === "pr_url" ? entry : cleaned(entry, config)]));
   }
   return value;
 }
