@@ -12,6 +12,7 @@ import { Results } from "./results";
 import { Roadmap } from "./roadmap";
 import { HealthAndRun } from "./run";
 import { FleetSettings } from "./settings-screen";
+import { DEFAULT_INBOX_FILTERS } from "./viewmodel";
 
 type Section = "roadmap" | "inbox" | "finding" | "repos" | "readiness" | "results" | "run" | "settings";
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
@@ -29,6 +30,8 @@ export function FleetScreen(props: PluginScreenProps) {
   const { theme, layout } = props;
   const [section, setSection] = useState<Section>("inbox");
   const [selected, setSelected] = useState<string | null>(null);
+  // Held here, not in Inbox: Inbox unmounts while a finding is open.
+  const [filters, setFilters] = useState(DEFAULT_INBOX_FILTERS);
   const compact = layout.compact;
   const hostId = props.host?.id ?? null;
   const openId = openIdOf(props.params);
@@ -51,7 +54,8 @@ export function FleetScreen(props: PluginScreenProps) {
       </View>
       <View style={{ flex: 1 }}>
         {section === "inbox" ? (
-          <Inbox theme={theme} compact={compact} onSelect={(id) => { setSelected(id); setSection("finding"); }} />
+          <Inbox theme={theme} compact={compact} filters={filters} onFilters={setFilters}
+            onSelect={(id) => { setSelected(id); setSection("finding"); }} />
         ) : null}
         {section === "finding" ? (
           <FindingDetail theme={theme} compact={compact} id={selected} onBack={() => setSection("inbox")} />
