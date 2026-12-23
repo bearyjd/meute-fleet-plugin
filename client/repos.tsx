@@ -3,7 +3,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { FlatList } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { repoReviewRpc, scopeRpc, scopeSetRpc, type ScopeData, type ScopeRepo, type ScopeSetInput } from "../shared/contracts";
+import { type ManagedRun, repoReviewRpc, scopeRpc, scopeSetRpc, type ScopeData, type ScopeRepo, type ScopeSetInput } from "../shared/contracts";
 import {
   everyText, filterRepos, FIT_WEEKS, fitScope, githubName, limitText, MAX_SPEC, pick, type Picks, projectScope, REVIEW_UNCONFIRMED, runsNeeded,
   type ScopeFilter, scopeRequest, wanted,
@@ -23,6 +23,16 @@ const FILTERS: ReadonlyArray<{ id: ScopeFilter; label: string }> = [
 ];
 /** What a review will do once confirmed: a listed repo, or a GitHub name that was typed. */
 type Review = { key: string; name: string; task: string; add: ScopeSetInput["add"][number] | null };
+
+/**
+ * What an accepted review's run says. Meute keeps the phase "launching" when its launch command failed or gave no
+ * answer, and then gives a reason; a launch that went well has none. An exit code beside a live phase is a run that is ending.
+ */
+function reviewOutcome({ phase, exit_code: exit, reason }: ManagedRun): "started" | "over" | "unconfirmed" {
+  if (phase === "finished" && exit === 0) return "started";
+  if (phase === "stopped" || (phase === "finished" && exit !== null)) return "over";
+  return (phase === "launching" || phase === "running") && exit === null && !reason ? "started" : "unconfirmed";
+}
 
 function ago(iso: string, now: number): string {
   const at = Date.parse(iso);
@@ -104,10 +114,18 @@ function Capacity({ theme, data, picks, locked, onFit }: {
 
 /** What Meute works on and how thinly it is spread. Switches only collect changes; Apply sends them as one compare-and-set. */
 export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean }) {
-  const read = useRpc(scopeRpc);
+  const ask = useRpc(scopeRpc);
   const write = useRpc(scopeSetRpc);
   const start = useRpc(repoReviewRpc);
   const [baseMs, setBaseMs] = useState(POLL_MS);
+  // Each list carries the number of writes begun or ended when it was asked for. One asked for before a write ended may
+  // not show it, however late it arrives, so the list stays shut until one asked for afterwards is here.
+  const writes = useRef(0);
+  const read = async (input: Record<string, never>) => {
+    const asked = writes.current;
+    const answer = await ask(input);
+    return answer.ok ? { ...answer, data: { ...answer.data, asked } } : answer;
+  };
   const { state, loading, now, refresh } = usePolled(read, {}, baseMs);
   const [filter, setFilter] = useState<ScopeFilter>("all");
   const [query, setQuery] = useState("");
@@ -119,8 +137,6 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
-  // After a write the list stays shut until a newer read has arrived.
-  const [lockedOn, setLockedOn] = useState<unknown>(null);
   const data = state.data;
   const waiting = data !== undefined && data.github.loading;
   useEffect(() => setBaseMs(waiting ? WAIT_MS : POLL_MS), [waiting]);
@@ -137,7 +153,7 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
     );
   }
 
-  const settled = !busy && data !== lockedOn && !freshness(state, now, baseMs).stale;
+  const settled = !busy && data.asked === writes.current && !freshness(state, now, baseMs).stale;
   const canSet = data.canSet && data.writable && settled;
   const request = scopeRequest(data.repos, picks, specs);
   const before = everyText(projectScope(data.capacity, data.repos.filter((row) => row.state === "on").length).weeks);
@@ -151,12 +167,13 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
     inFlight.current = true;
     setBusy(true);
     setMessage("");
-    setLockedOn(data);
+    writes.current += 1;
     try {
       setMessage(await work());
     } catch {
       setMessage("Paseo did not receive a reply. Check the list before trying again.");
     } finally {
+      writes.current += 1;
       inFlight.current = false;
       setBusy(false);
       setReview(null);
@@ -192,6 +209,11 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
     const run = await start({ name, task: wish.task, requestKey: wish.key }).catch(() => null);
     if (run === null) return added + REVIEW_UNCONFIRMED;
     if (!run.ok) return added + run.error.message;
+    const outcome = reviewOutcome(run.data);
+    if (outcome === "unconfirmed") return added + REVIEW_UNCONFIRMED;
+    if (outcome === "over") {
+      return `${added}Meute accepted ${wish.task} on ${name}, but the run ended at once without success. Look at the newest manual run in Health & run.`;
+    }
     return `Started ${wish.task} on ${name}. Its findings appear in the Inbox when it ends.`;
   });
   const fit = (weeks: number) => {

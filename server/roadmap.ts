@@ -12,9 +12,10 @@ const ok = <T>(data: T): Envelope<T> => ({ ok: true, observedAt: now(), data });
 const fail = (code: "malformed" | "unsupported_version" | "disabled", message: string): Envelope<never> =>
   ({ ok: false, observedAt: now(), error: { code, message } });
 
-// A whole link to a GitHub repo, issue or pull request, ending where the word ends. It names no host path, and redaction
-// would hide what an item points to.
-const GITHUB_LINK = /(https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\/(?:issues|pull)\/[1-9][0-9]{0,9})?(?=$|[\s"'()<>[\],;:!?]|\.(?:\s|$)))/;
+// A whole link to a GitHub repo, issue or pull request (with its tabs and comment anchors), ending where the word ends:
+// redaction would hide what an item points to. Longer links, such as to a file, are redacted: their tail can be any path.
+// Nor is it a link when only marks part it from what may be a path after ".", "-" or "_", which redactPaths would miss.
+const GITHUB_LINK = /(https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}(?:\/(?:issues|pull)\/[1-9][0-9]{0,9}(?:\/(?:files|commits|checks))?(?:#[A-Za-z0-9_-]{1,80})?)?\/?(?=$|[\s"'`*()<>[\],;:!?…]|\.{1,3}(?:\s|$))(?![^\s\w/]*[\w.-]\/))/;
 
 /** Every string in Meute's answer, cleaned: models wrote some of it, and errors can carry host paths. */
 function cleaned(value: unknown, config: FleetConfig): unknown {

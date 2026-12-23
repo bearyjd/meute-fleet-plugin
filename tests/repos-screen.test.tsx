@@ -136,6 +136,52 @@ describe("Repos screen", () => {
     root = undefined;
   });
 
+  const run = (over: object) => ok({ id: "1".repeat(32), origin: "manual", slot: "daily", phase: "launching", can_stop: true, exit_code: null,
+    reason: null, scratch_cleanup_pending: false, fleet_hold: false, retire_pending: false, proof: null, reconciliation: null, ...over });
+  it.each([
+    [{}, "Started audit-security on two"], [{ phase: "running" }, "Started audit-security on two"],
+    [{ phase: "finished", can_stop: false, exit_code: 0 }, "Started audit-security on two"],
+    [{ phase: "finished", can_stop: false, exit_code: 75 }, "ended at once without success"],
+    [{ phase: "stopped", can_stop: false, proof: { result: "done", cgroup_empty: true } }, "ended at once without success"],
+    [{ phase: "launching", reason: "launch response unavailable" }, "may have started"],
+    [{ phase: "running", exit_code: 75 }, "may have started"],
+    [{ phase: "stopping", can_stop: false }, "may have started"],
+    [{ phase: "unconfirmed", can_stop: false, fleet_hold: true }, "may have started"],
+  ])("says started only for a review that did: %j", async (over, said) => {
+    await mount();
+    await press("Review two");
+    await press("Confirm review");
+    await answer("fleet.managed.review", run(over));
+    expect(text()).toContain(said);
+    expect(text().includes("Started audit-security")).toBe(said.startsWith("Started"));
+  });
+
+  it("stays shut on a list that was asked for before the write ended", async () => {
+    await mount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); }); // a poll is now in flight
+    await press("Review two");
+    await press("Confirm review");
+    await answer("fleet.managed.repos", ok(view()));
+    await answer("fleet.managed.review", run({}));
+    expect(labelled("Review two")).toHaveLength(0);
+    expect(labelled("one in scope")[0]!.props["disabled"]).toBe(true);
+    await answer("fleet.managed.repos", ok(view()));
+    expect(labelled("Review two")).not.toHaveLength(0);
+    expect(labelled("one in scope")[0]!.props["disabled"]).toBe(false);
+  });
+
+  it("stays shut on a list that was asked for while the write was running", async () => {
+    await mount();
+    await press("Review two");
+    await press("Confirm review");
+    await act(async () => { await vi.advanceTimersByTimeAsync(31_000); }); // a poll starts before Meute has answered
+    await answer("fleet.managed.review", run({}));
+    await answer("fleet.managed.repos", ok(view()));
+    expect(labelled("Review two")).toHaveLength(0);
+    await answer("fleet.managed.repos", ok(view()));
+    expect(labelled("Review two")).not.toHaveLength(0);
+  });
+
   it("explains a confirmation that has to wait for a fresh list", async () => {
     await mount();
     await press("Review two");
