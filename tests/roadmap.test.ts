@@ -59,6 +59,8 @@ describe("reading", () => {
     ["`https://github.com/o/n`/home/someone/x", "`https://github.com/o/n`<path>"],
     ["**https://github.com/o/n**/home/someone/x", "**https://github.com/o/n**<path>"],
     ["https://github.com/o/n//home/someone/x", "https:<path>"],
+    ["https://github.com/o/n/pull/7… and more", "https://github.com/o/n/pull/7… and more"],
+    ["**https://github.com/o/n**./home/someone/x", "**https:<path>"],
     ["https://github.com/o/n/pull/7/files/home/someone/x", "https:<path>"],
     ["https://github.com/o/n/pull/7#a/home/someone/x", "https:<path>"],
     ["(https://github.com/o/n/pull/7), then /home/someone/x", "(https://github.com/o/n/pull/7), then <path>"],

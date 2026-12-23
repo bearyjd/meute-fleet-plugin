@@ -3,7 +3,7 @@ import { useRpc } from "@getpaseo/plugin/client";
 import { FlatList } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
-import { repoReviewRpc, scopeRpc, scopeSetRpc, type ScopeData, type ScopeRepo, type ScopeSetInput } from "../shared/contracts";
+import { type ManagedRun, repoReviewRpc, scopeRpc, scopeSetRpc, type ScopeData, type ScopeRepo, type ScopeSetInput } from "../shared/contracts";
 import {
   everyText, filterRepos, FIT_WEEKS, fitScope, githubName, limitText, MAX_SPEC, pick, type Picks, projectScope, REVIEW_UNCONFIRMED, runsNeeded,
   type ScopeFilter, scopeRequest, wanted,
@@ -23,6 +23,16 @@ const FILTERS: ReadonlyArray<{ id: ScopeFilter; label: string }> = [
 ];
 /** What a review will do once confirmed: a listed repo, or a GitHub name that was typed. */
 type Review = { key: string; name: string; task: string; add: ScopeSetInput["add"][number] | null };
+
+/**
+ * What an accepted review's run says. Meute keeps the phase "launching" when its launch command failed or gave no
+ * answer, and then gives a reason; a launch that went well has none. An exit code beside a live phase is a run that is ending.
+ */
+function reviewOutcome({ phase, exit_code: exit, reason }: ManagedRun): "started" | "over" | "unconfirmed" {
+  if (phase === "finished" && exit === 0) return "started";
+  if (phase === "stopped" || (phase === "finished" && exit !== null)) return "over";
+  return (phase === "launching" || phase === "running") && exit === null && !reason ? "started" : "unconfirmed";
+}
 
 function ago(iso: string, now: number): string {
   const at = Date.parse(iso);
@@ -199,9 +209,10 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
     const run = await start({ name, task: wish.task, requestKey: wish.key }).catch(() => null);
     if (run === null) return added + REVIEW_UNCONFIRMED;
     if (!run.ok) return added + run.error.message;
-    // Meute can accept a review and answer with a run that is already over, or whose end it cannot confirm.
-    if (run.data.phase !== "launching" && run.data.phase !== "running" && !(run.data.phase === "finished" && run.data.exit_code === 0)) {
-      return `${added}Meute accepted ${wish.task} on ${name}, but it is not running. Look at the newest manual run in Health & run.`;
+    const outcome = reviewOutcome(run.data);
+    if (outcome === "unconfirmed") return added + REVIEW_UNCONFIRMED;
+    if (outcome === "over") {
+      return `${added}Meute accepted ${wish.task} on ${name}, but the run ended at once without success. Look at the newest manual run in Health & run.`;
     }
     return `Started ${wish.task} on ${name}. Its findings appear in the Inbox when it ends.`;
   });

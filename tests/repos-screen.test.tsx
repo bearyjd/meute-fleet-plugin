@@ -137,19 +137,23 @@ describe("Repos screen", () => {
   });
 
   const run = (over: object) => ok({ id: "1".repeat(32), origin: "manual", slot: "daily", phase: "launching", can_stop: true, exit_code: null,
-    reason: "", scratch_cleanup_pending: false, fleet_hold: false, retire_pending: false, proof: null, reconciliation: null, ...over });
+    reason: null, scratch_cleanup_pending: false, fleet_hold: false, retire_pending: false, proof: null, reconciliation: null, ...over });
   it.each([
     [{}, "Started audit-security on two"], [{ phase: "running" }, "Started audit-security on two"],
     [{ phase: "finished", can_stop: false, exit_code: 0 }, "Started audit-security on two"],
-    [{ phase: "finished", can_stop: false, exit_code: 75 }, "it is not running"],
-    [{ phase: "unconfirmed", can_stop: false, fleet_hold: true }, "it is not running"],
+    [{ phase: "finished", can_stop: false, exit_code: 75 }, "ended at once without success"],
+    [{ phase: "stopped", can_stop: false, proof: { result: "done", cgroup_empty: true } }, "ended at once without success"],
+    [{ phase: "launching", reason: "launch response unavailable" }, "may have started"],
+    [{ phase: "running", exit_code: 75 }, "may have started"],
+    [{ phase: "stopping", can_stop: false }, "may have started"],
+    [{ phase: "unconfirmed", can_stop: false, fleet_hold: true }, "may have started"],
   ])("says started only for a review that did: %j", async (over, said) => {
     await mount();
     await press("Review two");
     await press("Confirm review");
     await answer("fleet.managed.review", run(over));
     expect(text()).toContain(said);
-    expect(text().includes("Started")).toBe(said.startsWith("Started"));
+    expect(text().includes("Started audit-security")).toBe(said.startsWith("Started"));
   });
 
   it("stays shut on a list that was asked for before the write ended", async () => {

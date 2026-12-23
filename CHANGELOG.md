@@ -26,9 +26,10 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Fixed
 
-- Repos and Roadmap (after #100). A review that Meute accepts but that is not running no longer reads "Started". After a
+- Repos and Roadmap (after #100). An accepted review reads "Started" only when Meute's answer shows it did; a run that has already failed or whose start is
+  not confirmed says so. After a
   write, the Repos list stays shut until a list asked for after it has arrived, also when an older one was still on its way.
-  Roadmap text keeps GitHub links in backticks or bold, with a closing slash, and to a pull request's tabs and comments; links
+  Roadmap text keeps GitHub links in backticks or bold, with a closing slash or an ellipsis, and to a pull request's tabs and comments; links
   to files are still redacted. Tested in tests only, not in a real Paseo.
 - Repos and Roadmap (after #95 and #96). Repos: a review with no clear reply no longer says that repeating it is safe, and a change whose reply cannot be read says to check the list; a list
   of up to 4 MiB is read (512 KiB before, too little for about 900 GitHub repos); a run no longer makes the list reload every
