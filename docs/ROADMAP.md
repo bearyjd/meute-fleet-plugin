@@ -34,8 +34,8 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   view run in CI. The PR is shown as text, not a link. Source: README, Results.
 - Private HOME use count and dedup key (#92), and client rough edges from Known limits 10, 12 and 13 (#93): unit, screen
   and real-Meute tests only; neither was run in a real Paseo.
-- Tighter server reading and logging limits (#91, README Known limit 9 except the symlinked `MEUTE_ROOT`, and the log
-  part of limit 12): tests only, not run in a real Paseo.
+- Tighter server reading and logging limits (#91, README Known limit 9 and the log part of limit 12; the refusal of a
+  symlinked `MEUTE_ROOT` in limit 9 came after #91): tests only, not run in a real Paseo.
 - No stacked Fleet screens, no polling from covered ones, and a corrected refused-reconcile message (#94): tests, and the
   pull request's browser check of the screens on a throwaway Paseo 0.22.3 daemon (README, 0.22.3 entries). No phone, no
   other Paseo version. The reworded message was not re-run against a stopping run.
@@ -46,7 +46,6 @@ Known limits to fix or accept (source: README, Known limits, unless named):
 
 - Fleet screens opened by direct links cannot be told apart, so two stacked ones both poll; on a phone, pressing the
   sidebar row while on Fleet leaves the drawer open (limit 10, as #94 left it).
-- A symlinked `MEUTE_ROOT` path is resolved by the file reader, though the spawn check refuses it (limit 9).
 - A scan that has not succeeded yet reads healthy for a grace period after `install-timers`; the grace is Meute's
   (limit 6).
 - The server log never carries an error's message, so there is little to debug with (limit 12).
@@ -57,8 +56,6 @@ Known limits to fix or accept (source: README, Known limits, unless named):
   15 seconds. Which is intended is Meute's call.
 
 ## What is left, and what it needs
-
-Can be done in this repository, no one else needed: the symlinked `MEUTE_ROOT` item of limit 9.
 
 Owner's decision:
 

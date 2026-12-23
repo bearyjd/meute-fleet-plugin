@@ -142,6 +142,8 @@ MUTANTS = [
     ("NEW skip the /proc/self/fd path verification", "server/safefs.ts", "if (actual !== join(rootReal, ...segments)) {", "if (false) {"),
     ("NEW walk from the joined path (no openat)", "server/safefs.ts", "const handle = await open(viaFd(dir, segments[segments.length - 1]), FILE_FLAGS);",
      "const handle = await open(join(rootReal, ...segments), constants.O_RDONLY | constants.O_NONBLOCK);"),
+    ("symlinked root read by the file readers", "server/safefs.ts", "if (rootReal !== root) return LINKED_ROOT;\n  const opened", "if (false) return LINKED_ROOT;\n  const opened"),
+    ("symlinked root accepted for the managed socket", "server/safefs.ts", "if (rootReal !== root) return LINKED_ROOT;\n    const state", "if (false) return LINKED_ROOT;\n    const state"),
     ("skip S_ISREG (regular-file check)", "server/safefs.ts", "if (!info.isFile() || info.nlink !== 1) {", "if (info.nlink !== 1) {"),
     ("skip hard-link check", "server/safefs.ts", "if (!info.isFile() || info.nlink !== 1) {", "if (!info.isFile()) {"),
     ("accept '..' in names", "shared/validate.ts", 'NAME_RE.test(value) && !value.includes("..")', "NAME_RE.test(value)"),
