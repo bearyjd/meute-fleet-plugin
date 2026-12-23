@@ -28,6 +28,14 @@ const plain = (value: unknown, max: number, controls: RegExp): value is string =
 export const isTitle = (value: unknown): value is string => plain(value, TITLE_MAX, /[\u0000-\u001f\u007f-\u009f\u2028\u2029\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/);
 // eslint-disable-next-line no-control-regex
 export const isSpec = (value: unknown): value is string => plain(value, SPEC_MAX, /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/);
+/** Why a typed title or details cannot be sent, in words; null when it can, or is still empty. */
+export function textProblem(what: "title" | "details", typed: string): string | null {
+  const value = typed.trim();
+  if (value === "" || (what === "title" ? isTitle(value) : isSpec(value))) return null;
+  return value.startsWith("-")
+    ? `The ${what} cannot start with "-". Put a word before it.`
+    : `The ${what} cannot be sent: too long, or it has a hidden character such as those inside some emoji.`;
+}
 
 const itemId = z.string().refine(isItemId);
 const rev = z.string().refine(isItemRev);

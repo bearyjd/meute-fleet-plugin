@@ -10,19 +10,12 @@ with state, severity and repo filters; a finding view; readiness; health and run
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
 2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.23.0` (0.17.x to 0.22.x; of 0.22.x only 0.22.1 and 0.22.3 were loaded; loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; loaded and RPC-checked on 0.22.1 on 2026-12-20 and browser-checked on 2026-12-21; loaded, RPC-checked and browser-checked on 0.22.3, the SDK dependency's version, on 2026-12-22; 0.17.6 and 0.18.2 loaded and RPC-checked only on 2026-12-22; no phone) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`). INSTALL.md says what of it was run at `ec8a523`; historical restart tests name their Meute revisions in the README.
 
-## In progress / in review (not released)
-
-Open pull requests, not merged (checked 2026-12-22). Each needs a matching Meute pull request that is also open:
-
-- [#95](https://github.com/bearyjd/meute-fleet-plugin/pull/95): a Repos section (which repos are in scope, review one
-  now). Needs [bearyjd/meute#141](https://github.com/bearyjd/meute/pull/141).
-- [#96](https://github.com/bearyjd/meute-fleet-plugin/pull/96): a Roadmap section that shows and controls Meute's roadmap,
-  off by default. Needs [bearyjd/meute#142](https://github.com/bearyjd/meute/pull/142).
-
-Both say they were not opened inside a real Paseo, and #96 says the two conflict.
-
 ## Merged, and how far each was checked
 
+- A Repos section (which repos are in scope, review one now; #95) and a Roadmap section that shows and controls Meute's roadmap,
+  off by default (#96), with their Meute pull requests [#141](https://github.com/bearyjd/meute/pull/141) and
+  [#142](https://github.com/bearyjd/meute/pull/142). Tests against stand-ins, with mutants; the real `meute roadmap` at `e0cf295`
+  is also tested in CI. The scope code read one live fleet's list of 55 repos on 2026-12-23. Neither was opened in a real Paseo.
 - Managed run controls (#42). On 2026-12-22 start, stop and reconcile were driven by the plugin's RPCs through a real
   Paseo 0.21.1 daemon on systemd 255 in a throwaway rootless-podman container (plugin `8547f57`, Meute `ec8a523`, stub
   `claude`), with `kill -9` of the user manager, `stop` and `read,stop` tokens and `meute-managed-recover.timer`; details
@@ -70,7 +63,6 @@ Can be done in this repository, no one else needed: the symlinked `MEUTE_ROOT` i
 Owner's decision:
 
 - Versioning and releases: none exists (`package.json` is `0.0.0`, no tags). Open.
-- Merging #95 and #96 with their Meute pull requests.
 - Turning on Meute's `state/fleet-writes.enabled`, without which managed start answers `writes_disabled`. No command that
   writes it was found in Meute `ec8a523` (INSTALL step 6).
 - Whether to add claim or other actions.

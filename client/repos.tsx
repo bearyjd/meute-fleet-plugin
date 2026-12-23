@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactElement } from "react";
 import { Pressable, Text, TextInput, View } from "react-native";
 import { repoReviewRpc, scopeRpc, scopeSetRpc, type ScopeData, type ScopeRepo, type ScopeSetInput } from "../shared/contracts";
 import {
-  everyText, filterRepos, FIT_WEEKS, fitScope, githubName, limitText, MAX_SPEC, pick, type Picks, projectScope, runsNeeded,
+  everyText, filterRepos, FIT_WEEKS, fitScope, githubName, limitText, MAX_SPEC, pick, type Picks, projectScope, REVIEW_UNCONFIRMED, runsNeeded,
   type ScopeFilter, scopeRequest, wanted,
 } from "../shared/scope";
 import { ActionButton, Badge, Card, Chip, FreshnessBanner } from "./common";
@@ -14,7 +14,10 @@ import { usePolled } from "./use-polled";
 import { freshness } from "./viewmodel";
 
 const POLL_MS = 30_000;
-const WAIT_MS = 3_000; // while GitHub is loading or a run is in progress
+// Only while GitHub is loading, which is short. Each read makes Meute build the whole list, so a run, which can
+// take an hour, does not speed it up. The list goes stale after two periods, and the next read starts after one:
+// an answer has one period to arrive, and Meute can take 8 seconds over its git questions alone.
+const WAIT_MS = 10_000;
 const FILTERS: ReadonlyArray<{ id: ScopeFilter; label: string }> = [
   { id: "all", label: "All" }, { id: "on", label: "In scope" }, { id: "off", label: "Off" }, { id: "new", label: "Not added" },
 ];
@@ -119,7 +122,7 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
   // After a write the list stays shut until a newer read has arrived.
   const [lockedOn, setLockedOn] = useState<unknown>(null);
   const data = state.data;
-  const waiting = data !== undefined && (data.github.loading || data.running !== null);
+  const waiting = data !== undefined && data.github.loading;
   useEffect(() => setBaseMs(waiting ? WAIT_MS : POLL_MS), [waiting]);
   const padding = compact ? 12 : 20;
   const muted = { color: theme.colors.foregroundMuted, fontSize: 12 } as const;
@@ -177,15 +180,18 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
   });
   const runReview = (wish: Review) => act(async () => {
     let name = wish.name;
+    let added = ""; // said with any failure that follows: the list has changed by then
     if (wish.add) {
       // Added switched off: reviewed once, never scheduled.
-      const added = await write({ expect: data.revision, enable: [], disable: [], add: [wish.add] });
-      if (!added.ok) return added.error.message;
-      name = added.data.added[0] ?? name;
+      const change = await write({ expect: data.revision, enable: [], disable: [], add: [wish.add] });
+      if (!change.ok) return change.error.message;
+      name = change.data.added[0] ?? name;
+      added = `Added ${name} to the list, switched off. `;
+      setTypedSpec("");
     }
-    const run = await start({ name, task: wish.task, requestKey: wish.key });
-    if (!run.ok) return run.error.message;
-    setTypedSpec("");
+    const run = await start({ name, task: wish.task, requestKey: wish.key }).catch(() => null);
+    if (run === null) return added + REVIEW_UNCONFIRMED;
+    if (!run.ok) return added + run.error.message;
     return `Started ${wish.task} on ${name}. Its findings appear in the Inbox when it ends.`;
   });
   const fit = (weeks: number) => {
@@ -203,9 +209,10 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
       <Text style={{ color: theme.colors.foreground }}>
         Run {wish.task} on {wish.name} now? {downloads ? "Meute downloads it from GitHub, and its" : "Its"} code is sent to the model provider.
       </Text>
+      {!busy && !settled ? <Text style={muted}>The list is not current. You can confirm once it has been read again.</Text> : null}
       {!busy ? (
         <View style={{ flexDirection: "row", gap: 8 }}>
-          <ActionButton theme={theme} label="Confirm review" onPress={() => void runReview(wish)} />
+          {settled ? <ActionButton theme={theme} label="Confirm review" onPress={() => void runReview(wish)} /> : null}
           <ActionButton theme={theme} label="Cancel review" onPress={() => setReview(null)} />
         </View>
       ) : null}
@@ -286,11 +293,11 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
             label={`${label} ${id === "all" ? data.repos.length : data.repos.filter((row) => row.state === id).length}`} />
         ))}
       </View>
-      {unlisted !== null && canSet ? (
+      {unlisted !== null && data.canSet && data.writable ? (
         <Card theme={theme} title="On GitHub, not in your list">
           <Text style={{ color: theme.colors.foreground, fontWeight: "600" }}>{unlisted}</Text>
           <Field theme={theme} label={`What ${unlisted} is`} placeholder="One line on what it is" value={typedSpec} onChange={setTypedSpec} />
-          {typedReview ? confirmReview(typedReview, true) : typedSpec.trim() ? (
+          {typedReview ? confirmReview(typedReview, true) : typedSpec.trim() && settled ? (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               <ActionButton theme={theme} label="Add to scope" onPress={() => void addTyped(unlisted)} />
               {data.canReview && data.running === null && firstTask ? (

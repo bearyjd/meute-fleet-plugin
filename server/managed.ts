@@ -110,7 +110,7 @@ export async function connection(root: string): Promise<Envelope<Connection>> {
 }
 
 export function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
-  data?: Readonly<Record<string, unknown>>, ): Promise<Envelope<T>> {
+  data?: Readonly<Record<string, unknown>>, maxResponse = MAX_RESPONSE): Promise<Envelope<T>> {
   return new Promise((resolve) => {
     const body = data === undefined ? undefined : JSON.stringify(data);
     const req = request({
@@ -139,7 +139,7 @@ export function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
       response.once("aborted", unavailable);
       const status = response.statusCode ?? 0;
       const ok = status === 200 || status === 202;
-      const cap = ok ? MAX_RESPONSE : MAX_ERROR_BODY;
+      const cap = ok ? maxResponse : MAX_ERROR_BODY;
       let size = 0;
       const chunks: Buffer[] = [];
       let over = false;

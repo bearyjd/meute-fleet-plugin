@@ -3,9 +3,14 @@ import { z } from "zod";
 import {
   ManagedKnownRowSchema, type RepoReviewInput, type ScopeData, ScopeDataSchema, ScopeRepoSchema, type ScopeSetInput, ScopeSetSchema,
 } from "../shared/contracts";
+import { REVIEW_UNCONFIRMED } from "../shared/scope";
 import { api, connection, disabled, failed, type Managed, success } from "./managed";
 
 const MAX_REPOS = 2000;
+// Meute lists up to 1000 GitHub repos, each with up to 200 characters of description: more than the usual cap.
+const MAX_LIST = 4 * 1024 * 1024;
+// No reply, or one that cannot be read, leaves the outcome of a write unknown: Meute may have done it.
+const UNCLEAR: readonly string[] = ["timeout", "unavailable", "malformed", "too_large"];
 const Session = z.object({
   scopes: z.array(z.string().max(32)).max(32), capabilities: z.array(z.string().max(32)).max(64).default([]),
 });
@@ -43,7 +48,7 @@ export async function readScope(config: Managed) {
   if (!session.data.capabilities.includes("repos")) {
     return failed("unsupported_version", "This Meute has no repo picker yet. Update Meute and restart its managed listener.");
   }
-  const raw = await api(connected.data, "repos", Raw);
+  const raw = await api(connected.data, "repos", Raw, undefined, MAX_LIST);
   if (!raw.ok) return raw;
   const { capacity, github } = raw.data;
   const repos = raw.data.repos.slice(0, MAX_REPOS).map(readRepo);
@@ -68,17 +73,21 @@ export async function setScope(config: Managed, input: ScopeSetInput) {
   const connected = await connection(config.meuteRoot);
   if (!connected.ok) return connected;
   const result = await api(connected.data, "repos", ScopeSetSchema.extend({ ok: z.literal(true) }), input);
-  if (!result.ok && (result.error.code === "timeout" || result.error.code === "unavailable")) {
+  if (!result.ok && UNCLEAR.includes(result.error.code)) {
     return failed(result.error.code, "Meute did not confirm the change. Check the list before trying again.");
   }
   return result.ok ? success(ScopeSetSchema.parse(result.data)) : result;
 }
 
-/** One read-only report, now. The client's request key makes a repeated press the same run. */
+/** One read-only report, now. The app makes a new request key for each confirmation, so asking again can start a second run. */
 export async function reviewRepo(config: Managed, input: RepoReviewInput) {
   if (config.allowManagedRuns !== true) return disabled();
   const connected = await connection(config.meuteRoot);
   if (!connected.ok) return connected;
   const { requestKey, ...rest } = input;
-  return api(connected.data, "review", ManagedKnownRowSchema, { ...rest, request_key: requestKey });
+  const result = await api(connected.data, "review", ManagedKnownRowSchema, { ...rest, request_key: requestKey });
+  if (!result.ok && UNCLEAR.includes(result.error.code)) {
+    return failed(result.error.code, REVIEW_UNCONFIRMED);
+  }
+  return result;
 }

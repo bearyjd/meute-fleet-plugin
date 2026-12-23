@@ -25,8 +25,6 @@ vi.mock("@getpaseo/plugin/client", () => ({
 import { Repos } from "../client/repos";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-
-(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const theme = { colors: new Proxy({}, { get: (_t, name) => String(name) }) } as never;
 const ok = <D,>(data: D): Envelope<D> => ({ ok: true, observedAt: new Date().toISOString(), data });
 const row = (name: string, state: string, over: object = {}) => ({
@@ -118,6 +116,64 @@ describe("Repos screen", () => {
     expect(await answer("fleet.managed.repos.set", ok({ changed: true, enabled: [], disabled: [], added: ["widget"] })))
       .toMatchObject({ add: [{ github: "acme/widget", spec: "Widgets", enabled: false }] });
     expect(host.pending[0]).toMatchObject({ name: "fleet.managed.review", input: { name: "widget" } });
+  });
+
+  it("says a repo was added when its review is then refused, or gets no reply", async () => {
+    const refused = { ok: false, observedAt: new Date().toISOString(), error: { code: "run_active", message: "Another run is active" } };
+    for (const [reply, said] of [[() => refused, "Another run is active"], [() => Promise.reject(new Error("gone")), "may have started"]] as const) {
+      host.pending = [];
+      await mount();
+      await type("Find a repo", "acme/widget");
+      await type("What acme/widget is", "Widgets");
+      await press("Review once");
+      await press("Confirm review");
+      await answer("fleet.managed.repos.set", ok({ changed: true, enabled: [], disabled: [], added: ["widget"] }));
+      await answer("fleet.managed.review", reply());
+      expect(text()).toContain("Added widget to the list, switched off.");
+      expect(text()).toContain(said);
+      await act(async () => root!.unmount());
+    }
+    root = undefined;
+  });
+
+  it("explains a confirmation that has to wait for a fresh list", async () => {
+    await mount();
+    await press("Review two");
+    await act(async () => { await vi.advanceTimersByTimeAsync(61_000); }); // the next read hangs
+    expect(labelled("Confirm review")).toHaveLength(0);
+    expect(text()).toContain("You can confirm once it has been read again");
+    await answer("fleet.managed.repos", ok(view()));
+    await press("Confirm review");
+    expect(host.pending.at(-1)).toMatchObject({ name: "fleet.managed.review" });
+  });
+
+  it("keeps a typed repo's confirmation while the list is not current", async () => {
+    await mount();
+    await type("Find a repo", "acme/widget");
+    await type("What acme/widget is", "Widgets");
+    await press("Review once");
+    await act(async () => { await vi.advanceTimersByTimeAsync(61_000); });
+    expect(labelled("Confirm review")).toHaveLength(0);
+    expect(labelled("Cancel review")).not.toHaveLength(0);
+    expect(text()).toContain("You can confirm once it has been read again");
+    await press("Cancel review");
+    expect(labelled("Add to scope")).toHaveLength(0);
+    await answer("fleet.managed.repos", ok(view()));
+    expect(labelled("Add to scope")).not.toHaveLength(0);
+  });
+
+  it("reads faster while GitHub loads, not for the length of a run", async () => {
+    const reads = () => host.pending.filter((entry) => entry.name === "fleet.managed.repos").length;
+    await mount({ running: "" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(reads()).toBe(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    const loading = ok(view({ github: { account: "octo", loading: true, failed: false, partial: false } }));
+    await answer("fleet.managed.repos", loading);
+    await answer("fleet.managed.repos", loading); // the new period reads once at its start
+    expect(reads()).toBe(0);
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    expect(reads()).toBe(1);
   });
 
   it("is read-only without the scopes", async () => {

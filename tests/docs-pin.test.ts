@@ -26,6 +26,11 @@ describe("the pinned Meute commit", () => {
   it("is one full 40-hex sha in ci.yml, mutation.yml and load-test.sh", () => {
     expect(new Set(Object.values(pins)).size, JSON.stringify(pins)).toBe(1);
   });
+  it("CI also runs the real roadmap test, on the commit the README names", () => {
+    const sha = pinOf(".github/workflows/ci.yml", /MEUTE_ROADMAP_SHA: ([0-9a-f]{40})\b/);
+    expect(read(".github/workflows/ci.yml")).toMatch(/^ +MEUTE_ROADMAP_DIR: \$\{\{ runner\.temp \}\}\/meute-roadmap$/m);
+    expect(read("README.md")).toContain(`the real roadmap test against meute ${sha.slice(0, 7)} (\`MEUTE_ROADMAP_DIR\`)`);
+  });
   it("is the commit the README says it was tested against, by its first 7 characters", () => {
     const sha = Object.values(pins)[0]!;
     expect(read("README.md")).toContain(`Tested against Meute commit \`${sha.slice(0, 7)}\``);
