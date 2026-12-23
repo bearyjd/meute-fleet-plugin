@@ -47,6 +47,7 @@ function Switch({ theme, label, on, changed, disabled, onPress }: {
   return (
     <Pressable
       accessibilityRole="switch" accessibilityLabel={label} accessibilityState={{ checked: on, disabled }}
+      aria-checked={on} // react-native-web ignores accessibilityState; it takes aria-disabled from `disabled`
       disabled={disabled} hitSlop={10} onPress={onPress}
       style={{
         width: 42, height: 24, borderRadius: 12, padding: 2, borderWidth: 1, justifyContent: "center",
@@ -103,7 +104,7 @@ function Capacity({ theme, data, picks, locked, onFit }: {
           <Text style={{ color: theme.colors.foreground }}>Fit the scope so each repo gets a run every</Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
             {FIT_WEEKS.map((weeks) => (
-              <Chip key={weeks} theme={theme} label={weeks === 1 ? "week" : `${weeks} weeks`} selected={false} onPress={() => onFit(weeks)} />
+              <Chip key={weeks} theme={theme} label={weeks === 1 ? "week" : `${weeks} weeks`} onPress={() => onFit(weeks)} />
             ))}
           </View>
         </View>
@@ -257,7 +258,7 @@ export function Repos({ theme, compact }: { theme: PluginTheme; compact: boolean
           setReview({ key: newKey(), name: row.name, task, add: row.state === "new" ? { id: row.id, spec, enabled: false } : null });
         }} />
         {row.reviews.length > 1 ? (
-          <Chip theme={theme} label={task} selected={false} onPress={() => setTasks(new Map(tasks).set(row.id, next))} />
+          <Chip theme={theme} label={task} onPress={() => setTasks(new Map(tasks).set(row.id, next))} />
         ) : <Text style={muted}>{task}</Text>}
       </View>
     );

@@ -629,6 +629,23 @@ MUTANTS = [
     ("scope: failed launch reads as started", "client/repos.tsx", "&& exit === null && !reason ?", "&& exit === null ?"),
     ("scope: ending run reads as started", "client/repos.tsx", "&& exit === null && !reason ?", "&& !reason ?"),
     ("roadmap: a path after a link's closing marks and a dot", "server/roadmap.ts", "(?![^\\s\\w/]*[\\w.-]\\/)", ""),
+    ("scope: switch state hidden from a browser", "client/repos.tsx", "aria-checked={on}", ""),
+    ("scope: switch always announced as off", "client/repos.tsx", "aria-checked={on}", "aria-checked={false}"),
+    ("scope: chosen chip hidden from a browser", "client/common.tsx", "aria-pressed={selected}", ""),
+    ("scope: plain chip announced as a toggle", "client/common.tsx", "aria-pressed={selected}", "aria-pressed={selected === true}"),
+    ("scope: pasted URL of a listed repo not found", "shared/scope.ts", "row.github?.toLowerCase() === pasted)", "false)"),
+    ("scope: pasted URL matched by case", "shared/scope.ts", "row.github?.toLowerCase() === pasted)", "row.github === pasted)"),
+    ("scope: a GitHub name no longer searches by word", "shared/scope.ts", "        || words.every(", "        || pasted === undefined && words.every("),
+    ("scope: pasted URL ignores the filter", "shared/scope.ts", "      && ((pasted !== undefined", "      || ((pasted !== undefined"),
+    ("roadmap: cancelled request reads as nothing done", "client/roadmap.tsx", "said ?? answer.data.message", "answer.data.message"),
+    ("roadmap: cancel claimed after a refusal", "client/roadmap.tsx", "answer.ok && good && answer.data.message === NO_STEP", "answer.ok && answer.data.message === NO_STEP"),
+    ("roadmap: cancel claimed when a step was stopped", "client/roadmap.tsx", "answer.ok && good && answer.data.message === NO_STEP", "answer.ok && good"),
+    ("roadmap: Stop now claims a cancel", "client/roadmap.tsx", "stoppable ? undefined\n                  : running", "running"),
+    ("managed: failed read claims a request key", "server/managed.ts", "body === undefined ? \"Try again.\" : TRY_AGAIN", "TRY_AGAIN"),
+    ("managed: failed write drops the safe-to-repeat note", "server/managed.ts", "body === undefined ? \"Try again.\" : TRY_AGAIN", "\"Try again.\""),
+    ("managed: timed-out read claims a request key", "server/managed.ts", "in time. ${again}", "in time. ${TRY_AGAIN}"),
+    ("managed: dropped read claims a request key", "server/managed.ts", "did not answer. ${again}", "did not answer. ${TRY_AGAIN}"),
+    ("managed: refused read claims a request key", "server/managed.ts", "is unavailable. ${again}", "is unavailable. ${TRY_AGAIN}"),
 ]
 
 

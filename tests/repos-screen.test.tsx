@@ -80,6 +80,31 @@ describe("Repos screen", () => {
     expect(labelled("Discard changes")).toHaveLength(0);
   });
 
+  it("tells a browser which switches are on, and which chips are chosen", async () => {
+    await mount();
+    const aria = (label: string, name: string) => labelled(label)[0]!.props[name] as unknown;
+    expect([aria("one in scope", "aria-checked"), aria("two in scope", "aria-checked")]).toEqual([true, false]);
+    await press("two in scope");
+    expect(aria("two in scope", "aria-checked")).toBe(true);
+    expect(aria("two in scope", "accessibilityState")).toEqual({ checked: true, disabled: false });
+    expect([aria("All 3", "aria-pressed"), aria("Off 1", "aria-pressed")]).toEqual([true, false]);
+    await press("Off 1");
+    expect([aria("All 3", "aria-pressed"), aria("Off 1", "aria-pressed")]).toEqual([false, true]);
+    // These only do something, so they have no state.
+    expect([aria("2 weeks", "aria-pressed"), aria("audit-security", "aria-pressed")]).toEqual([undefined, undefined]);
+  });
+
+  it("finds a listed repo by its pasted URL, and offers to add only one that is not listed", async () => {
+    await mount();
+    await type("Find a repo", "https://github.com/Octo/One");
+    expect(labelled("one in scope")).toHaveLength(1);
+    expect(labelled("two in scope")).toHaveLength(0);
+    expect(text()).not.toContain("On GitHub, not in your list");
+    await type("Find a repo", "https://github.com/octo/other");
+    expect(labelled("one in scope")).toHaveLength(0);
+    expect(labelled("What octo/other is")).toHaveLength(1);
+  });
+
   it("asks what a new repo is before it can be added", async () => {
     await mount();
     await press("far in scope");

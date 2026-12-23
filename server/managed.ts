@@ -39,7 +39,7 @@ const RefusalBody = z.object({
   error: z.string().regex(/^[a-z][a-z-]{0,63}$/),
   message: z.string().max(500).optional(),
 });
-const TRY_AGAIN = "Repeating the request is safe: it carries the same request key.";
+const TRY_AGAIN = "Try again. Repeating the request is safe: it carries the same request key.";
 // Meute's stable codes, each with its own plain-language message. Anything else falls back by status.
 const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
   "writes-disabled": ["writes_disabled", "Starting runs is disabled on this Meute (writes are off). Stop and reconcile may still work. Enable writes in Meute to start runs."],
@@ -68,7 +68,7 @@ const REFUSALS: Readonly<Record<string, readonly [ErrorCode, string]>> = {
   "selection-not-found": ["not_found", "Meute does not know that run or selection."],
 };
 
-function refusal(status: number, body: string): Envelope<never> {
+function refusal(status: number, body: string, again: string): Envelope<never> {
   let code = "";
   try {
     const parsed = RefusalBody.safeParse(JSON.parse(body));
@@ -90,7 +90,7 @@ function refusal(status: number, body: string): Envelope<never> {
   if (status === 404) return failed("not_found", "Meute does not know that run or selection.");
   if (status === 409) return failed("invalid_input", "Meute refused the request for a reason this plugin does not recognise.");
   if (status === 400) return failed("invalid_input", "Meute rejected the request as malformed.");
-  return failed("unavailable", `Meute's managed service is unavailable. Try again. ${TRY_AGAIN}`);
+  return failed("unavailable", `Meute's managed service is unavailable. ${again}`);
 }
 
 export async function connection(root: string): Promise<Envelope<Connection>> {
@@ -113,6 +113,7 @@ export function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
   data?: Readonly<Record<string, unknown>>, maxResponse = MAX_RESPONSE): Promise<Envelope<T>> {
   return new Promise((resolve) => {
     const body = data === undefined ? undefined : JSON.stringify(data);
+    const again = body === undefined ? "Try again." : TRY_AGAIN; // a read carries no key
     const req = request({
       socketPath: config.socketPath, path: "/api/v1/managed/" + path,
       method: body === undefined ? "GET" : "POST", agent: false,
@@ -125,14 +126,14 @@ export function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
       },
     });
     const deadline = setTimeout(() => {
-      resolve(failed("timeout", `Meute did not answer in time. Try again. ${TRY_AGAIN}`));
+      resolve(failed("timeout", `Meute did not answer in time. ${again}`));
       req.destroy();
     }, 22_000);
     const settle = (outcome: Envelope<T>) => {
       clearTimeout(deadline);
       resolve(outcome);
     };
-    const unavailable = () => settle(failed("unavailable", `Meute's managed service did not answer. Try again. ${TRY_AGAIN}`));
+    const unavailable = () => settle(failed("unavailable", `Meute's managed service did not answer. ${again}`));
     req.once("error", unavailable);
     req.once("response", (response) => {
       response.on("error", unavailable);
@@ -149,7 +150,7 @@ export function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
         if (size > cap) {
           over = true;
           // A refusal with an oversized body is still a refusal: map it by status alone.
-          settle(ok ? failed("too_large", "Meute managed response is too large") : refusal(status, ""));
+          settle(ok ? failed("too_large", "Meute managed response is too large") : refusal(status, "", again));
           response.destroy();
           return;
         }
@@ -158,7 +159,7 @@ export function api<T>(config: Connection, path: string, schema: z.ZodType<T>,
       response.once("end", () => {
         if (over) return;
         const text = Buffer.concat(chunks).toString("utf8");
-        if (!ok) return settle(refusal(status, text));
+        if (!ok) return settle(refusal(status, text, again));
         try {
           const result = schema.safeParse(JSON.parse(text));
           settle(result.success ? success(result.data) : failed("malformed", "Invalid managed run response"));

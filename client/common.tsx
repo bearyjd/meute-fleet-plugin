@@ -50,13 +50,15 @@ export function Card({ theme, title, children }: Props & { title?: string; child
   );
 }
 
+/** `selected` is left out for a chip that only does something: it has no on or off to announce. */
 export function Chip({
   theme, label, selected, onPress,
-}: Props & { label: string; selected: boolean; onPress(): void }) {
+}: Props & { label: string; selected?: boolean; onPress(): void }) {
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ selected }}
+      aria-pressed={selected} // react-native-web ignores accessibilityState, and aria-selected is not valid on a button
       accessibilityLabel={label}
       onPress={onPress}
       style={{

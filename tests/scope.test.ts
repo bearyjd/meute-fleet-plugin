@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { readScope, reviewRepo, setScope } from "../server/scope";
 import { repoReviewRpc, scopeSetRpc } from "../shared/contracts";
-import { everyText, fitScope, githubName, projectScope, runsNeeded, type ScopeCapacity, scopeRequest, type ScopeRow } from "../shared/scope";
+import { everyText, filterRepos, fitScope, githubName, projectScope, runsNeeded, type ScopeCapacity, scopeRequest, type ScopeRow } from "../shared/scope";
 import { makeSandbox } from "./helpers";
 
 const TOKEN = "A".repeat(43);
@@ -163,6 +163,17 @@ describe("scope rules", () => {
     expect(scopeRequest(rows, picks, new Map([["gh:x/d", " hi "]]))).toEqual({
       enable: ["b"], disable: ["a"], add: [{ id: "gh:x/d", spec: "hi" }], missing: null, count: 3,
     });
+  });
+
+  it("finds a repo by words, or by its GitHub name or URL in any case", () => {
+    const listed = [row({ id: "1", name: "one", github: "Octo/One" }), row({ id: "2", name: "one-more", github: "octo/one-more", state: "off", description: "Second thing" }),
+      row({ id: "3", name: "local" })];
+    const found = (query: string, filter: "all" | "off" = "all") => filterRepos(listed, filter, query).map((r) => r.id);
+    expect(["https://github.com/octo/one", " https://github.com/OCTO/ONE.git ", "https://github.com/Octo/One/"].map((query) => found(query)))
+      .toEqual([["1"], ["1"], ["1"]]);
+    expect(found("https://github.com/octo/on")).toEqual([]);
+    expect(found("https://github.com/octo/one", "off")).toEqual([]);
+    expect([found("octo/one"), found("octo/on"), found("thing one"), found("one"), found("")]).toEqual([["1", "2"], ["1", "2"], ["2"], ["1", "2"], ["3", "1", "2"]]);
   });
 
   it("reads a GitHub name or URL only", () => {
