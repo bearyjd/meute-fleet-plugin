@@ -50,6 +50,10 @@ file was reconstructed from `git log` and the merged pull requests only.
 - The finding screen says how Meute settled a finding whose state is still new, and no longer offers to promote it. "Promote to
   ticket…" also goes away as soon as a decision is recorded, not only after Reload.
 - A section button pressed on the finding screen counts as leaving, like "Back to inbox": a Confirm in the same instant sends nothing.
+- An answer to a decision or a promotion can no longer be closed by a Cancel, or sent over by a second Confirm, pressed before the
+  answer was shown.
+- A vertical tab, form feed or next line character in Meute's text becomes a space. It was dropped, which could join a host path to
+  the word before it and so keep it from being hidden.
 - The inbox filters "New" and "Open" leave out a finding that Meute has settled although its state is still new: dismissed in an
   earlier report, gone or superseded. Its row says so instead of "new", and it stays under "All". This follows `meute findings --new`.
 - A terminal title sequence in a report that does not end on its own line no longer hides the lines after it, and a very long run

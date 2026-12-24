@@ -8,6 +8,8 @@ export const LIST_POLL_MS = 30_000; // findings and roadmap
 export const HEALTH_POLL_MS = 60_000; // meute health calls systemctl
 /** After this long a failed plan is history, which the Roadmap section still shows. */
 const FAILED_PLAN_MS = 7 * 24 * 60 * 60_000;
+/** Approved, and for Meute to work on: a stopped roadmap leaves an item in the step it was at. */
+const APPROVED: ReadonlySet<RoadmapItem["state"]> = new Set(["ready", "building", "review", "resolve", "review-2", "publish"]);
 
 /** One source as usePolled returns it. */
 export interface Source<D> {
@@ -40,8 +42,8 @@ const status = (source: Source<unknown>, unavailable: string): TextTone[] => {
 function roadmapNeeds(plan: RoadmapData, now: number): string[] {
   const open = plan.items.filter((item) => item.state !== "delivered" && item.state !== "skipped");
   const requested = plan.plan?.state === "requested" ? plan.plan.repo : null;
-  const approved = plan.items.filter((item) => item.state === "ready").length;
-  const unpulled = plan.sync ? 0 : plan.items.filter((item) => item.needs_pull).length;
+  const approved = plan.items.filter((item) => APPROVED.has(item.state)).length;
+  const unpulled = plan.items.filter((item) => item.needs_pull).length;
   // Meute keeps a plan until the next request, and its repo's set-up problems with it: neither may wait here for ever.
   const setup = plan.setup.filter((entry) => entry.repo === requested || open.some((item) => item.repo === entry.repo));
   const failed = plan.plan?.state === "failed" && !(now - Date.parse(plan.plan.at ?? "") > FAILED_PLAN_MS) ? plan.plan : null;
@@ -53,7 +55,9 @@ function roadmapNeeds(plan: RoadmapData, now: number): string[] {
       ? ["Nothing on the Meute host works through the roadmap yet. Run `meute roadmap install` there once."] : []),
     ...(failed
       ? [`${failed.kind === "discover" ? "New features" : "Plan"} for ${failed.repo} failed: ${failed.message ?? "no reason given"}`] : []),
-    ...(unpulled > 0 ? [`${unpulled} merged, but not in the local base branch on the Meute host yet: pull there`] : []),
+    ...(unpulled > 0 ? [plan.sync // Meute pulls on its own then, so what is still missing is what it could not pull.
+      ? `${unpulled} merged, but Meute could not pull into the local base branch: check the checkout on the Meute host`
+      : `${unpulled} merged, but not in the local base branch on the Meute host yet: pull there`] : []),
   ];
 }
 

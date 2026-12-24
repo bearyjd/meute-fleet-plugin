@@ -203,6 +203,10 @@ describe("Needs you", () => {
       ["the research failed without a reason", roadmap([], plan("failed", "discover", null)), "New features for sample failed: no reason given"],
       ["merged work was not pulled", roadmap(["delivered"], {}, { needs_pull: true }), "1 merged, but not in the local base branch on the Meute host yet: pull there"],
       ["approved items stand still", roadmap(["ready", "ready", "delivered"], { desired: "stopped" }), "2 approved, but the roadmap is stopped"],
+      ["approved items stand still in a step", roadmap(["building", "review", "resolve", "review-2", "publish", "delivered", "skipped"], { desired: "stopped" }),
+        "5 approved, but the roadmap is stopped"],
+      ["Meute could not pull merged work itself", roadmap(["delivered"], { sync: true }, { needs_pull: true }),
+        "1 merged, but Meute could not pull into the local base branch: check the checkout on the Meute host"],
       ["a repo with a requested plan needs setting up", roadmap(["delivered"], { ...plan("requested"), setup: [{ repo: "sample", problems: ["copy the task"] }] }),
         "Set up on the Meute host: copy the task"],
     ])("does not show when %s, and says so", async (_name, answer, text) => {
@@ -219,11 +223,10 @@ describe("Needs you", () => {
       ["no driver is installed and nothing is open", roadmap(["delivered", "skipped"], { installed: false })],
       ["a driver runs without being installed", roadmap(["ready"], { installed: false, driver_running: true })],
       ["a plan is done", roadmap([], plan("done"))],
-      ["the roadmap is paused on purpose", roadmap(["ready"], { desired: "paused" })],
+      ["the roadmap is paused on purpose", roadmap(["ready", "building"], { desired: "paused" })],
       ["the roadmap is stopped with nothing approved", roadmap(["delivered", "skipped"], { desired: "stopped" })],
       ["set-up problems are of a repo with nothing open", roadmap(["delivered"], { ...plan("done"), setup: [{ repo: "sample", problems: ["copy the task"] }] })],
       ["another repo's problems are listed", roadmap(["ready"], { setup: [{ repo: "other", problems: ["copy the task"] }] })],
-      ["Meute pulls merged work itself", roadmap(["delivered"], { sync: true }, { needs_pull: true })],
     ])("still shows when %s", async (_name, answer) => {
       h.answers[ROADMAP] = answer;
       await mount();
@@ -233,7 +236,7 @@ describe("Needs you", () => {
     it("a failed plan is said for a week, or for as long as its time is not known", async () => {
       const failedAt = (at: string | null) => roadmap([], { plan: { ...plan("failed").plan, at } });
       const week = 7 * 24 * 60 * 60_000;
-      for (const [at, said] of [[new Date(Date.now() - week).toISOString(), true], [new Date(Date.now() - week - 1).toISOString(), false], [null, true], ["?", true]] as const) {
+      for (const [at, said] of [[new Date(Date.now() - week).toISOString(), true], [new Date(Date.now() - week - 1).toISOString(), false], [new Date(Date.now() + week).toISOString(), true], [null, true], ["?", true]] as const) {
         h.answers[ROADMAP] = failedAt(at);
         await mount();
         expect([texts().some((text) => text.startsWith("Plan for sample failed")), texts().includes(NOTHING)], String(at)).toEqual([said, !said]);

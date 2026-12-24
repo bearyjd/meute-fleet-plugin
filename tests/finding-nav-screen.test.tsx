@@ -279,6 +279,57 @@ describe("Previous and Next on the finding screen", () => {
       expect(moves()).toEqual(["Previous", "Next"]);
     });
 
+    it.each(["retry", "indeterminate"])("Confirm, the answer %s and Cancel, all before one render, keep the answer and the hold", async (outcome) => {
+      await ready();
+      const [send, cancel] = [handler(confirm), handler("Cancel")];
+      await act(async () => {
+        send();
+        h.sent.at(-1)!.resolve({ ok: true, observedAt: "", data: { outcome, replayed: false, unpicked: false, message: `answer ${outcome}` } });
+        await Promise.resolve(); await Promise.resolve();
+        cancel();
+      });
+      expect(texts()).toContain(`answer ${outcome}`);
+      expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+      await press("Close and reload");
+      expect([moves(), texts().includes(WAIT)]).toEqual([["Previous", "Next"], false]);
+    });
+
+    it("a lost answer before one render stays, whatever else is pressed, and is not sent over", async () => {
+      await ready();
+      const [send, cancel] = [handler(confirm), handler("Cancel")];
+      await act(async () => {
+        send();
+        h.sent.at(-1)!.reject(new Error("lost"));
+        await Promise.resolve(); await Promise.resolve();
+        send(); cancel();
+      });
+      expect(h.sent).toHaveLength(1);
+      expect(texts().join("\n")).toMatch(/may or may not have been (written|recorded)/);
+      expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+    });
+
+    it("Try again, its answer and Close and reload, all before one render, keep the new answer", async () => {
+      await ready();
+      await press(confirm);
+      await reply("retry");
+      const [again, closeIt] = [handler("Try again"), handler("Close and reload")];
+      await act(async () => {
+        again();
+        h.sent.at(-1)!.resolve({ ok: true, observedAt: "", data: { outcome: "indeterminate", replayed: false, unpicked: false, message: "second answer" } });
+        await Promise.resolve(); await Promise.resolve();
+        closeIt();
+      });
+      expect(texts()).toContain("second answer");
+      expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+    });
+
+    it("Cancel and then Confirm before one render closes the card and sends nothing", async () => {
+      await ready();
+      const [cancel, send] = [handler("Cancel"), handler(confirm)];
+      await act(async () => { cancel(); send(); });
+      expect([h.sent.length, labels().includes(confirm), moves()]).toEqual([0, false, ["Previous", "Next"]]);
+    });
+
     it("Close and reload right after Try again does not drop the second request", async () => {
       await ready();
       await press(confirm);

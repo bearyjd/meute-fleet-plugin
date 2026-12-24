@@ -66,6 +66,7 @@ describe("parseFindings (real captured `findings --all --json`)", () => {
     ...["-", "+", "%", "~", "@"].flatMap((before): Array<[string, string]> => [[`${before}/x/b.py`, `${before}<path>`], [`a${before}/x/b.py`, `a${before}/x/b.py`]]),
     ["docs/“x”/a.md", "docs/“x”<path>"],
     // Cleaned first, then redacted.
+    ...["\u000b", "\f", "\u0085"].map((end): [string, string] => [`a${end}/x/b.py:3`, "a <path>:3"]),
     ["\u200b/home/op/a", "<path>"], ["a\u200b /home/op/a", "a <path>"],
     ["a → /home/op/b", "a → <path>"],
     // Where an absolute path ends cannot be told, and a relative path may hold the name of a configured one.
