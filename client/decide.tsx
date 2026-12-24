@@ -11,7 +11,7 @@ import {
 } from "../shared/decisions";
 import { ActionButton, Card, Chip } from "./common";
 import { usePolled } from "./use-polled";
-import { describeThrown, findingStateGroup } from "./viewmodel";
+import { describeThrown, findingStateGroup, findingStatus } from "./viewmodel";
 
 export const newKey = (): string =>
   `fleet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
@@ -98,17 +98,24 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
   if (step.at === "closed") {
     // Only once actions are known to be on: a read-only screen says nothing about them.
     if (state.error && state.data?.decisions) return <Text style={muted}>The finding&apos;s state could not be checked. Reload to try again.</Text>;
-    if (!current || !state.data?.decisions || !finding) return null;
+    if (!current || !finding) return null;
+    // Still new, but Meute has settled it another way: say how. It can still be decided.
+    const status = findingStatus(finding);
+    const settled = finding.state === "new" && status.group !== "new" ? <Text style={muted}>{`State: ${status.label}`}</Text> : null;
+    if (!state.data?.decisions) return settled;
     const group = findingStateGroup(finding.state);
     if (group !== "new" && group !== "open") return <Text style={muted}>{`State: ${finding.state}`}</Text>;
     if (finding.revision === "") {
-      return <Text style={muted}>This Meute version cannot record decisions from here.</Text>;
+      return <>{settled}<Text style={muted}>This Meute version cannot record decisions from here.</Text></>;
     }
     return (
-      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        <ActionButton theme={theme} label="Dismiss…" onPress={() => open("dismiss")} />
-        <ActionButton theme={theme} label="Resolve…" onPress={() => open("resolve")} />
-      </View>
+      <>
+        {settled}
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          <ActionButton theme={theme} label="Dismiss…" onPress={() => open("dismiss")} />
+          <ActionButton theme={theme} label="Resolve…" onPress={() => open("resolve")} />
+        </View>
+      </>
     );
   }
 

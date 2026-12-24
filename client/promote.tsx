@@ -10,7 +10,7 @@ import { isRevision } from "../shared/decisions";
 import type { PromoteRequest } from "../shared/promote";
 import { ActionButton, Card } from "./common";
 import { usePolled } from "./use-polled";
-import { describeThrown } from "./viewmodel";
+import { describeThrown, findingStatus } from "./viewmodel";
 
 type Step =
   | { at: "closed" }
@@ -48,6 +48,8 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: P
   const plain = { color: theme.colors.foreground };
   const row = { flexDirection: "row", gap: 8, flexWrap: "wrap" } as const;
   const current = !loading && !state.resumed && !state.error;
+  // Decided, or settled by Meute another way: nothing to work on.
+  const settled = finding !== undefined && findingStatus(finding).group !== "new";
   const close = () => { if (!busy.current) setStep({ at: "closed" }); };
   const reload = () => { if (busy.current) return; close(); refresh(); onPromoted(); };
 
@@ -78,7 +80,7 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: P
   if (step.at === "closed") {
     // Only once promoting is known to be on and the list is current: a read-only screen says nothing about it.
     if (!current || !state.data?.promote || !finding) return null;
-    if (finding.state !== "new" || !isRevision(finding.revision)) return null;
+    if (settled || !isRevision(finding.revision)) return null;
     const request: PromoteRequest = { id, expectedRevision: finding.revision };
     return (
       <View style={row}>
@@ -96,8 +98,8 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: P
   );
 
   if (step.at === "confirm") {
-    // Turned off, or the finding left the list, before anything was sent: nothing to confirm.
-    if (state.data && (!state.data.promote || !finding)) return null;
+    // Turned off, or the finding was decided or left the list, before anything was sent: nothing to confirm.
+    if (state.data && (!state.data.promote || !finding || settled)) return null;
     return (
       <Card theme={theme} title="Confirm: promote this finding">
         {summary}

@@ -75,8 +75,11 @@ export const RoadmapSchema = z.object({
   desired: z.enum(["running", "paused", "stopped"]),
   installed: z.boolean(), driver_running: z.boolean(), finished: z.boolean(),
   working_on: z.object({ item: itemId.nullable(), state: text, since: text }).nullable(),
+  // Meute brings the local base branch up to date itself after a merge.
+  sync: z.boolean().catch(false),
   wait: text.nullable(),
-  plan: z.object({ kind: z.enum(["plan", "discover"]), repo: text, state: z.enum(["requested", "done", "failed"]), message: text.nullable() }).nullable(),
+  plan: z.object({ kind: z.enum(["plan", "discover"]), repo: text, state: z.enum(["requested", "done", "failed"]), message: text.nullable(),
+    at: text.nullable().catch(null) }).nullable(),
   proposed_rev: rev,
   items: z.array(RoadmapItemSchema).max(MAX_ROADMAP_ITEMS),
   setup: z.array(z.object({ repo: text, problems: z.array(text) })),

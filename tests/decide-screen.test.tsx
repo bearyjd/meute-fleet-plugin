@@ -64,6 +64,15 @@ describe("decision panel", () => {
     expect(text()).toContain(`State: ${state}`);
   });
 
+  it("says how Meute settled a finding that is still new, also when actions are off or Meute is older", async () => {
+    await mount({ verdict: "gone" }, false);
+    expect([text().includes("State: gone"), buttons()]).toEqual([true, []]);
+    await mount({ inherited: "dismissed", revision: "" });
+    expect([text().includes("State: dismissed (seen before)"), text().includes("cannot record decisions")]).toEqual([true, true]);
+    await mount({ verdict: "changed" });
+    expect([text().includes("State:"), buttons()]).toEqual([false, ["Dismiss…", "Resolve…"]]);
+  });
+
   it("explains an older Meute instead of offering actions", async () => {
     await mount({ revision: "" });
     expect(buttons()).toEqual([]);

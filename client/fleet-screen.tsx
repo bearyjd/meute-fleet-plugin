@@ -1,6 +1,6 @@
 import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Chip } from "./common";
 import { correctFleetOnTop, FleetHostContext, FleetOpenContext, openIdOf } from "./screen-cover";
@@ -37,6 +37,12 @@ export function FleetScreen(props: PluginScreenProps) {
   const [order, setOrder] = useState<readonly string[]>([]);
   // Held here, not in Inbox: Inbox unmounts while a finding is open.
   const [filters, setFilters] = useState(DEFAULT_INBOX_FILTERS);
+  // Tells an open finding that a chip leaves it, before that is rendered: a Confirm pressed after it must send nothing.
+  const leaving = useRef<(() => void) | null>(null);
+  const goTo = (next: Section) => {
+    if (next !== "finding") leaving.current?.();
+    setSection(next);
+  };
   const compact = layout.compact;
   const hostId = props.host?.id ?? null;
   const openId = openIdOf(props.params);
@@ -53,7 +59,7 @@ export function FleetScreen(props: PluginScreenProps) {
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {SECTIONS.map((entry) => (
-            <Chip key={entry.id} theme={theme} label={entry.label} selected={section === entry.id} onPress={() => setSection(entry.id)} />
+            <Chip key={entry.id} theme={theme} label={entry.label} selected={section === entry.id} onPress={() => goTo(entry.id)} />
           ))}
         </View>
       </View>
@@ -65,7 +71,7 @@ export function FleetScreen(props: PluginScreenProps) {
         ) : null}
         {section === "finding" ? (
           <FindingDetail theme={theme} compact={compact} id={selected} onBack={() => setSection("inbox")}
-            list={{ order, onGo: setSelected }} />
+            list={{ order, onGo: setSelected }} leaving={leaving} />
         ) : null}
         {section === "repos" ? <Repos theme={theme} compact={compact} /> : null}
         {section === "readiness" ? <Readiness theme={theme} compact={compact} /> : null}

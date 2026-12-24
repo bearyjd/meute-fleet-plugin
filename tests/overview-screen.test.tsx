@@ -45,7 +45,7 @@ const findings = (rows: Array<[state: string, severity: string, settled?: object
   })),
 });
 const roadmap = (states: string[], over: object = {}, item: object = {}) => ok({
-  desired: "stopped", installed: true, driver_running: false, finished: false, working_on: null, wait: null, plan: null,
+  desired: "running", installed: true, driver_running: false, finished: false, working_on: null, wait: null, plan: null,
   proposed_rev: "0".repeat(16), setup: [], repos: [], allowed: false,
   items: states.map((state, i) => ({
     id: `R-${i + 1}`, repo: "sample", title: `Item ${i + 1}`, spec: "s", after: [], waits_for: [], state, reason: null, branch: null,
@@ -192,7 +192,7 @@ describe("Needs you", () => {
       expect(texts()).not.toContain(NOTHING);
     });
 
-    const plan = (state: string, kind = "plan", message: string | null = "the plan has no item list") => ({ plan: { kind, repo: "sample", state, message } });
+    const plan = (state: string, kind = "plan", message: string | null = "the plan has no item list") => ({ plan: { kind, repo: "sample", state, message, at: new Date(2026, 11, 24, 8, 0).toISOString() } });
     const NO_DRIVER = "Nothing on the Meute host works through the roadmap yet. Run `meute roadmap install` there once.";
     it.each<[string, unknown, string]>([
       ["a repo needs setting up", roadmap(["ready"], { setup: [{ repo: "sample", problems: ["add roadmap-build to the tasks of sample"] }] }),
@@ -202,6 +202,9 @@ describe("Needs you", () => {
       ["a plan failed", roadmap([], plan("failed")), "Plan for sample failed: the plan has no item list"],
       ["the research failed without a reason", roadmap([], plan("failed", "discover", null)), "New features for sample failed: no reason given"],
       ["merged work was not pulled", roadmap(["delivered"], {}, { needs_pull: true }), "1 merged, but not in the local base branch on the Meute host yet: pull there"],
+      ["approved items stand still", roadmap(["ready", "ready", "delivered"], { desired: "stopped" }), "2 approved, but the roadmap is stopped"],
+      ["a repo with a requested plan needs setting up", roadmap(["delivered"], { ...plan("requested"), setup: [{ repo: "sample", problems: ["copy the task"] }] }),
+        "Set up on the Meute host: copy the task"],
     ])("does not show when %s, and says so", async (_name, answer, text) => {
       h.answers[ROADMAP] = answer;
       await mount();
@@ -216,10 +219,27 @@ describe("Needs you", () => {
       ["no driver is installed and nothing is open", roadmap(["delivered", "skipped"], { installed: false })],
       ["a driver runs without being installed", roadmap(["ready"], { installed: false, driver_running: true })],
       ["a plan is done", roadmap([], plan("done"))],
+      ["the roadmap is paused on purpose", roadmap(["ready"], { desired: "paused" })],
+      ["the roadmap is stopped with nothing approved", roadmap(["delivered", "skipped"], { desired: "stopped" })],
+      ["set-up problems are of a repo with nothing open", roadmap(["delivered"], { ...plan("done"), setup: [{ repo: "sample", problems: ["copy the task"] }] })],
+      ["another repo's problems are listed", roadmap(["ready"], { setup: [{ repo: "other", problems: ["copy the task"] }] })],
+      ["Meute pulls merged work itself", roadmap(["delivered"], { sync: true }, { needs_pull: true })],
     ])("still shows when %s", async (_name, answer) => {
       h.answers[ROADMAP] = answer;
       await mount();
       expect(texts()).toContain(NOTHING);
+    });
+
+    it("a failed plan is said for a week, or for as long as its time is not known", async () => {
+      const failedAt = (at: string | null) => roadmap([], { plan: { ...plan("failed").plan, at } });
+      const week = 7 * 24 * 60 * 60_000;
+      for (const [at, said] of [[new Date(Date.now() - week).toISOString(), true], [new Date(Date.now() - week - 1).toISOString(), false], [null, true], ["?", true]] as const) {
+        h.answers[ROADMAP] = failedAt(at);
+        await mount();
+        expect([texts().some((text) => text.startsWith("Plan for sample failed")), texts().includes(NOTHING)], String(at)).toEqual([said, !said]);
+        await act(async () => root!.unmount());
+      }
+      root = undefined;
     });
 
     it("still shows when Meute settled every new finding, and the inbox agrees", async () => {

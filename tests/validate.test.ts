@@ -48,6 +48,9 @@ describe("text safety", () => {
   });
   it("removes a title sequence, but never the lines after one that has no end on its line", () => {
     expect(sanitizeText("a\u001b]0;title\u0007b\u001b]0;title\u001b\\c")).toBe("abc");
+    for (const end of ["\u000b", "\f", "\u0085", "\u2028", "\u2029"]) {
+      expect(sanitizeText(`a\u001b]0;x${end}kept\u0007b`).replace(/[\u2028\u2029]/, "")).toBe("a0;xkeptb");
+    }
     for (const end of ["\n", "\r\n", "\r"]) {
       expect(sanitizeText(`a\u001b]0;x${end}### [CRITICAL] kept${end}\u0007b`)).toBe("a0;x\n### [CRITICAL] kept\nb");
     }

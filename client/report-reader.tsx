@@ -11,7 +11,7 @@ import { describeThrown } from "./viewmodel";
 
 export const READ_REPORT = "Read the whole report";
 
-/** `reloadToken`: a new value reads the open page again. */
+/** `reloadToken`: a new value reads the open page again, or the first one if it could not be read. */
 export function ReportReader({ theme, id, reloadToken = 0 }: { theme: PluginTheme; id: string; reloadToken?: number }) {
   const call = useRpc(getReportRpc);
   const [shown, setShown] = useState<ReportPage | null>(null);
@@ -60,7 +60,7 @@ export function ReportReader({ theme, id, reloadToken = 0 }: { theme: PluginThem
   // An answer still on its way may be older than the press on Reload, so it is dropped.
   const again = useRef(() => undefined as void);
   again.current = () => {
-    if (shown === null && waiting.current === null) return;
+    if (shown === null && waiting.current === null && error === null) return;
     waiting.current = null;
     void open(shown?.page ?? 1);
   };
