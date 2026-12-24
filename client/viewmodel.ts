@@ -404,7 +404,7 @@ function queueView(queue: RunStatusData["queue"]): QueueView {
   return {
     text: `${size} queued${note}`,
     tone: size > 0 ? "warning" : "muted",
-    names: names.map((name) => name.replace(/\s+/g, " ")), // untrusted, and the server keeps line breaks
+    names: names.map((name) => name.replace(/[\r\n\u2028\u2029]/g, " ")), // untrusted, and the server keeps line breaks
     more: unnamed > 0 ? `and ${unnamed} more` : null,
   };
 }

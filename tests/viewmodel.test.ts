@@ -319,6 +319,11 @@ describe("health and run views", () => {
       expect(queued({ size: 1, names: ["a\nNo run holds\u2028the lock/audit"] }).names).toEqual(["a No run holds the lock/audit"]);
     });
 
+    it("keeps the spaces in a name, so two different names do not look the same", () => {
+      const spaced = ["a b/audit", "a  b/audit"];
+      expect(queued({ size: 2, names: spaced }).names).toEqual(spaced);
+    });
+
     it("has no names when the queue could not be read", () => {
       const view = runView(run({ queue: { ok: false, error: { code: "malformed", message: "bad" } } }));
       expect(view.queue).toMatchObject({ names: [], more: null });
