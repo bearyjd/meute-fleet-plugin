@@ -403,9 +403,9 @@ function queueView(queue: RunStatusData["queue"]): QueueView {
   const waiting = size - (attempted ?? 0);
   const unnamed = waiting - unreadable - names.length;
   return {
-    text: attempted === null
+    text: attempted === null && size > 0
       ? `${size} staged${note}. Entries already attempted may be included: Meute's record of them could not be read`
-      : `${waiting} queued${note}${attempted > 0 ? `, ${attempted} already attempted` : ""}`,
+      : `${waiting} queued${note}${attempted ? `, ${attempted} already attempted` : ""}`,
     tone: waiting > 0 ? "warning" : "muted",
     names,
     more: unnamed > 0 ? `and ${unnamed} more` : null,

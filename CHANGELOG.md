@@ -46,7 +46,7 @@ file was reconstructed from `git log` and the merged pull requests only.
   listed last. It is the age of the report, not of the problem. Tested in tests only, not in a real Paseo.
 - The run status card names what is in the staged plan queue (`repo/task`), not only how many: the first 20 in file order, then
   "and N more". Entries Meute has already attempted (`state/plan-complete`, a file the plugin did not read before) are no longer counted
-  as queued but on their own; if that record cannot be read, all are listed and the card says so. Unreadable entries (one with a blank name included) stay in their own count, and a host path in a name is replaced by `<path>`. It is what is staged, not what Meute runs next or when. Tested in tests only, not in a real Paseo.
+  as queued but on their own; if that record cannot be read, they are counted and named with the rest and the card says so. Unreadable entries (one with a blank name included) stay in their own count, and a host path in a name is replaced by `<path>`. It is what is staged, not what Meute runs next or when. Tested in tests only, not in a real Paseo.
 - A Command Center item "Meute Fleet: open" that opens the Fleet screen. Choosing it while Fleet is on top stacks a second Fleet screen; the covered one stops
   polling only while the plugin's sidebar item is mounted, so not with a phone's drawer closed. Checked in a browser on Paseo 0.22.1, where
   the New workspace page lists neither this item nor "open settings".

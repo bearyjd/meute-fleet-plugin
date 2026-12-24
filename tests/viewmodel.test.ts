@@ -4,7 +4,7 @@ import {
   reducePoll, reportAge, reportDate, repoOptions, runView, severityRank, sortFindings, sortOldestFirst, STALE_DROP_MS,
   staleLabel, unavailableView, type Filters,
 } from "../client/viewmodel";
-import type { Finding, ReadinessData, RunStatusData } from "../shared/contracts";
+import { RunStatusDataSchema, type Finding, type ReadinessData, type RunStatusData } from "../shared/contracts";
 
 const f = (over: Partial<Finding>): Finding => ({
   id: "r/a#1", report: "r/a", n: 1, repo: "r", severity: "LOW", title: "t", location: "", state: "new",
@@ -315,6 +315,7 @@ describe("health and run views", () => {
       ["all attempted", { size: 2, attempted: 2 }, "0 queued, 2 already attempted", [], null],
       ["no record of what was attempted", { size: 3, names: ["a/b"], unreadable: 1, attempted: null },
         "3 staged (1 unreadable). Entries already attempted may be included: Meute's record of them could not be read", ["a/b"], "and 1 more"],
+      ["an empty queue and no record", { attempted: null }, "0 queued", [], null],
       ["nothing readable", { size: 2, unreadable: 2 }, "2 queued (2 unreadable)", [], null],
     ])("%s", (_name, data, text, shown, more) => {
       expect(queued(data)).toMatchObject({ text, names: shown, more });
@@ -323,6 +324,13 @@ describe("health and run views", () => {
     it("keeps the spaces in a name, so two different names do not look the same", () => {
       const spaced = ["a b/audit", "a  b/audit"];
       expect(queued({ size: 2, names: spaced }).names).toEqual(spaced);
+    });
+
+    it("an older server's answer, without a count of attempted entries, reads as not known", () => {
+      const queue = { ok: true, data: { present: true, size: 1, names: ["a/b"], unreadable: 0 } };
+      const answer = RunStatusDataSchema.parse({ ...run({}), queue });
+      expect(answer.queue).toMatchObject({ ok: true, data: { attempted: null } });
+      expect(runView(answer).queue.text).toContain("may be included");
     });
 
     it("is a plain fact, not a warning, once everything was attempted", () => {
