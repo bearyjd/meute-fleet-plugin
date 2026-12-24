@@ -58,7 +58,9 @@ describe("parseFindings (real captured `findings --all --json`)", () => {
     ["octo/widgets#12 (issue), https://github.com/octo/widgets/issues/12", "octo/widgets#12 (issue), https://github.com/octo/widgets/issues/12"],
     ["https://h.example:8080/x, /home/op/a.py:3", "https://h.example:8080/x, <path>:3"], ["https://h.example/?f=/home/op/a", "https://h.example/?f=<path>"],
     ["file:///home/op/a.py:3", "file:<path>:3"], ["https:///home/op/a", "https:<path>"], ["//home/op/a", "<path>"], ["-/home/op/a", "-<path>"],
-    ["(/home/op/a.py:3)", "(<path>:3"], ["see:/home/op/a", "see:<path>"], ["a → /home/op/b", "a → <path>"],
+    ["(/home/op/a.py:3)", "(<path>:3"], ["see:/home/op/a", "see:<path>"], ["HTTPS://github.com/o/r/issues/1", "HTTPS://github.com/o/r/issues/1"],
+    ...["“", "‘", "«", "• ", "•", "：", "（", "a -> ", "a->"].map((before): [string, string] => [`${before}/home/op/a.py:3`, `${before}<path>:3`]),
+    ["\u200b/home/op/a", "<path>"], ["a\u200b /home/op/a", "a <path>"], // cleaned first, then redacted ["a → /home/op/b", "a → <path>"],
     // Where an absolute path ends cannot be told, and a relative path may hold the name of a configured one.
     ["/home/op/run:42 notes/src/db.py:7", "<path>"], [`infra${ROOT}/a.py:1`, `infra${ROOT}/a.py:1`],
   ])("replaces an absolute path in a location and keeps a relative one: %j", (location, shown) => {

@@ -40,8 +40,8 @@ interface Props {
   /** The screen's Reload button: each change fetches the list again. */
   reloadToken?: number;
   onDecided(): void;
-  /** True while a request is being sent or has no definite answer yet. */
-  onPending?(pending: boolean): void;
+  /** True while a request is being sent or has no definite answer yet. Answers false once the finding was left: do not send. */
+  onPending?(pending: boolean): boolean;
 }
 
 const unanswered = (result: DecisionResult) => result.outcome === "retry" || result.outcome === "indeterminate";
@@ -73,8 +73,9 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
 
   const submit = async (request: DecisionRequest) => {
     if (busy.current) return; // a double press must not send twice
+    // Now, not after the next render: a quick press on Next must not drop this request, nor one after it send anything.
+    if (onPending?.(true) === false) return;
     busy.current = true;
-    onPending?.(true); // now, not after the next render: a quick press on Next must not drop this request
     setStep({ at: "sending", request });
     let result: DecisionResult;
     try {

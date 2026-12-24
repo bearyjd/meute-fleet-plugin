@@ -45,20 +45,28 @@ function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: 
   const [reloads, setReloads] = useState(0);
   const reload = () => { refresh(); setReloads((count) => count + 1); };
   // Moving on unmounts the panels, and with them the request key of an unanswered decision.
-  // The ref is what counts: a press can come before the buttons are gone.
+  // The refs are what counts: a press can come before the last one was rendered.
   const pending = useRef({ decide: false, promote: false });
+  const left = useRef(false);
   const [held, setHeld] = useState(false);
   const hold = useCallback((part: "decide" | "promote", on: boolean) => {
+    if (left.current) return false;
     pending.current[part] = on;
     setHeld(pending.current.decide || pending.current.promote);
+    return true;
   }, []);
   const holdDecide = useCallback((on: boolean) => hold("decide", on), [hold]);
   const holdPromote = useCallback((on: boolean) => hold("promote", on), [hold]);
-  const go = (next: string) => { if (!pending.current.decide && !pending.current.promote) list?.onGo(next); };
+  const go = (next: string) => {
+    if (pending.current.decide || pending.current.promote) return;
+    left.current = next !== id;
+    list?.onGo(next);
+  };
+  const back = () => { left.current = true; onBack(); };
   return (
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        <ActionButton theme={theme} label="Back to inbox" onPress={onBack} />
+        <ActionButton theme={theme} label="Back to inbox" onPress={back} />
         <ActionButton theme={theme} label="Reload" onPress={reload} />
       </View>
       {list ? <Neighbours theme={theme} id={id} list={{ order: list.order, onGo: go }} held={held} /> : null}

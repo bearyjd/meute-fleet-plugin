@@ -191,6 +191,20 @@ describe("Previous and Next on the finding screen", () => {
       expect(moves()).toEqual(["Previous", "Next"]);
     });
 
+    it.each(["Next", "Previous", "Back to inbox"])("%s, then Confirm, leaves and sends nothing", async (leave) => {
+      await ready();
+      const [go, send] = [handler(leave), handler(confirm)];
+      await act(async () => { go(); send(); });
+      expect(h.sent).toEqual([]);
+      expect(texts()).not.toContain(`body of ${SECOND}`);
+      expect(texts()).not.toContain(WAIT);
+      if (leave === "Back to inbox") await openRow(SECOND); else await press(leave === "Next" ? "Previous" : "Next");
+      expectOn(SECOND, "2 of 3", ["Previous", "Next"]);
+      for (const label of steps) await press(label); // nothing was sent, so it can still be done
+      await press(confirm);
+      expect(h.sent).toHaveLength(1);
+    });
+
     it("an answer that comes before the sending state was shown does not hold the buttons", async () => {
       await ready();
       const send = handler(confirm);
@@ -231,6 +245,19 @@ describe("Previous and Next on the finding screen", () => {
     await send();
     await reply("stale");
     expect(moves()).toEqual(["Previous", "Next"]);
+  });
+
+  it("wait until both a decision and a promotion are answered", async () => {
+    await open(SECOND);
+    await sendDismiss();
+    await sendPromote();
+    expect(h.sent).toHaveLength(2);
+    const answer = (index: number) => act(async () =>
+      h.sent[index]!.resolve({ ok: true, observedAt: "", data: { outcome: "stale", replayed: false, unpicked: false, message: "answer stale" } }));
+    await answer(0);
+    expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+    await answer(1);
+    expect([moves(), texts().includes(WAIT)]).toEqual([["Previous", "Next"], false]);
   });
 
   it("Back to inbox still works while a decision is unanswered, and the next finding opened is not held", async () => {

@@ -659,9 +659,9 @@ MUTANTS = [
     ("inbox: search depends on case", "client/viewmodel.ts", ".map((field) => foldCase(field))", ""),
     ("inbox: search misses a final sigma", "client/viewmodel.ts", "value.toLowerCase().replace(/ς/g, \"σ\")", "value.toLowerCase()"),
     ("inbox: search text alone cannot be cleared", "client/inbox.tsx", "|| filters.text !== DEFAULT_INBOX_FILTERS.text", ""),
-    ("finding nav: a quick press drops a request", "client/finding-detail.tsx", "if (!pending.current.decide && !pending.current.promote) list", "list"),
-    ("finding nav: a decision is reported late", "client/decide.tsx", "    onPending?.(true); //", "    //"),
-    ("finding nav: a promotion is reported late", "client/promote.tsx", "    onPending?.(true); //", "    //"),
+    ("finding nav: a quick press drops a request", "client/finding-detail.tsx", "if (pending.current.decide || pending.current.promote) return;", ""),
+    ("finding nav: a decision is reported late", "client/decide.tsx", "if (onPending?.(true) === false) return;", ""),
+    ("finding nav: a promotion is reported late", "client/promote.tsx", "if (onPending?.(true) === false) return;", ""),
     ("inbox: absolute path in a location shown", "server/parsers.ts", "redactLocation(clean(item.location, 300))", "clean(item.location, 300)"),
     ("inbox: text after an absolute path shown", "server/parsers.ts", "<path>${line}`", "<path>${line}${rest.split(\" \")[1] ?? \"\"}`"),
     ("inbox: any address shown as a pull request", "client/inbox.tsx", "isGithubPullUrl(finding.pr) ?", "finding.pr ?"),
@@ -670,6 +670,12 @@ MUTANTS = [
     ("finding nav: Cancel drops a sent decision", "client/decide.tsx", "const close = () => { if (busy.current) return; ", "const close = () => { "),
     ("finding nav: Cancel drops a sent promotion", "client/promote.tsx", "if (!busy.current) setStep({ at: \"closed\" });", "setStep({ at: \"closed\" });"),
     ("inbox: web address in a location redacted", "server/parsers.ts", "https?:\\/\\/(?=[^\\s/])|", ""),
+    ("finding nav: a decision sent after leaving", "client/decide.tsx", "if (onPending?.(true) === false) return;", "onPending?.(true);"),
+    ("finding nav: a promotion sent after leaving", "client/promote.tsx", "if (onPending?.(true) === false) return;", "onPending?.(true);"),
+    ("finding nav: leaving with Next not noted", "client/finding-detail.tsx", "left.current = next !== id;", ""),
+    ("finding nav: leaving with Back not noted", "client/finding-detail.tsx", "left.current = true; onBack();", "onBack();"),
+    ("finding nav: one answer releases both", "client/finding-detail.tsx", "    pending.current[part] = on;", "    pending.current = { decide: on, promote: on };"),
+    ("inbox: location redacted before it is cleaned", "server/parsers.ts", "redactLocation(clean(item.location, 300))", "clean(redactLocation(item.location), 300)"),
 ]
 
 

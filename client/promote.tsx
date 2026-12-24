@@ -24,8 +24,8 @@ interface Props {
   /** The screen's Reload button: each change fetches the list again. */
   reloadToken?: number;
   onPromoted(): void;
-  /** True while a request is being sent or has no definite answer yet. */
-  onPending?(pending: boolean): void;
+  /** True while a request is being sent or has no definite answer yet. Answers false once the finding was left: do not send. */
+  onPending?(pending: boolean): boolean;
 }
 
 const unanswered = (result: PromoteResult) => result.outcome === "retry" || result.outcome === "indeterminate";
@@ -53,8 +53,9 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: P
 
   const submit = async (request: PromoteRequest, title: string) => {
     if (busy.current) return; // a double press must not send twice
+    // Now, not after the next render: a quick press on Next must not drop this request, nor one after it send anything.
+    if (onPending?.(true) === false) return;
     busy.current = true;
-    onPending?.(true); // now, not after the next render: a quick press on Next must not drop this request
     setStep({ at: "sending", request, title });
     let result: PromoteResult;
     try {

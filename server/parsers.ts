@@ -36,10 +36,10 @@ const MAX_FINDINGS = 5000;
 
 // A location is a path, not prose, so redactPaths does not fit it: a relative path may hold brackets ("app/[id]/page.tsx")
 // or end a segment in nearly any character ("src/c#/x"), and an absolute one may hold spaces. So a "/" starts an absolute path
-// at the beginning, after a space, an opening bracket or quote, or a separator; elsewhere it is inside a relative one. A web
+// at the beginning, after a space, an opening bracket, a quote or a separator; elsewhere it is inside a relative one. A web
 // address is not a host path. Where an absolute path ends cannot be told: everything from there on is replaced. Its line
 // number is kept, unless there are more numbers and it is not clear whose it is.
-const SLASH = /https?:\/\/(?=[^\s/])|(?<=^[-+%~@]?|[\s([{<"'`,;:=|→–—])\/(?=\S)/gu;
+const SLASH = /https?:\/\/(?=[^\s/])|(?<=^[-+%~@]?|->|[\s([{<"'`,;:=|→–—“”„‘’‚«»‹›•·（［｛【「『，；：｜＝])\/(?=\S)/giu;
 function redactLocation(value: string): string {
   const start = [...value.matchAll(SLASH)].find((match) => match[0] === "/")?.index;
   if (start === undefined) return value;
