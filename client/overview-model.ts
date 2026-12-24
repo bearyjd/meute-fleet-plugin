@@ -2,7 +2,7 @@
 // answer that is missing or not current is never read as "nothing is waiting".
 import type { FindingsData, HealthData } from "../shared/contracts";
 import type { RoadmapData, RoadmapItem } from "../shared/roadmap";
-import { findingStateGroup, freshness, healthDisplay, severityRank, type PollState, type TextTone, type Tone } from "./viewmodel";
+import { findingStatus, freshness, healthDisplay, severityRank, type PollState, type TextTone, type Tone } from "./viewmodel";
 
 export const LIST_POLL_MS = 30_000; // findings and roadmap
 export const HEALTH_POLL_MS = 60_000; // meute health calls systemctl
@@ -15,7 +15,7 @@ export interface Source<D> {
 }
 
 export interface OverviewView {
-  /** Findings and roadmap are both current and complete, and every count is 0. */
+  /** All three answers are current and complete, nothing waits for the operator, and the fleet is healthy. */
   readonly nothingWaiting: boolean;
   readonly findings: TextTone[];
   readonly roadmap: TextTone[];
@@ -34,6 +34,20 @@ const status = (source: Source<unknown>, unavailable: string): TextTone[] => {
   return [{ text: source.loading && source.state.error === undefined ? "Loading…" : unavailable, tone: "muted" }];
 };
 
+/** What else on the roadmap only the operator can put right, as the Roadmap section words it. */
+function roadmapNeeds(plan: RoadmapData): string[] {
+  const open = plan.items.some((item) => item.state !== "delivered" && item.state !== "skipped");
+  const unpulled = plan.items.filter((item) => item.needs_pull).length;
+  return [
+    ...plan.setup.flatMap((entry) => entry.problems).map((problem) => `Set up on the Meute host: ${problem}`),
+    ...(!plan.installed && !plan.driver_running && (open || plan.plan?.state === "requested")
+      ? ["Nothing on the Meute host works through the roadmap yet. Run `meute roadmap install` there once."] : []),
+    ...(plan.plan?.state === "failed"
+      ? [`${plan.plan.kind === "discover" ? "New features" : "Plan"} for ${plan.plan.repo} failed: ${plan.plan.message ?? "no reason given"}`] : []),
+    ...(unpulled > 0 ? [`${unpulled} merged, but not in the local base branch on the Meute host yet: pull there`] : []),
+  ];
+}
+
 export function overviewView(findings: Source<FindingsData>, roadmap: Source<RoadmapData>, health: Source<HealthData>): OverviewView {
   const list = findings.state.data;
   const plan = roadmap.state.data;
@@ -41,16 +55,19 @@ export function overviewView(findings: Source<FindingsData>, roadmap: Source<Roa
   const listStale = isStale(findings, LIST_POLL_MS);
   const planStale = isStale(roadmap, LIST_POLL_MS);
 
-  const fresh = (list?.findings ?? []).filter((finding) => findingStateGroup(finding.state) === "new");
+  const fresh = (list?.findings ?? []).filter((finding) => findingStatus(finding).group === "new");
   const severe = fresh.filter((finding) => severityRank(finding.severity) <= severityRank("HIGH")).length;
   const count = (state: RoadmapItem["state"]) => (plan?.items ?? []).filter((item) => item.state === state).length;
   const [proposed, blocked, merge] = [count("proposed"), count("blocked"), count("merge")];
   const planLine = (n: number, text: string, tone: Tone) => line(`${n} ${text}`, n > 0 ? tone : "muted", planStale);
-  const display = fleet && healthDisplay(fleet, isStale(health, HEALTH_POLL_MS));
+  const needs = plan === undefined ? [] : roadmapNeeds(plan);
+  const healthStale = isStale(health, HEALTH_POLL_MS);
+  const display = fleet && healthDisplay(fleet, healthStale);
 
   return {
     nothingWaiting: list !== undefined && !listStale && list.skipped === 0 && fresh.length === 0
-      && plan !== undefined && !planStale && proposed + blocked + merge === 0,
+      && plan !== undefined && !planStale && proposed + blocked + merge === 0 && needs.length === 0
+      && fleet?.state === "healthy" && !healthStale,
     findings: [...status(findings, "Findings unavailable"), ...(list === undefined ? [] : [
       line(`${fresh.length} new finding${fresh.length === 1 ? "" : "s"}, ${severe} of them CRITICAL or HIGH`,
         severe > 0 ? "danger" : fresh.length > 0 ? "warning" : "muted", listStale),
@@ -61,6 +78,7 @@ export function overviewView(findings: Source<FindingsData>, roadmap: Source<Roa
       planLine(proposed, `${proposed === 1 ? "needs" : "need"} your approval`, "warning"),
       planLine(blocked, "blocked", "danger"),
       planLine(merge, "ready for you to merge", "success"),
+      ...needs.map((text) => line(text, "warning", planStale)),
     ])],
     health: [...status(health, "Health unavailable: treat as unhealthy"), ...(display === undefined ? [] : [
       { text: display.headline, tone: display.tone },

@@ -83,6 +83,11 @@ describe("fleet.report.get", () => {
     expect(pages).toEqual(["### [LOW] f\nred <script>x</script>\nlast\n"]);
   });
 
+  it("shows a finding that stands inside a title sequence without an end on its line", async () => {
+    const pages = await readAll(`${HEAD}\nx\u001b]0;\n### [CRITICAL] hidden\nbad thing\n\u0007y\n`);
+    expect(pages).toEqual([`${HEAD}\nx0;\n### [CRITICAL] hidden\nbad thing\ny\n`]);
+  });
+
   it("shows the sections an excerpt leaves out, and starts no meute", async () => {
     expect((await read("sample/audit-2026-11-20#1", 1)).text).toMatch(/^# Audit\n[\s\S]*## Summary\n\nTwo findings\./);
     expect(box.calls()).toEqual([]);

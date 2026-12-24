@@ -96,7 +96,7 @@ function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: 
       ) : loading ? (
         <Text style={{ color: theme.colors.foregroundMuted }}>Loading…</Text>
       ) : null}
-      {detail ? <ReportReader theme={theme} id={id} /> : null}
+      {detail ? <ReportReader theme={theme} id={id} reloadToken={reloads} /> : null}
     </ScrollView>
   );
 }

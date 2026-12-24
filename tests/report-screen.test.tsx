@@ -180,6 +180,34 @@ describe("Read the whole report", () => {
     expect([has("could not be read"), has("one page 2")]).toEqual([false, true]);
   });
 
+  it("Reload reads the open page again, says when the report changed, and reads nothing for a closed one", async () => {
+    await mount();
+    await press("Reload");
+    expect(h.asked).toEqual([]);
+    await press(OPEN);
+    await press("Next page");
+    await press("Reload");
+    expect([h.asked, has(CHANGED), has("one page 2")]).toEqual([[1, 2, 2], false, true]);
+    h.answer = report("two");
+    await press("Reload");
+    expect([h.asked, has(CHANGED), has("two page 1")]).toEqual([[1, 2, 2, 2, 1], true, true]);
+    await press("Close report");
+    await press("Reload");
+    expect([h.asked.length, offered()]).toEqual([5, [OPEN]]);
+  });
+
+  it("Reload drops an answer still on its way: it may be older", async () => {
+    await mount();
+    let resolve: (value: unknown) => void = () => undefined;
+    h.answer = () => new Promise((done) => { resolve = done; });
+    await press(OPEN);
+    const old = resolve;
+    h.answer = report("two");
+    await press("Reload");
+    await act(async () => old(ok(1, 3, "one")));
+    expect([h.asked, has("two page 1"), has("one page 1"), has("Loading")]).toEqual([[1, 1], true, false, false]);
+  });
+
   it("offers the button again when the first page fails", async () => {
     h.answer = () => failed("too_large", "File is too large");
     await mount();

@@ -38,19 +38,20 @@ const NOTHING = "Nothing is waiting for you";
 const HANGS = new Promise(() => undefined);
 const FAILED = { ok: false, observedAt: "", error: { code: "command_failed", message: "meute failed" } };
 const ok = (data: unknown) => ({ ok: true, observedAt: "", data });
-const findings = (rows: Array<[state: string, severity: string]>, skipped = 0) => ok({
+const findings = (rows: Array<[state: string, severity: string, settled?: object]>, skipped = 0) => ok({
   skipped, decisions: false, promote: false,
-  findings: rows.map(([state, severity], i) => ({
-    id: `repo${i}/r#1`, report: `repo${i}/r`, n: 1, repo: `repo${i}`, severity, title: `T${i}`, location: "", state, inherited: "", verdict: "", pr: "",
+  findings: rows.map(([state, severity, settled], i) => ({
+    id: `repo${i}/r#1`, report: `repo${i}/r`, n: 1, repo: `repo${i}`, severity, title: `T${i}`, location: "", state, inherited: "", verdict: "", pr: "", ...settled,
   })),
 });
-const roadmap = (states: string[]) => ok({
+const roadmap = (states: string[], over: object = {}, item: object = {}) => ok({
   desired: "stopped", installed: true, driver_running: false, finished: false, working_on: null, wait: null, plan: null,
   proposed_rev: "0".repeat(16), setup: [], repos: [], allowed: false,
   items: states.map((state, i) => ({
     id: `R-${i + 1}`, repo: "sample", title: `Item ${i + 1}`, spec: "s", after: [], waits_for: [], state, reason: null, branch: null,
-    pr_url: null, checks: null, needs_pull: false, rev: "0".repeat(16), actions: [], updated: "",
+    pr_url: null, checks: null, needs_pull: false, rev: "0".repeat(16), actions: [], updated: "", ...item,
   })),
+  ...over,
 });
 const health = (state: string, problems: string[] = []) => ok({ state, problems });
 
@@ -165,8 +166,8 @@ describe("Needs you", () => {
   });
 
   describe(NOTHING, () => {
-    it("shows for current, complete, all-zero answers, also when health failed", async () => {
-      h.answers[HEALTH] = FAILED;
+    it("shows for current, complete, all-zero answers from a healthy fleet", async () => {
+      h.answers[ROADMAP] = roadmap(["ready", "delivered", "skipped"]);
       await mount();
       expect(shown()).toContainEqual({ text: NOTHING, color: "SUCCESS" });
     });
@@ -181,22 +182,72 @@ describe("Needs you", () => {
       ["an item needs approval", { [ROADMAP]: roadmap(["proposed"]) }],
       ["an item is blocked", { [ROADMAP]: roadmap(["blocked"]) }],
       ["an item is ready to merge", { [ROADMAP]: roadmap(["merge"]) }],
+      ["the fleet is unhealthy", { [HEALTH]: health("unhealthy", ["timer never fired"]) }],
+      ["health is unknown", { [HEALTH]: health("unknown") }],
+      ["health failed", { [HEALTH]: FAILED }],
+      ["health has not answered", { [HEALTH]: HANGS }],
     ])("does not show when %s", async (_name, answers) => {
       Object.assign(h.answers, answers);
       await mount();
       expect(texts()).not.toContain(NOTHING);
     });
 
+    const plan = (state: string, kind = "plan", message: string | null = "the plan has no item list") => ({ plan: { kind, repo: "sample", state, message } });
+    const NO_DRIVER = "Nothing on the Meute host works through the roadmap yet. Run `meute roadmap install` there once.";
+    it.each<[string, unknown, string]>([
+      ["a repo needs setting up", roadmap(["ready"], { setup: [{ repo: "sample", problems: ["add roadmap-build to the tasks of sample"] }] }),
+        "Set up on the Meute host: add roadmap-build to the tasks of sample"],
+      ["no driver is installed for an open item", roadmap(["ready"], { installed: false }), NO_DRIVER],
+      ["no driver is installed for a requested plan", roadmap([], { installed: false, ...plan("requested") }), NO_DRIVER],
+      ["a plan failed", roadmap([], plan("failed")), "Plan for sample failed: the plan has no item list"],
+      ["the research failed without a reason", roadmap([], plan("failed", "discover", null)), "New features for sample failed: no reason given"],
+      ["merged work was not pulled", roadmap(["delivered"], {}, { needs_pull: true }), "1 merged, but not in the local base branch on the Meute host yet: pull there"],
+    ])("does not show when %s, and says so", async (_name, answer, text) => {
+      h.answers[ROADMAP] = answer;
+      await mount();
+      expect(texts()).not.toContain(NOTHING);
+      expect(shown()).toContainEqual({ text, color: "WARNING" });
+      h.answers[ROADMAP] = HANGS;
+      await wait(120_002);
+      expect(shown()).toContainEqual({ text: `Last answer: ${text}, not current`, color: "MUTED" });
+    });
+
+    it.each<[string, unknown]>([
+      ["no driver is installed and nothing is open", roadmap(["delivered", "skipped"], { installed: false })],
+      ["a driver runs without being installed", roadmap(["ready"], { installed: false, driver_running: true })],
+      ["a plan is done", roadmap([], plan("done"))],
+    ])("still shows when %s", async (_name, answer) => {
+      h.answers[ROADMAP] = answer;
+      await mount();
+      expect(texts()).toContain(NOTHING);
+    });
+
+    it("still shows when Meute settled every new finding, and the inbox agrees", async () => {
+      h.answers[FINDINGS] = findings([
+        ["new", "HIGH", { inherited: "dismissed" }], ["new", "CRITICAL", { verdict: "superseded" }], ["new", "LOW", { verdict: "gone" }],
+      ]);
+      await mount();
+      expect(texts()).toEqual(expect.arrayContaining([NOTHING, "0 new findings, 0 of them CRITICAL or HIGH"]));
+      await press("Open Inbox");
+      expect(texts()).toEqual(expect.arrayContaining(["3 of 3 findings", "dismissed (seen before)", "superseded", "gone"]));
+      expect(texts()).not.toContain("new");
+      for (const [chip, count] of [["New", 0], ["Open", 0], ["Dismissed", 1]] as const) {
+        await press(chip);
+        expect(texts(), chip).toContain(`${count} of 3 findings`);
+      }
+    });
+
     it.each<[string, string, unknown, number]>([
       ["findings fail later", FINDINGS, FAILED, 30_001], ["the roadmap fails later", ROADMAP, FAILED, 30_001],
       ["findings go quiet", FINDINGS, HANGS, 60_002], ["the roadmap goes quiet", ROADMAP, HANGS, 60_002],
+      ["health fails later", HEALTH, FAILED, 60_001], ["health goes quiet", HEALTH, HANGS, 120_002],
     ])("goes away when %s", async (_name, source, answer, after) => {
       await mount();
       expect(texts()).toContain(NOTHING);
       h.answers[source] = answer;
       await wait(after);
       expect(texts()).not.toContain(NOTHING);
-      expect(texts().filter((text) => /^Last answer: .*, not current$/.test(text))).toHaveLength(source === FINDINGS ? 1 : 3);
+      expect(texts().filter((text) => /^Last answer: .*, not current$/.test(text))).toHaveLength(source === FINDINGS ? 1 : source === ROADMAP ? 3 : 0);
     });
   });
 

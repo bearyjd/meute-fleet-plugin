@@ -263,6 +263,15 @@ describe("Inbox screen (re-review 07 paseo N12)", () => {
     expect(row.props["accessibilityLabel"]).toBe("HIGH sample/r#1: Bad thing, dismissed, at src/db.py:42");
   });
 
+  it.each([
+    [{ state: "new", inherited: "dismissed" }, ["dismissed (seen before)"]], [{ state: "new", verdict: "superseded" }, ["superseded"]],
+    [{ state: "new", verdict: "changed" }, ["new", "verdict: changed"]],
+  ])("a row says why Meute settled a finding that is still new: %j", async (fields, badges) => {
+    const { row, shown } = await shownRow(fields);
+    expect(shown).toEqual(["sample/r#1", "Bad thing", "HIGH", ...badges]);
+    expect(row.props["accessibilityLabel"]).toBe(`HIGH sample/r#1: Bad thing, ${badges[0]}`);
+  });
+
   it("a row with empty fields adds no text, and its label is unchanged", async () => {
     const { row, shown } = await shownRow({ location: "", verdict: "", pr: "" });
     expect(shown).toEqual(["sample/r#1", "Bad thing", "HIGH", "dismissed"]);

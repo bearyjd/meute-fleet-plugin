@@ -50,8 +50,9 @@ export function isSafePathList(value: unknown): value is string {
   return parts.length > 0 && parts.every((part) => part === "/" || isSafeAbsolutePath(part));
 }
 
+// The text of an OSC sequence (ESC ] ... BEL) ends with its line: one without an end must not take the lines after it along.
 // eslint-disable-next-line no-control-regex
-const ANSI_RE = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
+const ANSI_RE = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b\r\n]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
 // eslint-disable-next-line no-control-regex
 const STRIP_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 

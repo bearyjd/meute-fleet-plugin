@@ -13,8 +13,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 - A read-only **Needs you** section, first in the row and the one the Fleet screen now opens on (it was the inbox): how many findings
   are new and how many of those are CRITICAL or HIGH, how many roadmap items need your approval, are blocked or are ready to merge, and
-  the health headline with its problems, each with a button to its section. A source that failed reads "unavailable", never 0, and "Nothing
-  is waiting for you" needs a current, complete answer from both findings and roadmap. Tested in tests only, not in a real Paseo.
+  the health headline with its problems, each with a button to its section. It also names what
+  else on the roadmap needs you: set-up problems, no driver installed, a failed plan, merged work not pulled. A source that failed reads
+  "unavailable", never 0, and "Nothing is waiting for you" needs a current, complete answer from all three sources and a healthy fleet. Tested in tests only, not in a real Paseo.
 - A **Roadmap** section: what `meute roadmap` is delivering, what waits for you, and, behind the new setting "Allow roadmap
   controls" (`allowRoadmap`, off by default), buttons to have new features researched, to approve, add, retry or skip items and to start, pause or stop the
   work. Each is one allowlisted `meute roadmap` command. Needs a Meute with `meute roadmap`. Not run in a real Paseo.
@@ -37,15 +38,19 @@ file was reconstructed from `git log` and the merged pull requests only.
   newest 20 as before, "Not ok" every run among the 100 whose status is not `ok`, skipped, missing and unknown ones included. It
   always says how many runs were looked at, and a run that was not ok shows its stage. Tested in tests only, not in a real Paseo.
 - "Read the whole report" on the finding screen: the full report below the excerpt as plain text, a page of at most 16 000 characters
-  at a time, without marking it read. If the file changes between pages the screen says so and goes back to page 1. New read-only RPC
+  at a time, without its front matter and without marking it read. Host paths in it are not hidden. If the file changes between pages the screen says so and goes back to page 1. New read-only RPC
   `fleet.report.get`, behind no setting: a paired device can now read whole reports, not only single findings. Tested in tests only, not in a real Paseo.
 - An inbox row says how old its report is ("reported 5 days ago"), and "Oldest first" lists the oldest reports first; "Most
   severe first" stays the default. The choice is kept like the filters, but "Clear filters" does not change it. The date is the
-  one in the report's file name, a naming habit of Meute and not a documented field: a report without one shows no age and is
+  last one in the report's file name, a naming habit of Meute and not a documented field: a report without one shows no age and is
   listed last. It is the age of the report, not of the problem. Tested in tests only, not in a real Paseo.
 
 ### Changed
 
+- The inbox filters "New" and "Open" leave out a finding that Meute has settled although its state is still new: dismissed in an
+  earlier report, gone or superseded. Its row says so instead of "new", and it stays under "All". This follows `meute findings --new`.
+- A terminal title sequence in a report that does not end on its own line no longer hides the lines after it, and a very long run
+  of spaces in a finding's title no longer slows the daemon down.
 - `@getpaseo/plugin` 0.22.3 (with `@getpaseo/client`, `protocol` and `relay`; #82). Between the published 0.22.1 and 0.22.3
   packages, `@getpaseo/plugin` only adds what the plugin does not use (a sidebar footer icon, ACP fields) and changes ACP
   runtime code; `protocol` moves one provider icon name; `client` and `relay` change only their version. Loaded on a throwaway 0.22.3 daemon on 2026-12-22 (reached `running`; the RPC and browser checks came later that day, see Docs below).

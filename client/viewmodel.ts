@@ -25,6 +25,20 @@ export function findingStateGroup(state: string): StateGroup {
   return "open";
 }
 
+const HIDDEN_VERDICTS = ["gone", "superseded"];
+
+/**
+ * How Meute lists a finding, as `view` in its lib/finding_status.py: a row whose state is still "new" is settled when an
+ * earlier report's dismissal carries over, or when its verdict says the problem is gone. `findings --new` leaves those out.
+ * `label` is the state to show, with that reason.
+ */
+export function findingStatus(finding: Pick<Finding, "state" | "inherited" | "verdict">): { group: StateGroup; label: string } {
+  const { state, inherited, verdict } = finding;
+  if (state === "new" && inherited !== "") return { group: findingStateGroup(inherited), label: `${inherited} (seen before)` };
+  if (state === "new" && HIDDEN_VERDICTS.includes(verdict)) return { group: "closed", label: verdict };
+  return { group: findingStateGroup(state), label: state };
+}
+
 export interface Filters {
   readonly state: "all" | "new" | "open" | "dismissed";
   readonly repo: string;
@@ -47,16 +61,18 @@ export function sortFindings(findings: readonly Finding[]): Finding[] {
 }
 
 /**
- * The YYYY-MM-DD date in a report's file name, or null. A naming habit of Meute, not a documented field. The repo
- * part is never read: a repo name may hold a date of its own.
+ * The last real YYYY-MM-DD date in a report's file name, or null. A naming habit of Meute, not a documented field, that
+ * puts the date at the end: an earlier one may be part of the task's name. The repo part is never read: it may hold one too.
  */
 export function reportDate(report: string): string | null {
   const name = report.slice(report.lastIndexOf("/") + 1);
-  const [, date, year, month, day] = /(?:^|\D)((\d{4})-(\d{2})-(\d{2}))(?!\d)/.exec(name) ?? [];
-  if (date === undefined) return null;
-  // This turns 02-31 into 03-03, so only a real date comes back unchanged. Date.UTC would also read the year 0099 as 1999.
-  const time = new Date(0).setUTCFullYear(Number(year), Number(month) - 1, Number(day));
-  return new Date(time).toISOString().slice(0, 10) === date ? date : null;
+  let last: string | null = null;
+  for (const [, date, year, month, day] of name.matchAll(/(?:^|\D)((\d{4})-(\d{2})-(\d{2}))(?!\d)/g)) {
+    // This turns 02-31 into 03-03, so only a real date comes back unchanged. Date.UTC would also read the year 0099 as 1999.
+    const time = new Date(0).setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+    if (date !== undefined && new Date(time).toISOString().slice(0, 10) === date) last = date;
+  }
+  return last;
 }
 
 /** The age of the report, not of the problem: Meute may have reported the same problem earlier. */
@@ -92,7 +108,7 @@ function hasWords(finding: Finding, words: readonly string[]): boolean {
 export function filterFindings(findings: readonly Finding[], filters: Filters): Finding[] {
   const words = foldCase(filters.text).split(/\s+/).filter((word) => word !== "");
   return findings.filter((finding) => {
-    const group = findingStateGroup(finding.state);
+    const { group } = findingStatus(finding);
     if (filters.state === "new" && group !== "new") return false;
     if (filters.state === "open" && group !== "new" && group !== "open") return false;
     if (filters.state === "dismissed" && group !== "dismissed") return false;

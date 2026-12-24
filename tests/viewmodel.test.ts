@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  filterFindings, findingStateGroup, healthView, INITIAL_POLL, nextDelayMs, readinessView,
+  filterFindings, findingStateGroup, findingStatus, healthView, INITIAL_POLL, nextDelayMs, readinessView,
   reducePoll, reportAge, reportDate, repoOptions, runView, severityRank, sortFindings, sortOldestFirst, STALE_DROP_MS,
   staleLabel, unavailableView, type Filters,
 } from "../client/viewmodel";
@@ -44,6 +44,8 @@ describe("findings view model", () => {
     ["sample/audit-2026-00-10", null],
     ["sample/audit-12026-11-20", null],
     ["sample/audit-2026-11-201", null],
+    ["sample/cve-2024-12-10-fix-2026-11-20", "2026-11-20"],
+    ["sample/audit-2026-11-20-to-2026-13-01", "2026-11-20"],
     ["app-2025-01-02/audit", null],
     ["app-2025-01-02/audit-2026-11-20", "2026-11-20"],
   ])("reads the report date of %s as %s", (report, date) => {
@@ -81,6 +83,20 @@ describe("findings view model", () => {
   it("groups states: new / open / dismissed / closed, unknown stays visible as open", () => {
     expect(["new", "read", "claimed", "mystery", "dismissed", "actioned", "resolved", "gone", "superseded"].map(findingStateGroup))
       .toEqual(["new", "open", "open", "open", "dismissed", "closed", "closed", "closed", "closed"]);
+  });
+
+  it("settles a new finding as Meute's own `findings --new` does, and says why", () => {
+    const status = (state: string, inherited = "", verdict = "") => findingStatus({ state, inherited, verdict });
+    expect(status("new")).toEqual({ group: "new", label: "new" });
+    for (const verdict of ["changed", "current", "unknown"]) expect(status("new", "", verdict)).toEqual({ group: "new", label: "new" });
+    expect(status("new", "dismissed")).toEqual({ group: "dismissed", label: "dismissed (seen before)" });
+    expect(status("new", "dismissed", "gone").label).toBe("dismissed (seen before)");
+    expect(status("new", "", "gone")).toEqual({ group: "closed", label: "gone" });
+    expect(status("new", "", "superseded")).toEqual({ group: "closed", label: "superseded" });
+    expect(status("claimed", "dismissed", "gone")).toEqual({ group: "open", label: "claimed" }); // a state of its own wins
+    const settled = [f({ n: 1 }), f({ n: 2, inherited: "dismissed" }), f({ n: 3, verdict: "gone" })].map((x) => ({ ...x, state: "new" }));
+    const shown = (state: Filters["state"]) => filterFindings(settled, { ...ALL, state }).map((x) => x.n);
+    expect([shown("new"), shown("open"), shown("dismissed"), shown("all")]).toEqual([[1], [1], [2], [1, 2, 3]]);
   });
 
   it("filters by state group, repo and severity", () => {

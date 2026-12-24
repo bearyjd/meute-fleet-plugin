@@ -307,9 +307,14 @@ const PY_SPACE = "\\t\\n\\v\\f\\r\\x1c-\\x1f \\x85\\xa0\\u1680\\u2000-\\u200a\\u
 const LINE_START = "(?<![^\\n])";
 const FINDING_HEADING = new RegExp(`${LINE_START}###[${PY_SPACE}]+\\[(CRITICAL|HIGH|MEDIUM|LOW)\\][${PY_SPACE}]*([^\\n]*)`, "g");
 const SECTION_HEADING = new RegExp(`${LINE_START}## `);
-const PY_STRIP = new RegExp(`^[${PY_SPACE}]+|[${PY_SPACE}]+$`, "g");
-/** Python's str.strip() with no argument. */
-const pyStrip = (value: string): string => value.replace(PY_STRIP, "");
+const PY_SPACE_ONLY = new RegExp(`^[${PY_SPACE}]$`);
+/** Python's str.strip(). Not one regular expression: `[ ]+$` starts again at every space of a long run inside the text. */
+export function pyStrip(value: string): string {
+  let [start, end] = [0, value.length];
+  while (start < end && PY_SPACE_ONLY.test(value.charAt(start))) start++;
+  while (end > start && PY_SPACE_ONLY.test(value.charAt(end - 1))) end--;
+  return value.slice(start, end);
+}
 export const MAX_EXCERPT_CHARS = 16_000;
 
 /** The report without its leading front matter, with "\n" line ends. */

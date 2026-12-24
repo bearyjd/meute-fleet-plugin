@@ -10,7 +10,7 @@ import { ActionButton, Badge, Chip, FreshnessBanner } from "./common";
 import { repoSelection } from "./repo-selection";
 import { usePolled } from "./use-polled";
 import {
-  DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStateGroup, freshness, MAX_SEARCH_CHARS, pickerRepos, reportAge,
+  DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStatus, freshness, MAX_SEARCH_CHARS, pickerRepos, reportAge,
   SEVERITY_FILTERS, severityTone, sortFindings, sortOldestFirst, toggleRepo, type InboxFilters,
 } from "./viewmodel";
 
@@ -38,12 +38,12 @@ interface Props {
 function Row({ theme, finding, stale, now, onSelect }: {
   theme: PluginTheme; finding: Finding; stale: boolean; now: number; onSelect(id: string): void;
 }) {
-  const group = findingStateGroup(finding.state);
+  const { group, label } = findingStatus(finding);
   const age = reportAge(finding.report, now);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${finding.severity} ${finding.id}: ${finding.title}, ${finding.state}${finding.location ? `, at ${finding.location}` : ""}${age ? `, ${age}` : ""}${stale ? ", not current" : ""}`}
+      accessibilityLabel={`${finding.severity} ${finding.id}: ${finding.title}, ${label}${finding.location ? `, at ${finding.location}` : ""}${age ? `, ${age}` : ""}${stale ? ", not current" : ""}`}
       onPress={() => onSelect(finding.id)}
       style={{ paddingVertical: 12, paddingHorizontal: 4, gap: 4, borderBottomWidth: 1, borderBottomColor: theme.colors.border, opacity: stale ? 0.5 : 1 }}
     >
@@ -55,8 +55,8 @@ function Row({ theme, finding, stale, now, onSelect }: {
       {age ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{age}</Text> : null}
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <Badge theme={theme} tone={severityTone(finding.severity)} label={finding.severity} />
-        <Badge theme={theme} tone={group === "dismissed" || group === "closed" ? "muted" : "warning"} label={finding.state} />
-        {finding.verdict ? <Badge theme={theme} tone="muted" label={`verdict: ${finding.verdict}`} /> : null}
+        <Badge theme={theme} tone={group === "dismissed" || group === "closed" ? "muted" : "warning"} label={label} />
+        {finding.verdict && finding.verdict !== label ? <Badge theme={theme} tone="muted" label={`verdict: ${finding.verdict}`} /> : null}
       </View>
       {isGithubPullUrl(finding.pr) ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{finding.pr}</Text> : null}
     </Pressable>
