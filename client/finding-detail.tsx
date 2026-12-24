@@ -9,6 +9,7 @@ import { ActionButton, Badge, Card, FreshnessBanner } from "./common";
 import { Decide } from "./decide";
 import { monoFont } from "./mono-font";
 import { Promote } from "./promote";
+import { READ_REPORT, ReportReader } from "./report-reader";
 import { usePolled } from "./use-polled";
 import { DETAIL_STALE_MS, severityTone } from "./viewmodel";
 
@@ -89,12 +90,13 @@ function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: 
             {sanitizeText(detail.excerpt, 20_000)}
           </Text>
           {detail.truncated ? (
-            <Text style={{ color: theme.colors.statusWarning }}>Excerpt truncated. Read the full report on the Meute host.</Text>
+            <Text style={{ color: theme.colors.statusWarning }}>{`Excerpt truncated. Press "${READ_REPORT}" to see all of it.`}</Text>
           ) : null}
         </Card>
       ) : loading ? (
         <Text style={{ color: theme.colors.foregroundMuted }}>Loading…</Text>
       ) : null}
+      {detail ? <ReportReader theme={theme} id={id} /> : null}
     </ScrollView>
   );
 }

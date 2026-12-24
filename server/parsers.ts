@@ -312,15 +312,37 @@ const PY_STRIP = new RegExp(`^[${PY_SPACE}]+|[${PY_SPACE}]+$`, "g");
 const pyStrip = (value: string): string => value.replace(PY_STRIP, "");
 export const MAX_EXCERPT_CHARS = 16_000;
 
+/** The report without its leading front matter, with "\n" line ends. */
+function reportBody(rawText: string): string {
+  const text = rawText.replace(/\r\n?/g, "\n");
+  if (!text.startsWith("---\n")) return text;
+  const end = text.indexOf("\n---\n", 4);
+  return end === -1 ? text : text.slice(end + 5);
+}
+
+const MAX_PAGE_CHARS = 16_000;
+
+/** The whole cleaned body in pages that join back to it: cut after a page's last newline, else never inside a surrogate pair. */
+export function reportPages(rawText: string): string[] {
+  const text = sanitizeText(reportBody(rawText), Number.MAX_SAFE_INTEGER);
+  const pages: string[] = [];
+  let start = 0;
+  while (text.length - start > MAX_PAGE_CHARS) {
+    let page = text.slice(start, start + MAX_PAGE_CHARS);
+    const newline = page.lastIndexOf("\n");
+    if (newline !== -1) page = page.slice(0, newline + 1);
+    else if (/[\ud800-\udbff]$/.test(page)) page = page.slice(0, -1); // the whole pair goes to the next page
+    pages.push(page);
+    start += page.length;
+  }
+  pages.push(text.slice(start));
+  return pages;
+}
+
 /** Mirrors lib/report.py split_report + lib/inbox.py finding_body, without marking anything read. */
 export function extractFindingExcerpt(rawText: string, n: number): Result<FindingDetail> {
   if (!Number.isSafeInteger(n) || n < 1) return bad("invalid_input", "Invalid finding number");
-  const text = rawText.replace(/\r\n?/g, "\n");
-  let body = text;
-  if (text.startsWith("---\n")) {
-    const end = text.indexOf("\n---\n", 4);
-    if (end !== -1) body = text.slice(end + 5);
-  }
+  const body = reportBody(rawText);
   const heads = [...body.matchAll(FINDING_HEADING)];
   const head = heads[n - 1];
   if (!head || head.index === undefined) return bad("not_found", "No such finding in the report");

@@ -11,6 +11,10 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Added
 
+- A read-only **Needs you** section, first in the row and the one the Fleet screen now opens on (it was the inbox): how many findings
+  are new and how many of those are CRITICAL or HIGH, how many roadmap items need your approval, are blocked or are ready to merge, and
+  the health headline with its problems, each with a button to its section. A source that failed reads "unavailable", never 0, and "Nothing
+  is waiting for you" needs a current, complete answer from both findings and roadmap. Tested in tests only, not in a real Paseo.
 - A **Roadmap** section: what `meute roadmap` is delivering, what waits for you, and, behind the new setting "Allow roadmap
   controls" (`allowRoadmap`, off by default), buttons to have new features researched, to approve, add, retry or skip items and to start, pause or stop the
   work. Each is one allowlisted `meute roadmap` command. Needs a Meute with `meute roadmap`. Not run in a real Paseo.
@@ -32,6 +36,13 @@ file was reconstructed from `git log` and the merged pull requests only.
 - "Latest" and "Not ok" on the run status card. The card now asks for the last 100 log lines instead of 20: "Latest" shows the
   newest 20 as before, "Not ok" every run among the 100 whose status is not `ok`, skipped, missing and unknown ones included. It
   always says how many runs were looked at, and a run that was not ok shows its stage. Tested in tests only, not in a real Paseo.
+- "Read the whole report" on the finding screen: the full report below the excerpt as plain text, a page of at most 16 000 characters
+  at a time, without marking it read. If the file changes between pages the screen says so and goes back to page 1. New read-only RPC
+  `fleet.report.get`, behind no setting: a paired device can now read whole reports, not only single findings. Tested in tests only, not in a real Paseo.
+- An inbox row says how old its report is ("reported 5 days ago"), and "Oldest first" lists the oldest reports first; "Most
+  severe first" stays the default. The choice is kept like the filters, but "Clear filters" does not change it. The date is the
+  one in the report's file name, a naming habit of Meute and not a documented field: a report without one shows no age and is
+  listed last. It is the age of the report, not of the problem. Tested in tests only, not in a real Paseo.
 
 ### Changed
 

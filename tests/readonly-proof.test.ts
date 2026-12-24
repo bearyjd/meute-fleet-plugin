@@ -2,7 +2,7 @@ import { existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSyn
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { getFinding, health, listFindings, listResults, readiness, runStatus } from "../server/fleet";
+import { getFinding, getReport, health, listFindings, listResults, readiness, runStatus } from "../server/fleet";
 import { privateHome } from "../server/session";
 import { allowOutsideTestRoot, copyRealMeute, hashTree, makeFixtureRoot, guardedRealMeute, waitForNoProcessWith, type FixtureRoot } from "./helpers";
 
@@ -42,6 +42,8 @@ async function exerciseEveryRpc(box: FixtureRoot) {
     await listFindings(config);
     await listResults(config);
     for (const id of ids) await getFinding(config, { id });
+    expect(await getReport(config, { id: ids[0]!, page: 1 })).toMatchObject({ ok: true });
+    for (const id of ids) await getReport(config, { id, page: 2 });
     for (const name of ["ready", "pending", "invalid"]) {
       await readiness({ ...config, readinessRecordPath: `/records/record-${name}.json` });
     }
@@ -167,7 +169,8 @@ describe.skipIf("skip" in real)(`read-only proof against the real meute CLI (cop
       const detail = await getFinding(config, { id: "sample/audit-2026-11-20#1" });
       expect(findings).toMatchObject({ ok: true });
       expect(healthResult.ok).toBe(true);
-      expect(status.ok && detail.ok).toBe(true);
+      const report = await getReport(config, { id: "sample/audit-2026-11-20#1", page: 1 });
+      expect(status.ok && detail.ok && report.ok).toBe(true);
       await waitForNoProcessWith(`MEUTE_ROOT=${root}`, 10_000);
       const after = `${hashTree(dir)}\n${outside()}`;
       expect(after, after === before ? undefined : explainTempEntries()).toBe(before);

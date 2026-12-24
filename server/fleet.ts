@@ -1,14 +1,15 @@
 // RPC implementations. meute is reached only through runAllowlisted, files only through safefs;
 // only decide() writes, and only by running meute. Every function answers with an envelope and never throws.
+import { createHash } from "node:crypto";
 import type {
-  ApiError, DecisionResult, Envelope, FindingDetail, FindingsData, HealthData, ReadinessData, ResultsData, RunStatusData,
+  ApiError, DecisionResult, Envelope, FindingDetail, FindingsData, HealthData, ReadinessData, ReportPage, ResultsData, RunStatusData,
 } from "../shared/contracts";
 import { decisionProblem, type DecisionRequest } from "../shared/decisions";
 import { parseFindingId } from "../shared/validate";
 import type { FleetConfig } from "./config";
 import {
   extractFindingExcerpt, parseDecision, unsure, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanQueue,
-  parseReadiness, parseResults, type Result,
+  parseReadiness, parseResults, reportPages, type Result,
 } from "./parsers";
 import { runAllowlisted, type RunOutcome } from "./runner";
 import { readLockInfo, readPlanQueue, readReportFile, tailLog, type FsError } from "./safefs";
@@ -78,6 +79,23 @@ export async function getFinding(config: FleetConfig, input: { id: string }): Pr
   const excerpt = extractFindingExcerpt(file.text, ref.n);
   if (!excerpt.ok) return failure(excerpt.error);
   return success({ ...excerpt.data, id: input.id });
+}
+
+/** One page of the whole report the finding is in. Like getFinding it reads the file: `meute show` marks the report read. */
+export async function getReport(config: FleetConfig, input: { id: string; page: number }): Promise<Envelope<ReportPage>> {
+  const ref = parseFindingId(input.id);
+  if (!ref) return failure({ code: "invalid_input", message: "Invalid finding id" });
+  if (!Number.isSafeInteger(input.page) || input.page < 1) return failure({ code: "invalid_input", message: "Invalid page number" });
+  const file = await readReportFile(config.meuteRoot, ref.repo, ref.name);
+  if (!file.ok) return failure(fromFs(file));
+  // Only a report that has this finding: an id with a made-up number must not open any other report.
+  const finding = extractFindingExcerpt(file.text, ref.n);
+  if (!finding.ok) return failure(finding.error);
+  const pages = reportPages(file.text);
+  const text = pages[input.page - 1];
+  if (text === undefined) return failure({ code: "not_found", message: "The report has no such page" });
+  const digest = createHash("sha256").update(file.text).digest("hex");
+  return success({ text, page: input.page, pages: pages.length, digest });
 }
 
 export async function readiness(config: FleetConfig): Promise<Envelope<ReadinessData>> {

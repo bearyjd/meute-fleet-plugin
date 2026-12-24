@@ -35,15 +35,48 @@ export interface Filters {
   readonly text: string;
 }
 
-/** The inbox filters a Fleet screen keeps while it is mounted, in memory only. */
-export type InboxFilters = Pick<Filters, "state" | "severity" | "text">;
-export const DEFAULT_INBOX_FILTERS: InboxFilters = { state: "all", severity: "", text: "" };
+/** The inbox filters and row order a Fleet screen keeps while it is mounted, in memory only. */
+export type InboxFilters = Pick<Filters, "state" | "severity" | "text"> & { readonly order: "severity" | "oldest" };
+export const DEFAULT_INBOX_FILTERS: InboxFilters = { state: "all", severity: "", text: "", order: "severity" };
 export const MAX_SEARCH_CHARS = 100;
 
 export function sortFindings(findings: readonly Finding[]): Finding[] {
   return [...findings].sort(
     (a, b) => severityRank(a.severity) - severityRank(b.severity) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+}
+
+/**
+ * The YYYY-MM-DD date in a report's file name, or null. A naming habit of Meute, not a documented field. The repo
+ * part is never read: a repo name may hold a date of its own.
+ */
+export function reportDate(report: string): string | null {
+  const name = report.slice(report.lastIndexOf("/") + 1);
+  const [, date, year, month, day] = /(?:^|\D)((\d{4})-(\d{2})-(\d{2}))(?!\d)/.exec(name) ?? [];
+  if (date === undefined) return null;
+  // This turns 02-31 into 03-03, so only a real date comes back unchanged. Date.UTC would also read the year 0099 as 1999.
+  const time = new Date(0).setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+  return new Date(time).toISOString().slice(0, 10) === date ? date : null;
+}
+
+/** The age of the report, not of the problem: Meute may have reported the same problem earlier. */
+export function reportAge(report: string, now: number): string | null {
+  const date = reportDate(report);
+  if (date === null) return null;
+  // Both days as UTC midnights: local ones are 23 or 25 hours apart when the clocks change.
+  const today = new Date(now);
+  const days = (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.parse(date)) / 86_400_000;
+  if (days < 0) return date;
+  if (days === 0) return "reported today";
+  return `reported ${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+/** By report date, then as sortFindings does (the sort is stable). No date goes last. */
+export function sortOldestFirst(findings: readonly Finding[]): Finding[] {
+  return sortFindings(findings)
+    .map((finding) => ({ finding, date: reportDate(finding.report) ?? "undated" })) // a letter sorts after every digit
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .map(({ finding }) => finding);
 }
 
 /** Lowercasing depends on the neighbours for one letter: a final Σ becomes ς, not σ. Uppercasing would merge i and ı. */

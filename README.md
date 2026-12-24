@@ -72,12 +72,13 @@ in review and open: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does
 
-A **Fleet** screen (sidebar item plus screen) with six sections and a Settings section:
+A **Fleet** screen (sidebar item plus screen) with eight sections and a Settings section. It opens on **Needs you**. [Repos](#repos) is described below, the others are:
 
 | Section | Source | Poll |
 |---|---|---|
-| Inbox: list with filters (state new/open/dismissed, severity, and a search box; kept in memory while that Fleet screen stays open, "Clear filters" resets them) and a repo picker (one or more repos, "All repos" by default; the repos are the ones in the findings answer, i.e. the `reports/<repo>/` directories meute scanned, so a repo with no report is not listed; the choice is remembered on this client only, in memory and the host's localStorage when it has one, never sent to the daemon; names that are not plain path segments are not offered or stored). The search finds rows where every typed word is part of the title, location, id or repo, in any case; it does not search the report text, and what you type is never sent to the daemon or stored. A row is `repo/report#n`, title, location, severity, state, verdict and pull request; an empty location, verdict or pull request is left out. An absolute path in a location reads `<path>`, with everything after it; relative paths and web addresses are kept, and so is an absolute path written straight after a word or after a character that can end a folder name, such as `]`, `>` or `*`, because it cannot be told from a relative one. The pull request is plain text, not a link, and is shown only when it is exactly a github.com pull request address. A list, not a table, so it works on a phone. | `meute findings --all --json` | 30 s |
-| Finding: the report excerpt as escaped plain text. "Previous", "Next" and a position ("3 of 12") follow the inbox list as it was when the finding was opened (its filters, repos and order); a decision does not change them, and opening a finding from the inbox takes a new list | `reports/<repo>/<name>.md` read directly, never `meute show` (which marks the report read) | on open |
+| Needs you: how many findings are new and how many of those are CRITICAL or HIGH (all repos, whatever the repo picker says), how many roadmap items need your approval, are blocked or are ready for you to merge, and the health headline with its problems. Each has a button that opens its section. Each source fails on its own and then reads "unavailable", never 0; "Nothing is waiting for you" shows only when findings and roadmap both have a current, complete answer and every count is 0. It has no action, so "Fix permissions" is offered in the other sections only | `meute findings --all --json`; `meute roadmap status --json`; `meute health` | 30 s / 30 s / 60 s |
+| Inbox: list with filters (state new/open/dismissed, severity, and a search box; kept in memory while that Fleet screen stays open, "Clear filters" resets them) and a repo picker (one or more repos, "All repos" by default; the repos are the ones in the findings answer, i.e. the `reports/<repo>/` directories meute scanned, so a repo with no report is not listed; the choice is remembered on this client only, in memory and the host's localStorage when it has one, never sent to the daemon; names that are not plain path segments are not offered or stored). The search finds rows where every typed word is part of the title, location, id or repo, in any case; it does not search the report text, and what you type is never sent to the daemon or stored. "Most severe first" (the default) and "Oldest first" (by report date, then severity, then id; no date last) set the order, which is kept like the filters but which "Clear filters" does not change. A row is `repo/report#n`, title, location, report age, severity, state, verdict and pull request; an empty location, verdict or pull request is left out. The age ("reported 5 days ago") counts calendar days from the date in the report's file name to today on this client; a future date is shown as it is, and a name without a real date shows no age. It is the age of the report, not of the problem, which Meute may have reported before; and the date is a naming habit of Meute, not a documented field, so ages disappear if the names change. An absolute path in a location reads `<path>`, with everything after it; relative paths and web addresses are kept, and so is an absolute path written straight after a word or after a character that can end a folder name, such as `]`, `>` or `*`, because it cannot be told from a relative one. The pull request is plain text, not a link, and is shown only when it is exactly a github.com pull request address. A list, not a table, so it works on a phone. | `meute findings --all --json` | 30 s |
+| Finding: the report excerpt as escaped plain text. "Read the whole report" shows the full report below it, one page of at most 16 000 characters per press; if the file changes between pages it says so and goes back to page 1. A report can hold text taken from other people's issues, and any client that can open a finding can read all of it. "Previous", "Next" and a position ("3 of 12") follow the inbox list as it was when the finding was opened (its filters, repos and order); a decision does not change them, and opening a finding from the inbox takes a new list | `reports/<repo>/<name>.md` read directly, never `meute show` (which marks the report read) | on open; report pages on press |
 | Readiness: per-check status, pending vs ready, fail-closed wording | `meute readiness validate` JSON | 60 s |
 | Roadmap: what Meute is delivering item by item, what waits for you, and the controls (see [Roadmap](#roadmap-controls-off-by-default)) | `meute roadmap status --json` | 10 s |
 | Results: per tier-3 ticket, the stage, the review verdict, the reviewed commit, the branch, the draft PR and the checks snapshot (see [Results](#results-read-only)) | `meute results --json --limit 200` | 30 s |
@@ -85,7 +86,7 @@ A **Fleet** screen (sidebar item plus screen) with six sections and a Settings s
 
 The last chip, **Settings**, embeds the same form and settings store as Settings > Plugins > Meute Fleet. Saving in either updates the same configuration. The action opt-ins default to off. The Command Center item **Meute Fleet: open settings** opens the plugin settings page, verified on Paseo 0.22.1.
 
-Polling runs only while the section is mounted and the app is in the foreground, one loop per section (a Refresh
+Polling runs only while the section is mounted and the app is in the foreground, one loop per source (a Refresh
 during a call queues one re-run), and backs off exponentially (cap 120 s) after failures. Every section shows
 `as of HH:MM` (with the date if not today). Data is stale when a call failed (`Stale since HH:MM`, or `Unavailable`),
 when the answer is older than 2x the poll period, or after a resume from background until the new answer arrives;
@@ -101,6 +102,7 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | RPC | What it does | Setting |
 |---|---|---|
 | `fleet.findings.list`, `fleet.finding.get` | read findings | none |
+| `fleet.report.get` | read one page of the whole report a finding came from; a report without that finding is refused | none |
 | `fleet.readiness.get`, `fleet.health.get`, `fleet.run.status` | read readiness, health, run status | none |
 | `fleet.results.list` | read where each tier-3 ticket stands (read-only) | none |
 | `fleet.roadmap.get` | read the roadmap Meute is delivering | none |
@@ -201,7 +203,7 @@ screen shows the runner's failure message followed by "This view needs a Meute w
 
 When a call is refused with `Unsafe configuration: ...` because the Meute binary, MEUTE_ROOT or an entry of the code
 tree is writable by group or others, and the refusing entry is owned by the daemon user, the error carries
-`fixable: true` and every screen that shows it offers **Fix permissions…**. It opens a preview, and nothing changes until
+`fixable: true` and every section that shows it, except Needs you, offers **Fix permissions…**. It opens a preview, and nothing changes until
 you press **Apply**. The preview lists the changes (path relative to MEUTE_ROOT, old mode to new mode; the first 8, then a
 count) and what it cannot fix, with the reason, so you know what to do by hand on the host.
 
