@@ -21,7 +21,7 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
   - R-9, only the runs that were not ok, from the last 100 log lines (#107).
   - R-2, the "Needs you" section; R-7, report age and "Oldest first"; R-8, the whole report behind a finding (#108; follow-ups in #109).
   - R-10, the names in the staged plan queue, without what Meute has already attempted; R-11, the Command Center item "Meute Fleet: open",
-    checked in a browser on Paseo 0.22.1 (README, below the section table).
+    checked in a browser on Paseo 0.22.1 (README, below the section table; both #112).
 - A Repos section (which repos are in scope, review one now; #95) and a Roadmap section that shows and controls Meute's roadmap,
   off by default (#96), with their Meute pull requests [#141](https://github.com/bearyjd/meute/pull/141) and
   [#142](https://github.com/bearyjd/meute/pull/142). Tests against stand-ins, with mutants; the real `meute roadmap` at `e0cf295`
