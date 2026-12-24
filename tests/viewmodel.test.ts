@@ -298,6 +298,34 @@ describe("health and run views", () => {
     expect(view.logLines[0]?.text).toContain("other/audit");
   });
 
+  describe("names in the staged plan queue", () => {
+    const names = (count: number) => Array.from({ length: count }, (_, n) => `r${n}/audit`);
+    const queued = (over: object) => runView(run({ queue: { ok: true, data: { present: true, size: 0, names: [], unreadable: 0, ...over } } })).queue;
+
+    it.each<[string, object, string, string[], string | null]>([
+      ["no queue", { present: false }, "No staged plan queue", [], null],
+      ["an empty queue", {}, "0 queued", [], null],
+      ["two names", { size: 2, names: ["sample/audit", "other/docs"] }, "2 queued", ["sample/audit", "other/docs"], null],
+      ["exactly 20 entries", { size: 20, names: names(20) }, "20 queued", names(20), null],
+      ["more than 20 entries", { size: 23, names: names(20) }, "23 queued", names(20), "and 3 more"],
+      ["unreadable entries only beside the names", { size: 3, names: ["a/b"], unreadable: 2 }, "3 queued (2 unreadable)", ["a/b"], null],
+      ["unreadable entries and more than 20", { size: 27, names: names(20), unreadable: 2 }, "27 queued (2 unreadable)", names(20), "and 5 more"],
+      ["nothing readable", { size: 2, unreadable: 2 }, "2 queued (2 unreadable)", [], null],
+    ])("%s", (_name, data, text, shown, more) => {
+      expect(queued(data)).toMatchObject({ text, names: shown, more });
+    });
+
+    it("keeps the spaces in a name, so two different names do not look the same", () => {
+      const spaced = ["a b/audit", "a  b/audit"];
+      expect(queued({ size: 2, names: spaced }).names).toEqual(spaced);
+    });
+
+    it("has no names when the queue could not be read", () => {
+      const view = runView(run({ queue: { ok: false, error: { code: "malformed", message: "bad" } } }));
+      expect(view.queue).toMatchObject({ names: [], more: null });
+    });
+  });
+
   describe("runs that were not ok", () => {
     type Fields = Record<string, string>;
     const logged = (all: Fields[], partial = false) => runView(run({ log: { ok: true, data: { size: 9, partial,

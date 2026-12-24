@@ -207,6 +207,19 @@ describe("run status parsers", () => {
     expect(parsePlanQueue(odd)).toEqual({ ok: true, data: { present: true, size: 8, names: ["bare"], unreadable: 7 } });
   });
 
+  it("keeps a queue name on one line, without escape sequences or host paths, and spaces as they are", () => {
+    const names = ["a\nNo run holds\u2028the lock", "a\r\nb", "a\u001b[31mb\u202e", "/home/op/secret", "x\u000b/home/op/secret", "a  b", "x".repeat(500)];
+    const queue = parsePlanQueue(JSON.stringify({ entries: names.map((name) => ({ name, task: "audit" })) }));
+    expect(queue.ok && queue.data.names).toEqual([
+      "a No run holds the lock/audit", "a b/audit", "ab/audit", "<path>", "x <path>", "a  b/audit", `${"x".repeat(120)}…`,
+    ]);
+  });
+
+  it("does not name a queue entry with a blank name", () => {
+    const entries = [{ name: "" }, { name: " ", task: "audit" }, { name: "ok", task: "" }];
+    expect(parsePlanQueue(JSON.stringify({ entries }))).toEqual({ ok: true, data: { present: true, size: 3, names: ["ok"], unreadable: 2 } });
+  });
+
   it("shows the size and a bounded number of names of a very long queue", () => {
     const entries = [...Array.from({ length: 10_001 }, (_, n) => ({ name: `r${n}` })), 7];
     const queue = parsePlanQueue(JSON.stringify({ entries }));

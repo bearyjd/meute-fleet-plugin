@@ -388,12 +388,25 @@ function lockView(lock: RunStatusData["lock"]): TextTone {
   return { text: `lock-info present for ${slot} ${key}; the holder could not be verified`, tone: "warning" };
 }
 
-function queueView(queue: RunStatusData["queue"]): TextTone {
-  if (!queue.ok) return { text: `Queue unavailable: ${queue.error.message}`, tone: "danger" };
-  if (!queue.data.present) return { text: "No staged plan queue", tone: "muted" };
-  const { size, unreadable } = queue.data;
+interface QueueView extends TextTone {
+  /** What is staged, in file order. Not a promise of what runs next: that choice is Meute's. */
+  readonly names: readonly string[];
+  /** How many readable entries the server did not name. Null when it named them all. */
+  readonly more: string | null;
+}
+
+function queueView(queue: RunStatusData["queue"]): QueueView {
+  if (!queue.ok) return { text: `Queue unavailable: ${queue.error.message}`, tone: "danger", names: [], more: null };
+  if (!queue.data.present) return { text: "No staged plan queue", tone: "muted", names: [], more: null };
+  const { size, unreadable, names } = queue.data;
   const note = unreadable > 0 ? ` (${unreadable} unreadable)` : "";
-  return { text: `${size} queued${note}`, tone: size > 0 ? "warning" : "muted" };
+  const unnamed = size - unreadable - names.length;
+  return {
+    text: `${size} queued${note}`,
+    tone: size > 0 ? "warning" : "muted",
+    names,
+    more: unnamed > 0 ? `and ${unnamed} more` : null,
+  };
 }
 
 function logTone(status: string | undefined): Tone {
@@ -426,7 +439,7 @@ function logSummary(total: number, bad: number, partial: boolean): string {
 
 export function runView(data: RunStatusData): {
   lock: TextTone;
-  queue: TextTone;
+  queue: QueueView;
   /** The newest runs, newest first. */
   logLines: TextTone[];
   /** Every run received that was not ok, newest first. */

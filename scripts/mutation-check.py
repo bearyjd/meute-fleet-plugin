@@ -743,6 +743,14 @@ MUTANTS = [
     ("run log: only known failures listed", "client/viewmodel.ts", 'entry.fields["status"] !== "ok"', 'entry.fields["status"] === "error"'),
     ("run log: older runs not mentioned", "client/viewmodel.ts", "partial || total >= RUN_LOG_LINES ?", "false ?"),
     ("run log: Not ok shows the latest", "client/run.tsx", "onlyNotOk ? view.notOkLines : view.logLines", "view.logLines"),
+    ("run queue: unreadable entries counted as more", "client/viewmodel.ts", "size - unreadable - names.length", "size - names.length"),
+    ("run queue: a name on more than one line", "server/parsers.ts", "clean(oneLine(task ?", "clean((task ?"),
+    ("run queue: a host path in a name shown", "server/parsers.ts", "names.push(redactPaths(clean(oneLine(task ? `${name}/${task}` : name), 120)));", "names.push(clean(oneLine(task ? `${name}/${task}` : name), 120));"),
+    ("run queue: a blank name listed", "server/parsers.ts", ' && name.trim() !== ""', ""),
+    ("command center: Fleet opened without an id", "index.client.tsx", 'ctx.openScreen({ screenId: "fleet", params: newOpenParams() })', 'ctx.openScreen({ screenId: "fleet" })'),
+    ("decide: Review after Cancel brings a card back", "client/decide.tsx", "if (latest.current === step) go({ at: \"confirm\"", "go({ at: \"confirm\""),
+    ("decide: the card names another action than it sends", "client/decide.tsx", "Confirm ${request.action}`", "Confirm dismiss`"),
+    ("run queue: names not shown", "client/run.tsx", "view.queue.names.map(", "view.queue.names.slice(0, 0).map("),
 ]
 
 

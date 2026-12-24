@@ -274,7 +274,7 @@ const MAX_QUEUE_NAMES = 20;
 function isQueueEntry(raw: unknown): raw is { name: string; task?: string } {
   if (typeof raw !== "object" || raw === null) return false;
   const { name, task } = raw as Record<string, unknown>;
-  return typeof name === "string" && (task === undefined || typeof task === "string");
+  return typeof name === "string" && name.trim() !== "" && (task === undefined || typeof task === "string");
 }
 
 /** Each entry is read on its own: one that is not readable is counted, never named or guessed at. */
@@ -289,7 +289,8 @@ export function parsePlanQueue(text: string): Result<Queue> {
     if (!isQueueEntry(entry)) unreadable += 1;
     else if (names.length < MAX_QUEUE_NAMES) {
       const { name, task } = entry;
-      names.push(clean(task ? `${name}/${task}` : name, 120));
+      // Shown on the run card, one line each: a name must not pass for another line, nor carry a host path.
+      names.push(redactPaths(clean(oneLine(task ? `${name}/${task}` : name), 120)));
     }
   }
   return { ok: true, data: { present: true, size: entries.length, names, unreadable } };
