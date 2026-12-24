@@ -44,6 +44,8 @@ file was reconstructed from `git log` and the merged pull requests only.
   severe first" stays the default. The choice is kept like the filters, but "Clear filters" does not change it. The date is the
   last one in the report's file name, a naming habit of Meute and not a documented field: a report without one shows no age and is
   listed last. It is the age of the report, not of the problem. Tested in tests only, not in a real Paseo.
+- The run status card names what is in the staged plan queue (`repo/task`), not only how many: the first 20 in file order, then
+  "and N more". Unreadable entries stay in their own count. It is what is staged, not what Meute runs next or when. Tested in tests only, not in a real Paseo.
 
 ### Changed
 

@@ -716,6 +716,8 @@ MUTANTS = [
     ("run log: only known failures listed", "client/viewmodel.ts", 'entry.fields["status"] !== "ok"', 'entry.fields["status"] === "error"'),
     ("run log: older runs not mentioned", "client/viewmodel.ts", "partial || total >= RUN_LOG_LINES ?", "false ?"),
     ("run log: Not ok shows the latest", "client/run.tsx", "onlyNotOk ? view.notOkLines : view.logLines", "view.logLines"),
+    ("run queue: unreadable entries counted as more", "client/viewmodel.ts", "size - unreadable - names.length", "size - names.length"),
+    ("run queue: names not shown", "client/run.tsx", "view.queue.names.map(", "view.queue.names.slice(0, 0).map("),
 ]
 
 
