@@ -46,6 +46,12 @@ describe("text safety", () => {
   it("strips escapes, controls and bidi overrides, normalises newlines", () => {
     expect(sanitizeText("a\u001b[31mb\u001b[0m\u0007c\r\nd‮e")).toBe("abc\nde");
   });
+  it("removes a title sequence, but never the lines after one that has no end on its line", () => {
+    expect(sanitizeText("a\u001b]0;title\u0007b\u001b]0;title\u001b\\c")).toBe("abc");
+    for (const end of ["\n", "\r\n", "\r"]) {
+      expect(sanitizeText(`a\u001b]0;x${end}### [CRITICAL] kept${end}\u0007b`)).toBe("a0;x\n### [CRITICAL] kept\nb");
+    }
+  });
   it.each([0xad, 0x61c, 0x180e, 0x2060, 0x2061, 0x2064, 0x2065, 0x206a, 0x206f, 0xfff9, 0xfffb, 0x1bca0, 0x1bca3,
     0x1d173, 0x1d17a, 0xe0001, 0xe0020, 0xe0041, 0xe007f])("strips the invisible format character %i", (code) => {
     expect(sanitizeText(`a${String.fromCodePoint(code)}b`)).toBe("ab");

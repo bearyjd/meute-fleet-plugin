@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   extractFindingExcerpt, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanQueue,
-  parseReadiness,
+  parseReadiness, pyStrip,
 } from "../server/parsers";
 
 const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
@@ -276,5 +276,21 @@ describe("extractFindingExcerpt (mirrors lib/inbox.py finding_body)", () => {
     expect(result.ok && result.data.truncated).toBe(true);
     expect(result.ok && result.data.excerpt.length).toBeLessThanOrEqual(16_001);
     expect(result.ok && result.data.excerpt).not.toContain("\r");
+  });
+});
+
+describe("pyStrip", () => {
+  it("strips what Python's str.strip() does, at both ends only", () => {
+    const spaces = "\t\n\v\f\r\u001c\u001f \u0085\u00a0\u1680\u2000\u200a\u2028\u2029\u202f\u205f\u3000";
+    expect(pyStrip(`${spaces}a${spaces}b${spaces}`)).toBe(`a${spaces}b`);
+    expect([pyStrip(""), pyStrip(spaces), pyStrip("a")]).toEqual(["", "", "a"]);
+    expect(pyStrip("\u200b\ufeffa\u200b")).toBe("\u200b\ufeffa\u200b"); // not spaces for Python; JavaScript's trim takes \ufeff
+  });
+
+  it("takes no longer than the text is long for a run of spaces inside a title", () => {
+    const start = performance.now();
+    const found = extractFindingExcerpt(`### [LOW] a${" ".repeat(100_000)}b\n`, 1);
+    expect(performance.now() - start).toBeLessThan(1_000); // several seconds when every space starts a new try
+    expect(found).toMatchObject({ ok: true, data: { title: `a${" ".repeat(299)}…` } });
   });
 });

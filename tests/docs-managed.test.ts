@@ -35,7 +35,7 @@ describe("README RPC table", () => {
     for (const name of ["fleet.managed.list", "fleet.managed.start", "fleet.managed.stop", "fleet.managed.reconcile"]) {
       expect(setting.get(name), name).toBe("allowManagedRuns");
     }
-    for (const name of ["fleet.findings.list", "fleet.finding.get", "fleet.readiness.get", "fleet.health.get", "fleet.run.status"]) {
+    for (const name of ["fleet.findings.list", "fleet.finding.get", "fleet.report.get", "fleet.readiness.get", "fleet.health.get", "fleet.run.status"]) {
       expect(setting.get(name), name).toBe("none");
     }
     const shape = fleetSettings.schema.shape;

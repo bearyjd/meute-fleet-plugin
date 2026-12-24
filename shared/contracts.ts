@@ -105,6 +105,15 @@ export const FindingDetailSchema = z.object({
 });
 export type FindingDetail = z.infer<typeof FindingDetailSchema>;
 
+export const ReportPageSchema = z.object({
+  text: z.string(),
+  page: z.number().int(),
+  pages: z.number().int(),
+  // SHA-256 of the raw report: a different one means the file changed since the last page.
+  digest: z.string(),
+});
+export type ReportPage = z.infer<typeof ReportPageSchema>;
+
 export const ReadinessCheckSchema = z.object({
   check: z.string(),
   status: z.string(),
@@ -188,6 +197,12 @@ export const getFindingRpc = defineRpc({
   name: "fleet.finding.get",
   input: z.object({ id: z.string().max(300) }),
   output: envelope(FindingDetailSchema),
+});
+/** The whole report behind a finding, one page at a time. The client names a finding, never a file. */
+export const getReportRpc = defineRpc({
+  name: "fleet.report.get",
+  input: z.object({ id: z.string().max(300), page: z.number().int().min(1) }).strict(),
+  output: envelope(ReportPageSchema),
 });
 export const readinessRpc = defineRpc({
   name: "fleet.readiness.get",
@@ -552,7 +567,7 @@ export const roadmapActRpc = defineRpc({
 
 export const ALL_RPCS = [
   roadmapRpc, roadmapActRpc,
-  listFindingsRpc, getFindingRpc, readinessRpc, healthRpc, runStatusRpc, resultsRpc, decideRpc, promoteRpc,
+  listFindingsRpc, getFindingRpc, getReportRpc, readinessRpc, healthRpc, runStatusRpc, resultsRpc, decideRpc, promoteRpc,
   managedListRpc, managedStartRpc, managedStopRpc, managedReconcileRpc, budgetRpc, budgetSetRpc, fixPermissionsRpc,
   scopeRpc, scopeSetRpc, repoReviewRpc,
 ];

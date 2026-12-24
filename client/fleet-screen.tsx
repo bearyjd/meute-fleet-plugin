@@ -6,6 +6,7 @@ import { Chip } from "./common";
 import { correctFleetOnTop, FleetHostContext, FleetOpenContext, openIdOf } from "./screen-cover";
 import { FindingDetail } from "./finding-detail";
 import { Inbox } from "./inbox";
+import { Overview } from "./overview";
 import { Readiness } from "./readiness";
 import { Repos } from "./repos";
 import { Results } from "./results";
@@ -14,8 +15,9 @@ import { HealthAndRun } from "./run";
 import { FleetSettings } from "./settings-screen";
 import { DEFAULT_INBOX_FILTERS } from "./viewmodel";
 
-type Section = "roadmap" | "inbox" | "finding" | "repos" | "readiness" | "results" | "run" | "settings";
+type Section = "overview" | "roadmap" | "inbox" | "finding" | "repos" | "readiness" | "results" | "run" | "settings";
 const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
+  { id: "overview", label: "Needs you" },
   { id: "inbox", label: "Inbox" },
   { id: "finding", label: "Finding" },
   { id: "repos", label: "Repos" },
@@ -28,7 +30,7 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
 
 export function FleetScreen(props: PluginScreenProps) {
   const { theme, layout } = props;
-  const [section, setSection] = useState<Section>("inbox");
+  const [section, setSection] = useState<Section>("overview");
   const [selected, setSelected] = useState<string | null>(null);
   // The inbox list as it was when the finding was opened. Never recomputed: a decided finding leaves the "New"
   // filter, and Previous and Next would then jump.
@@ -56,6 +58,7 @@ export function FleetScreen(props: PluginScreenProps) {
         </View>
       </View>
       <View style={{ flex: 1 }}>
+        {section === "overview" ? <Overview theme={theme} compact={compact} onOpen={setSection} /> : null}
         {section === "inbox" ? (
           <Inbox theme={theme} compact={compact} filters={filters} onFilters={setFilters}
             onSelect={(id, shown) => { setSelected(id); setOrder(shown); setSection("finding"); }} />

@@ -19,10 +19,12 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
   SidebarRow: (p: object) => createElement("SidebarRow", p),
 }));
 vi.mock("@getpaseo/plugin/client", () => ({ useSettings: () => h.state }));
-vi.mock("../client/inbox", async () => {
+// The section a Fleet screen opens on: its marker also says whether that screen counts as visible.
+vi.mock("../client/overview", async () => {
   const cover = await import("../client/screen-cover");
-  return { Inbox: () => createElement("Marker", { name: "inbox", visible: cover.useScreenVisible() }) };
+  return { Overview: () => createElement("Marker", { name: "overview", visible: cover.useScreenVisible() }) };
 });
+vi.mock("../client/inbox", () => ({ Inbox: () => createElement("Marker", { name: "inbox" }) }));
 vi.mock("../client/finding-detail", () => ({ FindingDetail: () => createElement("Marker", { name: "finding" }) }));
 vi.mock("../client/readiness", () => ({ Readiness: () => createElement("Marker", { name: "readiness" }) }));
 vi.mock("../client/results", () => ({ Results: () => createElement("Marker", { name: "results" }) }));
@@ -57,11 +59,11 @@ afterEach(async () => {
 });
 
 describe("fleet screen settings section", () => {
-  it("has a Results chip and a last Settings chip, and starts on the inbox", async () => {
+  it("has a first Needs you chip, a Results chip and a last Settings chip, and starts on Needs you", async () => {
     h.state = ready;
     const r = await mount();
-    expect(find(r, "Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Inbox", "Finding", "Repos", "Readiness", "Roadmap", "Results", "Health & run", "Settings"]);
-    expect(markers(r)).toEqual(["inbox"]);
+    expect(find(r, "Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Needs you", "Inbox", "Finding", "Repos", "Readiness", "Roadmap", "Results", "Health & run", "Settings"]);
+    expect(markers(r)).toEqual(["overview"]);
     expect(find(r, "Input")).toHaveLength(0);
   });
 
@@ -103,7 +105,7 @@ describe("fleet screen settings section", () => {
   it("every other section still renders", async () => {
     h.state = ready;
     const r = await mount();
-    for (const [label, name] of [["Finding", "finding"], ["Readiness", "readiness"], ["Health & run", "run"], ["Inbox", "inbox"]] as const) {
+    for (const [label, name] of [["Finding", "finding"], ["Readiness", "readiness"], ["Health & run", "run"], ["Inbox", "inbox"], ["Needs you", "overview"]] as const) {
       await open(r, label);
       expect(markers(r)).toEqual([name]);
     }

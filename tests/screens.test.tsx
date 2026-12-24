@@ -263,6 +263,15 @@ describe("Inbox screen (re-review 07 paseo N12)", () => {
     expect(row.props["accessibilityLabel"]).toBe("HIGH sample/r#1: Bad thing, dismissed, at src/db.py:42");
   });
 
+  it.each([
+    [{ state: "new", inherited: "dismissed" }, ["dismissed (seen before)"]], [{ state: "new", verdict: "superseded" }, ["superseded"]],
+    [{ state: "new", verdict: "changed" }, ["new", "verdict: changed"]],
+  ])("a row says why Meute settled a finding that is still new: %j", async (fields, badges) => {
+    const { row, shown } = await shownRow(fields);
+    expect(shown).toEqual(["sample/r#1", "Bad thing", "HIGH", ...badges]);
+    expect(row.props["accessibilityLabel"]).toBe(`HIGH sample/r#1: Bad thing, ${badges[0]}`);
+  });
+
   it("a row with empty fields adds no text, and its label is unchanged", async () => {
     const { row, shown } = await shownRow({ location: "", verdict: "", pr: "" });
     expect(shown).toEqual(["sample/r#1", "Bad thing", "HIGH", "dismissed"]);
@@ -332,11 +341,13 @@ describe("Inbox filters on the Fleet screen", () => {
     (button(r, label)?.props["accessibilityState"] as { selected: boolean } | undefined)?.selected;
   const rows = (r: Renderer) =>
     buttons(r).map((n) => String(n.props["accessibilityLabel"])).filter((label) => /#\d+:/.test(label));
-  const list = () => answer("fleet.findings.list", ok({ findings, skipped: 0 }));
-  const mount = async () => {
+  const list = (data: object[] = findings) => answer("fleet.findings.list", ok({ findings: data, skipped: 0 }));
+  const mount = async (data?: object[]) => {
     let screen!: Renderer;
     await act(async () => { screen = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true } } as never)); });
-    await list();
+    host.pending = []; // "Needs you", which the screen opens on, asks for the same list; what follows is the inbox's call
+    await press(screen, "Inbox");
+    await list(data);
     return screen;
   };
   afterEach(async () => { await act(async () => repoSelection.set([])); });
@@ -441,6 +452,57 @@ describe("Inbox filters on the Fleet screen", () => {
       expect(box(root)!.props["value"]).toBe("");
       expect(rows(root)).toHaveLength(4);
       expect(button(root, "Clear filters")).toBeUndefined();
+    });
+  });
+
+  describe("report age and order", () => {
+    // The clock is fixed at 2026-11-25 09:00.
+    const dated = (report: string, n: number, severity: string) =>
+      ({ ...mk(report.split("/")[0]!, n, severity, "new"), id: `${report}#${n}`, report });
+    const reports = [
+      dated("alpha/audit-2026-11-24", 1, "HIGH"), dated("beta/deps-2026-10-31", 2, "LOW"), dated("gamma/audit-2026-11-25", 3, "CRITICAL"),
+      dated("delta/notes", 4, "HIGH"), dated("alpha/audit-2026-11-26", 5, "MEDIUM"),
+    ];
+    const numbers = (r: Renderer) => rows(r).map((label) => Number(/#(\d+):/.exec(label)![1]));
+    const ages = (r: Renderer) => buttons(r).filter((n) => /#\d+:/.test(String(n.props["accessibilityLabel"]))).map((row) =>
+      row.findAll((n: TestInstance) => n.type === "Text")
+        .map((n) => ({ text: [n.props["children"]].flat().join(""), color: (n.props["style"] as { color?: string }).color }))
+        .filter(({ text }) => /^(reported|\d{4}-)/.test(text)));
+    const muted = (text: string) => [{ text, color: "MUTED" }];
+
+    it("shows each report's age, and 'Oldest first' changes the row order and is kept after opening a finding", async () => {
+      root = await mount(reports);
+      expect(ages(root)).toEqual([muted("reported today"), muted("reported 1 day ago"), [], muted("2026-11-26"), muted("reported 25 days ago")]);
+      expect(rows(root)[0]).toBe("CRITICAL gamma/audit-2026-11-25#3: T3, new, reported today");
+      expect(numbers(root)).toEqual([3, 1, 4, 5, 2]);
+      expect([selected(root, "Most severe first"), selected(root, "Oldest first")]).toEqual([true, false]);
+
+      await press(root, "Oldest first");
+      expect(numbers(root)).toEqual([2, 1, 3, 5, 4]);
+      expect([selected(root, "Most severe first"), selected(root, "Oldest first")]).toEqual([false, true]);
+
+      await press(root, rows(root)[0]!);
+      expect(rows(root)).toEqual([]);
+      host.pending = [];
+      await press(root, "Back to inbox");
+      await list(reports);
+      expect(selected(root, "Oldest first")).toBe(true);
+      expect(numbers(root)).toEqual([2, 1, 3, 5, 4]);
+
+      await press(root, "Most severe first");
+      expect(numbers(root)).toEqual([3, 1, 4, 5, 2]);
+    });
+
+    it("Clear filters does not change the order, and the order alone does not offer it", async () => {
+      root = await mount(reports);
+      await press(root, "Oldest first");
+      expect(button(root, "Clear filters")).toBeUndefined();
+      await press(root, "HIGH");
+      expect(numbers(root)).toEqual([1, 4]);
+      await press(root, "Clear filters");
+      expect(selected(root, "Any severity")).toBe(true);
+      expect(selected(root, "Oldest first")).toBe(true);
+      expect(numbers(root)).toEqual([2, 1, 3, 5, 4]);
     });
   });
 

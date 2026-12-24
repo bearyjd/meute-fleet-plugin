@@ -25,6 +25,20 @@ export function findingStateGroup(state: string): StateGroup {
   return "open";
 }
 
+const HIDDEN_VERDICTS = ["gone", "superseded"];
+
+/**
+ * How Meute lists a finding, as `view` in its lib/finding_status.py: a row whose state is still "new" is settled when an
+ * earlier report's dismissal carries over, or when its verdict says the problem is gone. `findings --new` leaves those out.
+ * `label` is the state to show, with that reason.
+ */
+export function findingStatus(finding: Pick<Finding, "state" | "inherited" | "verdict">): { group: StateGroup; label: string } {
+  const { state, inherited, verdict } = finding;
+  if (state === "new" && inherited !== "") return { group: findingStateGroup(inherited), label: `${inherited} (seen before)` };
+  if (state === "new" && HIDDEN_VERDICTS.includes(verdict)) return { group: "closed", label: verdict };
+  return { group: findingStateGroup(state), label: state };
+}
+
 export interface Filters {
   readonly state: "all" | "new" | "open" | "dismissed";
   readonly repo: string;
@@ -35,15 +49,50 @@ export interface Filters {
   readonly text: string;
 }
 
-/** The inbox filters a Fleet screen keeps while it is mounted, in memory only. */
-export type InboxFilters = Pick<Filters, "state" | "severity" | "text">;
-export const DEFAULT_INBOX_FILTERS: InboxFilters = { state: "all", severity: "", text: "" };
+/** The inbox filters and row order a Fleet screen keeps while it is mounted, in memory only. */
+export type InboxFilters = Pick<Filters, "state" | "severity" | "text"> & { readonly order: "severity" | "oldest" };
+export const DEFAULT_INBOX_FILTERS: InboxFilters = { state: "all", severity: "", text: "", order: "severity" };
 export const MAX_SEARCH_CHARS = 100;
 
 export function sortFindings(findings: readonly Finding[]): Finding[] {
   return [...findings].sort(
     (a, b) => severityRank(a.severity) - severityRank(b.severity) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
   );
+}
+
+/**
+ * The last real YYYY-MM-DD date in a report's file name, or null. A naming habit of Meute, not a documented field, that
+ * puts the date at the end: an earlier one may be part of the task's name. The repo part is never read: it may hold one too.
+ */
+export function reportDate(report: string): string | null {
+  const name = report.slice(report.lastIndexOf("/") + 1);
+  let last: string | null = null;
+  for (const [, date, year, month, day] of name.matchAll(/(?:^|\D)((\d{4})-(\d{2})-(\d{2}))(?!\d)/g)) {
+    // This turns 02-31 into 03-03, so only a real date comes back unchanged. Date.UTC would also read the year 0099 as 1999.
+    const time = new Date(0).setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+    if (date !== undefined && new Date(time).toISOString().slice(0, 10) === date) last = date;
+  }
+  return last;
+}
+
+/** The age of the report, not of the problem: Meute may have reported the same problem earlier. */
+export function reportAge(report: string, now: number): string | null {
+  const date = reportDate(report);
+  if (date === null) return null;
+  // Both days as UTC midnights: local ones are 23 or 25 hours apart when the clocks change.
+  const today = new Date(now);
+  const days = (Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - Date.parse(date)) / 86_400_000;
+  if (days < 0) return date;
+  if (days === 0) return "reported today";
+  return `reported ${days} ${days === 1 ? "day" : "days"} ago`;
+}
+
+/** By report date, then as sortFindings does (the sort is stable). No date goes last. */
+export function sortOldestFirst(findings: readonly Finding[]): Finding[] {
+  return sortFindings(findings)
+    .map((finding) => ({ finding, date: reportDate(finding.report) ?? "undated" })) // a letter sorts after every digit
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
+    .map(({ finding }) => finding);
 }
 
 /** Lowercasing depends on the neighbours for one letter: a final Σ becomes ς, not σ. Uppercasing would merge i and ı. */
@@ -59,7 +108,7 @@ function hasWords(finding: Finding, words: readonly string[]): boolean {
 export function filterFindings(findings: readonly Finding[], filters: Filters): Finding[] {
   const words = foldCase(filters.text).split(/\s+/).filter((word) => word !== "");
   return findings.filter((finding) => {
-    const group = findingStateGroup(finding.state);
+    const { group } = findingStatus(finding);
     if (filters.state === "new" && group !== "new") return false;
     if (filters.state === "open" && group !== "new" && group !== "open") return false;
     if (filters.state === "dismissed" && group !== "dismissed") return false;

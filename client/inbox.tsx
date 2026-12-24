@@ -10,8 +10,8 @@ import { ActionButton, Badge, Chip, FreshnessBanner } from "./common";
 import { repoSelection } from "./repo-selection";
 import { usePolled } from "./use-polled";
 import {
-  DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStateGroup, freshness, MAX_SEARCH_CHARS, pickerRepos, SEVERITY_FILTERS,
-  severityTone, sortFindings, toggleRepo, type InboxFilters,
+  DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStatus, freshness, MAX_SEARCH_CHARS, pickerRepos, reportAge,
+  SEVERITY_FILTERS, severityTone, sortFindings, sortOldestFirst, toggleRepo, type InboxFilters,
 } from "./viewmodel";
 
 const INBOX_POLL_MS = 30_000; // findings --json parses every report, so poll gently
@@ -20,6 +20,10 @@ const STATES: ReadonlyArray<{ value: InboxFilters["state"]; label: string }> = [
   { value: "new", label: "New" },
   { value: "open", label: "Open" },
   { value: "dismissed", label: "Dismissed" },
+];
+const ORDERS: ReadonlyArray<{ value: InboxFilters["order"]; label: string }> = [
+  { value: "severity", label: "Most severe first" },
+  { value: "oldest", label: "Oldest first" },
 ];
 
 interface Props {
@@ -31,12 +35,15 @@ interface Props {
   onSelect(id: string, order: readonly string[]): void;
 }
 
-function Row({ theme, finding, stale, onSelect }: { theme: PluginTheme; finding: Finding; stale: boolean; onSelect(id: string): void }) {
-  const group = findingStateGroup(finding.state);
+function Row({ theme, finding, stale, now, onSelect }: {
+  theme: PluginTheme; finding: Finding; stale: boolean; now: number; onSelect(id: string): void;
+}) {
+  const { group, label } = findingStatus(finding);
+  const age = reportAge(finding.report, now);
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${finding.severity} ${finding.id}: ${finding.title}, ${finding.state}${finding.location ? `, at ${finding.location}` : ""}${stale ? ", not current" : ""}`}
+      accessibilityLabel={`${finding.severity} ${finding.id}: ${finding.title}, ${label}${finding.location ? `, at ${finding.location}` : ""}${age ? `, ${age}` : ""}${stale ? ", not current" : ""}`}
       onPress={() => onSelect(finding.id)}
       style={{ paddingVertical: 12, paddingHorizontal: 4, gap: 4, borderBottomWidth: 1, borderBottomColor: theme.colors.border, opacity: stale ? 0.5 : 1 }}
     >
@@ -45,10 +52,11 @@ function Row({ theme, finding, stale, onSelect }: { theme: PluginTheme; finding:
       {finding.location ? (
         <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{finding.location}</Text>
       ) : null}
+      {age ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{age}</Text> : null}
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <Badge theme={theme} tone={severityTone(finding.severity)} label={finding.severity} />
-        <Badge theme={theme} tone={group === "dismissed" || group === "closed" ? "muted" : "warning"} label={finding.state} />
-        {finding.verdict ? <Badge theme={theme} tone="muted" label={`verdict: ${finding.verdict}`} /> : null}
+        <Badge theme={theme} tone={group === "dismissed" || group === "closed" ? "muted" : "warning"} label={label} />
+        {finding.verdict && finding.verdict !== label ? <Badge theme={theme} tone="muted" label={`verdict: ${finding.verdict}`} /> : null}
       </View>
       {isGithubPullUrl(finding.pr) ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{finding.pr}</Text> : null}
     </Pressable>
@@ -65,10 +73,10 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
   const remembered = useSyncExternalStore(repoSelection.subscribe, repoSelection.get);
   const repos = useMemo(() => (all ? pickerRepos(all) : []), [all]);
   const picked = useMemo(() => effectiveRepos(remembered, repos), [remembered, repos]);
-  const visible = useMemo(
-    () => (all ? sortFindings(filterFindings(all, { ...filters, repo: "", repos: picked })) : []),
-    [all, filters, picked],
-  );
+  const visible = useMemo(() => {
+    const sort = filters.order === "oldest" ? sortOldestFirst : sortFindings;
+    return all ? sort(filterFindings(all, { ...filters, repo: "", repos: picked })) : [];
+  }, [all, filters, picked]);
 
   const header = (
     <View style={{ gap: 10, paddingBottom: 8 }}>
@@ -99,12 +107,20 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
           ))}
         </View>
       ) : null}
+      <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+        {ORDERS.map((option) => (
+          <Chip key={option.value} theme={theme} label={option.label} selected={filters.order === option.value}
+            onPress={() => onFilters({ ...filters, order: option.value })} />
+        ))}
+      </View>
       <View style={{ flexDirection: compact ? "column" : "row", gap: 8, alignItems: compact ? "flex-start" : "center" }}>
         <Text style={{ color: theme.colors.foregroundMuted }}>
           {all ? `${visible.length} of ${all.length} findings` : loading ? "Loading…" : "No data"}
         </Text>
         <ActionButton theme={theme} label="Refresh" onPress={refresh} />
-        {filtered ? <ActionButton theme={theme} label="Clear filters" onPress={() => onFilters(DEFAULT_INBOX_FILTERS)} /> : null}
+        {filtered ? (
+          <ActionButton theme={theme} label="Clear filters" onPress={() => onFilters({ ...DEFAULT_INBOX_FILTERS, order: filters.order })} />
+        ) : null}
       </View>
     </View>
   );
@@ -126,7 +142,7 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
         data={visible}
         keyExtractor={(finding: Finding) => finding.id}
         renderItem={({ item }: { item: Finding }) => (
-          <Row theme={theme} finding={item} stale={stale} onSelect={(id) => onSelect(id, visible.map((finding) => finding.id))} />
+          <Row theme={theme} finding={item} stale={stale} now={now} onSelect={(id) => onSelect(id, visible.map((finding) => finding.id))} />
         )}
         ListHeaderComponent={header}
         ListEmptyComponent={

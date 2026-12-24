@@ -36,8 +36,8 @@ machine. You can also let it dismiss or resolve a finding, and, with a separate 
 
 | Question | Where the plugin answers it |
 |---|---|
-| What is waiting for me? | One inbox across repositories, filtered by state, severity and repository |
-| What does this finding say? | The report excerpt, shown without marking the report read |
+| What is waiting for me? | The Needs you section, which the screen opens on: new findings, roadmap items that need you, and fleet health; and one inbox across repositories, filtered by state, severity and repository |
+| What does this finding say? | The report excerpt, or the whole report page by page, shown without marking the report read |
 | Is the fleet still running? | Health, the lock holder, recent log lines and queue size |
 | Where does a ticket stand? | The Results view: stage, review verdict, reviewed commit, branch, draft pull request and checks snapshot, as Meute recorded them (populated results verified on fixtures only) |
 | Is this feature ready? | Meute's readiness verdict; any doubt reads as not ready |

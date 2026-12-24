@@ -31,6 +31,8 @@ vi.mock("@getpaseo/plugin/client", () => ({
       if (found) return ok({ ...found, excerpt: `body of ${found.id}`, truncated: false });
       return Promise.resolve({ ok: false, observedAt: "", error: { code: "not_found", message: "No such finding" } });
     }
+    // "Needs you", which the screen opens on, reads these two; they are not something the operator sent.
+    if (contract.name === "fleet.roadmap.get" || contract.name === "fleet.health.get") return new Promise(() => undefined);
     return new Promise((resolve, reject) => h.sent.push({ input, resolve, reject }));
   },
 }));
@@ -67,6 +69,7 @@ const expectOn = (id: string, at: string, offered: string[]) => {
 const openRow = async (id: string) => press(labels().find((label) => label.includes(`${id}:`))!);
 const open = async (id: string) => {
   await act(async () => { root = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true } } as never)); });
+  await press("Inbox");
   await press("New");
   await openRow(id);
 };

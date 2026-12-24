@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  filterFindings, findingStateGroup, healthView, INITIAL_POLL, nextDelayMs, readinessView,
-  reducePoll, repoOptions, runView, severityRank, sortFindings, STALE_DROP_MS, staleLabel,
-  unavailableView, type Filters,
+  filterFindings, findingStateGroup, findingStatus, healthView, INITIAL_POLL, nextDelayMs, readinessView,
+  reducePoll, reportAge, reportDate, repoOptions, runView, severityRank, sortFindings, sortOldestFirst, STALE_DROP_MS,
+  staleLabel, unavailableView, type Filters,
 } from "../client/viewmodel";
 import type { Finding, ReadinessData, RunStatusData } from "../shared/contracts";
 
@@ -32,9 +32,71 @@ describe("findings view model", () => {
     expect(list).toEqual(before);
   });
 
+  it.each([
+    ["sample/audit-2026-11-20", "2026-11-20"],
+    ["sample/2026-11-20.2", "2026-11-20"],
+    ["sample/leap-2028-02-29", "2028-02-29"],
+    ["sample/audit-0099-01-01", "0099-01-01"],
+    ["sample/audit-0099-02-31", null],
+    ["sample/audit", null],
+    ["sample/audit-2026-02-31", null],
+    ["sample/audit-2026-13-01", null],
+    ["sample/audit-2026-00-10", null],
+    ["sample/audit-12026-11-20", null],
+    ["sample/audit-2026-11-201", null],
+    ["sample/cve-2024-12-10-fix-2026-11-20", "2026-11-20"],
+    ["sample/audit-2026-11-20-to-2026-13-01", "2026-11-20"],
+    ["app-2025-01-02/audit", null],
+    ["app-2025-01-02/audit-2026-11-20", "2026-11-20"],
+  ])("reads the report date of %s as %s", (report, date) => {
+    expect(reportDate(report)).toBe(date);
+  });
+
+  it("counts whole calendar days on the client, whatever the time of day", () => {
+    const at = (report: string, ...time: [number, number, number, number, number]) => reportAge(report, new Date(...time).getTime());
+    expect(at("r/a-2026-11-25", 2026, 10, 25, 0, 0)).toBe("reported today");
+    expect(at("r/a-2026-11-25", 2026, 10, 25, 23, 59)).toBe("reported today");
+    expect(at("r/a-2026-11-25", 2026, 10, 26, 0, 0)).toBe("reported 1 day ago");
+    expect(at("r/a-2026-11-20", 2026, 10, 25, 23, 59)).toBe("reported 5 days ago");
+    expect(at("r/a-2026-02-27", 2026, 2, 1, 0, 0)).toBe("reported 2 days ago"); // over a month boundary
+    expect(at("r/a-2026-03-01", 2026, 10, 25, 9, 0)).toBe("reported 269 days ago"); // over both clock changes
+    expect(at("r/a-2026-11-26", 2026, 10, 25, 23, 59)).toBe("2026-11-26"); // in the future
+    expect(at("r-2026-11-20/a", 2026, 10, 25, 9, 0)).toBeNull();
+    expect(at("r/a-2026-02-31", 2026, 10, 25, 9, 0)).toBeNull();
+  });
+
+  it("sorts oldest first: report date, then severity, then id, undated last, without mutating the input", () => {
+    const mk = (report: string, n: number, severity: string) => f({ id: `${report}#${n}`, report, n, severity });
+    const reports = [
+      mk("a-2020-01-01/notes", 1, "LOW"), mk("a/x-2026-02-31", 1, "CRITICAL"), mk("a/x-2026-12-01", 1, "CRITICAL"),
+      mk("b/x-2026-11-20", 2, "HIGH"), mk("b/x-2026-11-20", 1, "HIGH"), mk("a/x-2026-11-20", 1, "LOW"),
+      mk("z/x-2026-11-20", 1, "CRITICAL"), mk("z/x-2026-10-31", 1, "LOW"),
+    ];
+    const before = [...reports];
+    expect(sortOldestFirst(reports).map((x) => x.id)).toEqual([
+      "z/x-2026-10-31#1", "z/x-2026-11-20#1", "b/x-2026-11-20#1", "b/x-2026-11-20#2", "a/x-2026-11-20#1", "a/x-2026-12-01#1",
+      "a/x-2026-02-31#1", "a-2020-01-01/notes#1",
+    ]);
+    expect(reports).toEqual(before);
+  });
+
   it("groups states: new / open / dismissed / closed, unknown stays visible as open", () => {
     expect(["new", "read", "claimed", "mystery", "dismissed", "actioned", "resolved", "gone", "superseded"].map(findingStateGroup))
       .toEqual(["new", "open", "open", "open", "dismissed", "closed", "closed", "closed", "closed"]);
+  });
+
+  it("settles a new finding as Meute's own `findings --new` does, and says why", () => {
+    const status = (state: string, inherited = "", verdict = "") => findingStatus({ state, inherited, verdict });
+    expect(status("new")).toEqual({ group: "new", label: "new" });
+    for (const verdict of ["changed", "current", "unknown"]) expect(status("new", "", verdict)).toEqual({ group: "new", label: "new" });
+    expect(status("new", "dismissed")).toEqual({ group: "dismissed", label: "dismissed (seen before)" });
+    expect(status("new", "dismissed", "gone").label).toBe("dismissed (seen before)");
+    expect(status("new", "", "gone")).toEqual({ group: "closed", label: "gone" });
+    expect(status("new", "", "superseded")).toEqual({ group: "closed", label: "superseded" });
+    expect(status("claimed", "dismissed", "gone")).toEqual({ group: "open", label: "claimed" }); // a state of its own wins
+    const settled = [f({ n: 1 }), f({ n: 2, inherited: "dismissed" }), f({ n: 3, verdict: "gone" })].map((x) => ({ ...x, state: "new" }));
+    const shown = (state: Filters["state"]) => filterFindings(settled, { ...ALL, state }).map((x) => x.n);
+    expect([shown("new"), shown("open"), shown("dismissed"), shown("all")]).toEqual([[1], [1], [2], [1, 2, 3]]);
   });
 
   it("filters by state group, repo and severity", () => {

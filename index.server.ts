@@ -6,9 +6,9 @@ import { fixPermissions } from "./server/fixperms";
 import { describeError } from "./server/log-error";
 import { promote } from "./server/promote";
 import { actOnRoadmap, readRoadmap } from "./server/roadmap";
-import { decide, getFinding, health, listFindings, listResults, readiness, runStatus } from "./server/fleet";
+import { decide, getFinding, getReport, health, listFindings, listResults, readiness, runStatus } from "./server/fleet";
 import {
-  budgetRpc, budgetSetRpc, decideRpc, type Envelope, type FixPermissionsData, fixPermissionsRpc, getFindingRpc, healthRpc, listFindingsRpc, managedListRpc, promoteRpc,
+  budgetRpc, budgetSetRpc, decideRpc, type Envelope, type FixPermissionsData, fixPermissionsRpc, getFindingRpc, getReportRpc, healthRpc, listFindingsRpc, managedListRpc, promoteRpc,
   managedReconcileRpc, managedStartRpc, managedStopRpc, readinessRpc, repoReviewRpc, resultsRpc, roadmapActRpc, roadmapRpc, runStatusRpc,
   scopeRpc, scopeSetRpc,
 } from "./shared/contracts";
@@ -56,6 +56,7 @@ export default function contribute(server: PluginServerContext) {
   // The existing CLI surface and its finding decisions.
   server.handle(listFindingsRpc, guarded((config) => listFindings(config)));
   server.handle(getFindingRpc, guarded(getFinding));
+  server.handle(getReportRpc, guarded(getReport));
   server.handle(readinessRpc, guarded((config) => readiness(config)));
   server.handle(healthRpc, guarded((config) => health(config)));
   server.handle(runStatusRpc, guarded(runStatus));
