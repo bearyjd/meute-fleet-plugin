@@ -46,5 +46,19 @@ export default function contribute(client: PluginClientContext) {
     context: "global",
     onSelect: (ctx) => ctx.openSettings("meute-fleet"),
   });
+  client.addCommandCenterItem({
+    id: "open-fleet",
+    title: "Meute Fleet: open",
+    icon: "Activity",
+    keywords: ["meute", "fleet", "inbox", "findings", "health"],
+    context: "global",
+    onSelect: (ctx) => {
+      // The SDK types always have openScreen, but no minimum Paseo version is documented for it here.
+      // The callback does not say whether Fleet is on top, so this may stack a second screen: each has
+      // its own `open` param, and covered ones stop polling.
+      if (typeof ctx.openScreen === "function") ctx.openScreen({ screenId: "fleet", params: newOpenParams() });
+      else ctx.openSettings("meute-fleet");
+    },
+  });
   return () => {};
 }

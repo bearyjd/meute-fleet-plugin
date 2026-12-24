@@ -44,6 +44,9 @@ file was reconstructed from `git log` and the merged pull requests only.
   severe first" stays the default. The choice is kept like the filters, but "Clear filters" does not change it. The date is the
   last one in the report's file name, a naming habit of Meute and not a documented field: a report without one shows no age and is
   listed last. It is the age of the report, not of the problem. Tested in tests only, not in a real Paseo.
+- A Command Center item "Meute Fleet: open" that opens the Fleet screen, or the plugin settings on an app that does not offer
+  `openScreen` to Command Center items. Choosing it while Fleet is on top may stack a second Fleet screen; the covered one stops
+  polling. Tested in tests only, not run in a real Paseo.
 
 ### Changed
 

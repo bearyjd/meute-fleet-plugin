@@ -127,6 +127,47 @@ describe("index.client", () => {
     expect(openSettings).toHaveBeenCalledWith(settingsId);
   });
 
+  type CommandItem = { id: string; context: string; title: string; icon: string; keywords: string[]; onSelect(c: unknown): void };
+  const openFleetItem = (client: { addCommandCenterItem: ReturnType<typeof vi.fn> }) => {
+    const item = client.addCommandCenterItem.mock.calls.map((call) => call[0] as CommandItem).find((i) => i.id === "open-fleet");
+    expect(item, "no Command Center item 'open-fleet' is registered").toBeDefined();
+    return item!;
+  };
+
+  it("adds a Command Center item that opens the registered Fleet screen, each time with its own open param", () => {
+    const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
+    contribute(client as never);
+    const item = openFleetItem(client);
+    expect(item).toMatchObject({ context: "global", title: "Meute Fleet: open", icon: "Activity" });
+    expect(item.keywords).toEqual(expect.arrayContaining(["meute", "fleet", "inbox", "findings", "health"]));
+    const screenId = (client.addScreen.mock.calls[0]![0] as { id: string }).id;
+    const [openScreen, openSettings] = [vi.fn(), vi.fn()];
+    const now = vi.spyOn(Date, "now");
+    try {
+      now.mockReturnValue(1000);
+      item.onSelect({ openScreen, openSettings });
+      expect(openScreen).toHaveBeenCalledTimes(1);
+      expect(openScreen).toHaveBeenCalledWith({ screenId, params: { open: expect.stringMatching(/./) } });
+      expect(screenId).toBe("fleet");
+      now.mockReturnValue(2000);
+      item.onSelect({ openScreen, openSettings });
+    } finally {
+      now.mockRestore();
+    }
+    const [first, second] = openScreen.mock.calls.map((call) => (call[0] as { params: { open: string } }).params.open);
+    expect(second).not.toBe(first);
+    expect(openSettings).not.toHaveBeenCalled();
+  });
+
+  it("the Command Center item opens the settings on an app whose callback has no openScreen", () => {
+    const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
+    contribute(client as never);
+    const openSettings = vi.fn();
+    openFleetItem(client).onSelect({ openSettings });
+    expect(openSettings).toHaveBeenCalledTimes(1);
+    expect(openSettings).toHaveBeenCalledWith((client.addSettingsScreen.mock.calls[0]![0] as { id: string }).id);
+  });
+
   it("resumes polling after the sidebar item unmounts while the screen stays mounted", async () => {
     clearFleetOnTop("h9");
     const client = { addScreen: vi.fn(), addSidebarHeaderItem: vi.fn(), addSettingsScreen: vi.fn(), addCommandCenterItem: vi.fn() };
@@ -218,7 +259,8 @@ describe("index.client", () => {
         await act(async () => (find(app!, "SidebarRow")[0]!.props["onPress"] as () => void)());
         return render();
       },
-      close: async () => { await act(async () => app!.unmount()); },
+      select: async () => { openFleetItem(client).onSelect({ openScreen }); return render(); },
+      close:async () => { await act(async () => app!.unmount()); },
     };
   };
 
@@ -247,6 +289,22 @@ describe("index.client", () => {
       expect(await app.back()).toEqual([false, false]);
       expect(await app.back()).toEqual([false, true]);
       await app.back();
+      expect(await app.back()).toEqual([true]);
+      await app.close();
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it("of two Fleet screens stacked from the Command Center only the one on top counts as visible", async () => {
+    const now = vi.spyOn(Date, "now");
+    try {
+      const app = paseo("h1");
+      await app.go(null);
+      now.mockReturnValue(1000);
+      expect(await app.select()).toEqual([true]);
+      now.mockReturnValue(2000);
+      expect(await app.select()).toEqual([false, true]);
       expect(await app.back()).toEqual([true]);
       await app.close();
     } finally {

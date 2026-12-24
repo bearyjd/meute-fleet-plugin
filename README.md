@@ -84,7 +84,7 @@ A **Fleet** screen (sidebar item plus screen) with eight sections and a Settings
 | Results: per tier-3 ticket, the stage, the review verdict, the reviewed commit, the branch, the draft PR and the checks snapshot (see [Results](#results-read-only)) | `meute results --json --limit 200` | 30 s |
 | Health & run: healthy/unhealthy, lock holder, recent log lines, queue size. The last 100 log lines are read: "Latest" shows the newest 20, "Not ok" every one of the 100 whose status is not `ok` (skipped runs and a missing or unknown status included), with the stage where Meute gives one. A line above them says how many runs were looked at, and when older ones are not shown | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json` | 60 s / 10 s |
 
-The last chip, **Settings**, embeds the same form and settings store as Settings > Plugins > Meute Fleet. Saving in either updates the same configuration. The action opt-ins default to off. The Command Center item **Meute Fleet: open settings** opens the plugin settings page, verified on Paseo 0.22.1.
+The last chip, **Settings**, embeds the same form and settings store as Settings > Plugins > Meute Fleet. Saving in either updates the same configuration. The action opt-ins default to off. The Command Center item **Meute Fleet: open settings** opens the plugin settings page, verified on Paseo 0.22.1. The Command Center item **Meute Fleet: open** opens the Fleet screen (on an app that does not offer that to Command Center items, the settings page instead). Paseo does not tell the item whether Fleet is already on top, so choosing it there may stack a second Fleet screen; only the one on top polls, within Known limits 10. Tested in tests only, not in a real Paseo.
 
 Polling runs only while the section is mounted and the app is in the foreground, one loop per source (a Refresh
 during a call queues one re-run), and backs off exponentially (cap 120 s) after failures. Every section shows
@@ -628,6 +628,7 @@ Tried on 2026-12-04, against the fixture data:
   (app Settings, the Command Center's settings and Schedules entries, New workspace) and resumed on return. The Command
   Center has no entry that opens the Fleet screen, and on the New workspace route it listed no plugin entry. Found: the
   sidebar row stacked Fleet screens that kept polling (fixed later that day by #94, next entry).
+  Note, 2026-12-24: the plugin has since gained the entry **Meute Fleet: open**, which was not part of these checks.
 - 0.22.3, the fix in #94 (2026-12-22, branch head `940c304`, a throwaway daemon and headless Chromium, as the pull
   request records it; 40 s windows on Health & run): pressing the row again on Fleet no longer mounts another screen
   (one screen mounted instead of four), and after a plugin reload with four mounted only one polled. No phone and no other
@@ -713,13 +714,15 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     of its screens is open on its host (`currentScreen`) and publishes that; polling pauses only when the item reports
     another route, or another Fleet screen, on top. Paseo stacks a new screen for every `openScreen` call, so the row
     does nothing while Fleet is on top (on a phone the drawer then stays open), and it opens each Fleet screen with
-    its own `open` parameter, which shows in the URL and tells the one on top from the covered ones. Fleet screens
+    its own `open` parameter, which shows in the URL and tells the one on top from the covered ones. The Command Center
+    item **Meute Fleet: open** gives each screen its own `open` parameter too, but is not told whether Fleet is on top,
+    so choosing it there may stack a second screen (accepted: the covered one stops polling). Fleet screens
     opened without it (direct links) cannot be told apart: if two are stacked, both poll while either is on top.
     Failing open: the item's first report counts only if it says "on top" (a first "not on top" may be an item that
     mounted before navigation settled), the report is cleared when the item unmounts (a phone drawer closing), and a
     newly mounted Fleet screen replaces a report of another route on top. With no report there is no signal and polling
     continues as before. Checked only on the 0.22.3 web UI, with fixture data (2026-12-22): the sidebar and direct-link
-    paths; the Command Center offers no way to open the screen. Other Paseo versions and phones were not tried, so it is
+    paths; the Command Center item came later and was tested in tests only. Other Paseo versions and phones were not tried, so it is
     unverified there that `currentScreen` reports the Fleet screen on every entry path. If it does not, a covered report that arrives after the screen mounted could leave
     polling paused until the next route change; the screen only re-reports on mount. While the sidebar is closed on a
     phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. On polled
