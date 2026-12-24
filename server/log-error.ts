@@ -23,7 +23,7 @@ managedSocket named now octal oneLine openContained openEntry openError optional
 parseFindingId parseFindings parseHealth parseJson parseLockInfo parseLogLine parsePlanQueue parseReadiness
 parseResults parsed part positive prepareEnv privateHome probePid probeProc procProbe procUsable procWorks promote
 promoteProblem pyStrip readBudget readLockInfo readManagedConnection readPlanQueue readRegular readReportFile
-readRow readText readiness reason redactPaths refusal refuse releaseHome removePrivateHomes resolveConfig
+readRow readText readiness reason redactLocation redactPaths refusal refuse releaseHome removePrivateHomes resolveConfig
 resolveUnchecked result run runAllowlisted runFix runStatus safetyFields sanitizeText savedForm scan setBudget
 setProcProbeForTests settle shortHead shown stampOf stop success tailLog takeHome text textProblem timeout unavailable unsafe
 unsure verifiedOrNew viaFd writeManaged

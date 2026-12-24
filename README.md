@@ -76,8 +76,8 @@ A **Fleet** screen (sidebar item plus screen) with six sections and a Settings s
 
 | Section | Source | Poll |
 |---|---|---|
-| Inbox: list with filters (state new/open/dismissed, severity; kept in memory while that Fleet screen stays open, "Clear filters" resets them) and a repo picker (one or more repos, "All repos" by default; the repos are the ones in the findings answer, i.e. the `reports/<repo>/` directories meute scanned, so a repo with no report is not listed; the choice is remembered on this client only, in memory and the host's localStorage when it has one, never sent to the daemon; names that are not plain path segments are not offered or stored). A row is `repo/report#n`, title, severity, state. A list, not a table, so it works on a phone. | `meute findings --all --json` | 30 s |
-| Finding: the report excerpt as escaped plain text | `reports/<repo>/<name>.md` read directly, never `meute show` (which marks the report read) | on open |
+| Inbox: list with filters (state new/open/dismissed, severity, and a search box; kept in memory while that Fleet screen stays open, "Clear filters" resets them) and a repo picker (one or more repos, "All repos" by default; the repos are the ones in the findings answer, i.e. the `reports/<repo>/` directories meute scanned, so a repo with no report is not listed; the choice is remembered on this client only, in memory and the host's localStorage when it has one, never sent to the daemon; names that are not plain path segments are not offered or stored). The search finds rows where every typed word is part of the title, location, id or repo, in any case; it does not search the report text, and what you type is never sent to the daemon or stored. A row is `repo/report#n`, title, location, severity, state, verdict and pull request; an empty location, verdict or pull request is left out. An absolute path in a location reads `<path>`, with everything after it; relative paths and web addresses are kept, and so is an absolute path written straight after a word or after a character that can end a folder name, such as `]`, `>` or `*`, because it cannot be told from a relative one. The pull request is plain text, not a link, and is shown only when it is exactly a github.com pull request address. A list, not a table, so it works on a phone. | `meute findings --all --json` | 30 s |
+| Finding: the report excerpt as escaped plain text. "Previous", "Next" and a position ("3 of 12") follow the inbox list as it was when the finding was opened (its filters, repos and order); a decision does not change them, and opening a finding from the inbox takes a new list | `reports/<repo>/<name>.md` read directly, never `meute show` (which marks the report read) | on open |
 | Readiness: per-check status, pending vs ready, fail-closed wording | `meute readiness validate` JSON | 60 s |
 | Roadmap: what Meute is delivering item by item, what waits for you, and the controls (see [Roadmap](#roadmap-controls-off-by-default)) | `meute roadmap status --json` | 10 s |
 | Results: per tier-3 ticket, the stage, the review verdict, the reviewed commit, the branch, the draft PR and the checks snapshot (see [Results](#results-read-only)) | `meute results --json --limit 200` | 30 s |
@@ -340,7 +340,8 @@ request URL, or both. Notes are one line of at most 500 characters.
   covers the reads only; `tests/decide.test.ts` checks which files in the Meute root a decision changes.
 - When Meute refuses a decision, its own explanation is shown, with paths redacted.
 - Leaving the finding while a decision is unanswered drops its request key. Reload and check the finding's state
-  before deciding again.
+  before deciding again. "Previous" and "Next" are therefore not offered while a decision or promotion is being sent or
+  its answer is "try again" or unclear; "Back to inbox" still is. A form that was not sent is discarded when you move on.
 
 ## Promote a finding to a ticket (off by default)
 
@@ -471,7 +472,7 @@ unreachable; `tests/runner.test.ts` enumerates them.
   kills the group and returns `truncated`. Identical concurrent calls (same argv, PATH, XDG_RUNTIME_DIR setting and timeout) share one child; at
   most 4 children run at once, further calls are refused as `unavailable`.
 - Failures become `{ok:false, error:{code,message}}` envelopes. Messages are fixed strings; text that comes from
-  meute (a refused decision's explanation, health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped, has
+  meute (a refused decision's explanation, a finding's location, health lines, readiness `detail`/`scope`, lock-info, log fields) is ANSI/control/bidi-stripped, has
   invisible format characters removed and has
   absolute paths replaced by `<path>` (configured paths are replaced whole, spaces included).
 - Reads walk the path one component at a time from a descriptor of the root (`/proc/self/fd/<dir>/<name>`, each

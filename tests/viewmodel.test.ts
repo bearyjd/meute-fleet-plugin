@@ -10,7 +10,7 @@ const f = (over: Partial<Finding>): Finding => ({
   id: "r/a#1", report: "r/a", n: 1, repo: "r", severity: "LOW", title: "t", location: "", state: "new",
   inherited: "", verdict: "", pr: "", revision: "", ...over,
 });
-const ALL: Filters = { state: "all", repo: "", severity: "" };
+const ALL: Filters = { state: "all", repo: "", severity: "", text: "" };
 
 describe("findings view model", () => {
   const list = [
@@ -45,7 +45,64 @@ describe("findings view model", () => {
     expect(ids({ ...ALL, state: "dismissed" })).toEqual(["a/x#2"]);
     expect(ids({ ...ALL, repo: "a" })).toEqual(["a/x#1", "a/x#2"]);
     expect(ids({ ...ALL, severity: "HIGH" })).toEqual(["a/x#1", "c/z#1"]);
-    expect(ids({ state: "open", repo: "b", severity: "LOW" })).toEqual(["b/x#1"]);
+    expect(ids({ ...ALL, state: "open", repo: "b", severity: "LOW" })).toEqual(["b/x#1"]);
+  });
+
+  describe("text search", () => {
+    const found = [
+      f({ n: 1, id: "one/audit#1", repo: "one", title: "Token leaks in the Log", location: "src/Auth.ts:12", severity: "HIGH" }),
+      f({ n: 2, id: "two/deps#2", repo: "two", title: "Old parser", location: "lib/parse.py", severity: "LOW", state: "dismissed" }),
+      f({ n: 3, id: "x/y#3", repo: "Solo", title: "Glob (a|b) [x] *.ts", location: "", severity: "HIGH", state: "read" }),
+    ];
+    const search = (text: string, over: Partial<Filters> = {}) => filterFindings(found, { ...ALL, ...over, text }).map((x) => x.n);
+
+    it("empty or blank text matches everything", () => {
+      expect(search("")).toEqual([1, 2, 3]);
+      expect(search(" \t ")).toEqual([1, 2, 3]);
+    });
+
+    it.each([
+      ["title", "leaks", 1], ["location", "auth.ts:12", 1], ["id", "deps#2", 2], ["repo", "solo", 3],
+    ])("searches the %s, in any case", (_field, word, n) => {
+      expect(search(word)).toEqual([n]);
+      expect(search(word.toUpperCase())).toEqual([n]);
+    });
+
+    it("treats every form of a letter alike, such as the Greek final sigma", () => {
+      const has = (title: string, text: string) => filterFindings([f({ title })], { ...ALL, text }).length === 1;
+      for (const title of ["ΟΣ", "ος", "οσ"]) {
+        for (const text of ["Σ", "σ", "ς", "ΟΣ", "ος", "οσ"]) expect([title, text, has(title, text)]).toEqual([title, text, true]);
+      }
+      expect(has("ΟΣΑ", "ΟΣ")).toBe(true);
+      expect(has("ΟΣ", "Α")).toBe(false);
+      expect([has("src/sık.ts", "sik.ts"), has("src/sık.ts", "SIK.ts"), has("src/sık.ts", "sık.ts")]).toEqual([false, false, true]);
+    });
+
+    it("needs every word, in any order and any field, and never matches across two fields", () => {
+      expect(search("  one   LEAKS\tauth ")).toEqual([1]);
+      expect(search("leaks parser")).toEqual([]);
+      expect(search("logsrc")).toEqual([]);
+    });
+
+    it("takes regular expression characters literally", () => {
+      expect(search("(")).toEqual([3]);
+      expect(search("[")).toEqual([3]);
+      expect(search("*")).toEqual([3]);
+      expect(search("*.ts")).toEqual([3]);
+      expect(search("(a|b)")).toEqual([3]);
+      expect(search(".")).toEqual([1, 2, 3]);
+      expect(search("l.g")).toEqual([]);
+      expect(search("\\")).toEqual([]);
+    });
+
+    it("combines with the state, severity and repo filters", () => {
+      expect(search("t")).toEqual([1, 2, 3]);
+      expect(search("t", { state: "dismissed" })).toEqual([2]);
+      expect(search("t", { severity: "HIGH" })).toEqual([1, 3]);
+      expect(search("t", { repo: "one" })).toEqual([1]);
+      expect(search("t", { repos: ["two", "Solo"] })).toEqual([2, 3]);
+      expect(search("leaks", { state: "dismissed" })).toEqual([]);
+    });
   });
 
   it("lists repos once, sorted", () => {

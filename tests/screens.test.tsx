@@ -1,12 +1,13 @@
 // Screen-level checks with react-test-renderer. react-native and the Paseo UI kit are replaced by
 // plain host elements, so this proves the component logic, not real native rendering.
-import { createElement, type ReactNode } from "react";
+import { createElement, useEffect, type ReactNode } from "react";
 import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Envelope, HealthData, ReadinessData } from "../shared/contracts";
 
 const host = vi.hoisted(() => ({
   os: "web",
+  inputMounts: 0,
   pending: [] as Array<{ name: string; input: unknown; resolve(answer: unknown): void; reject(error: Error): void }>,
 }));
 vi.mock("react-native", () => {
@@ -14,13 +15,18 @@ vi.mock("react-native", () => {
   return {
     Platform: { get OS() { return host.os; } },
     AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
-    Text: element("Text"), View: element("View"), Pressable: element("Pressable"), TextInput: element("TextInput"),
+    Text: element("Text"), View: element("View"), Pressable: element("Pressable"),
+    TextInput: (props: object) => {
+      useEffect(() => { host.inputMounts += 1; }, []); // a remounted input would lose the focus
+      return createElement("TextInput", props);
+    },
   };
 });
 vi.mock("@getpaseo/plugin/client/ui", () => ({
   ScrollView: (props: { children?: ReactNode }) => createElement("ScrollView", null, props.children),
-  FlatList: (props: { data: unknown[]; renderItem(info: { item: unknown }): ReactNode; ListHeaderComponent?: ReactNode }) =>
-    createElement("FlatList", null, props.ListHeaderComponent, ...props.data.map((item) => props.renderItem({ item }))),
+  FlatList: (props: { data: unknown[]; renderItem(info: { item: unknown }): ReactNode; ListHeaderComponent?: ReactNode; ListEmptyComponent?: ReactNode }) =>
+    createElement("FlatList", null, props.ListHeaderComponent, ...props.data.map((item) => props.renderItem({ item })),
+      props.data.length === 0 ? props.ListEmptyComponent : null),
 }));
 vi.mock("@getpaseo/plugin/client", () => ({
   useRpc: (contract: { name: string }) => (input: unknown) =>
@@ -187,6 +193,36 @@ describe("Inbox screen (re-review 07 paseo N12)", () => {
     expect(list.findAll((n: TestInstance) => n.props["accessibilityRole"] === "alert")).toEqual([]);
     expect(row()?.props["accessibilityLabel"]).toBe("HIGH sample/r#1: Bad thing, dismissed, not current");
   });
+
+  const PR = "https://github.com/acme/sample/pull/7";
+  const shownRow = async (fields: object) => {
+    await act(async () => { root = TestRenderer.create(createElement(Inbox, inboxProps)); });
+    await answer("fleet.findings.list", ok({ findings: [{ ...finding, ...fields }], skipped: 0 }));
+    const row = root!.root.findAll((n: TestInstance) => n.type === "Pressable" && String(n.props["accessibilityLabel"]).includes("sample/r#1"))[0]!;
+    const lines = row.findAll((n: TestInstance) => n.type === "Text");
+    return { row, lines, shown: lines.map((n) => [n.props["children"]].flat().join("")) };
+  };
+
+  it("a row shows the location, the verdict and the pull request as plain text", async () => {
+    const { row, lines, shown } = await shownRow({ location: "src/db.py:42", verdict: "approve", pr: PR });
+    expect(shown).toEqual(["sample/r#1", "Bad thing", "src/db.py:42", "HIGH", "dismissed", "verdict: approve", PR]);
+    expect(lines[2]!.props).toMatchObject({ numberOfLines: 1, style: { color: "MUTED" } });
+    expect(lines[5]!.props["style"]).toMatchObject({ color: "MUTED" });
+    expect(row.props["accessibilityLabel"]).toBe("HIGH sample/r#1: Bad thing, dismissed, at src/db.py:42");
+  });
+
+  it("a row with empty fields adds no text, and its label is unchanged", async () => {
+    const { row, shown } = await shownRow({ location: "", verdict: "", pr: "" });
+    expect(shown).toEqual(["sample/r#1", "Bad thing", "HIGH", "dismissed"]);
+    expect(row.props["accessibilityLabel"]).toBe("HIGH sample/r#1: Bad thing, dismissed");
+  });
+
+  it.each([
+    `${PR}/files`, `${PR}?x=1`, `${PR}#c`, ` ${PR}`, "https://github.com/acme/sample/issues/7", "https://evil.example/acme/sample/pull/7",
+    "http://github.com/acme/sample/pull/7", "javascript:alert(1)", "#7",
+  ])("a row shows nothing for a pr that is not exactly a GitHub pull request: %j", async (pr) => {
+    expect((await shownRow({ pr })).shown).toEqual(["sample/r#1", "Bad thing", "HIGH", "dismissed"]);
+  });
 });
 
 describe("Inbox repo picker", () => {
@@ -287,6 +323,73 @@ describe("Inbox filters on the Fleet screen", () => {
     expect([selected(root, "All"), selected(root, "Any severity"), selected(root, "alpha")]).toEqual([true, true, true]);
     expect(rows(root)).toEqual(["HIGH alpha/r#1: T1, new", "LOW alpha/r#3: T3, new"]);
     expect(button(root, "Clear filters")).toBeUndefined();
+  });
+
+  describe("search box", () => {
+    const box = (r: Renderer) => r.root.findAll((n: TestInstance) => n.type === "TextInput" && n.props["accessibilityLabel"] === "Search findings")[0];
+    const type = async (r: Renderer, text: string) => {
+      expect(box(r), "search box").toBeDefined();
+      await act(async () => (box(r)!.props["onChangeText"] as (value: string) => void)(text));
+    };
+    const shown = (r: Renderer) => texts(r).map(({ text }) => text);
+
+    it("shows only the matching rows and their count, and keeps the text over a poll and over opening a finding", async () => {
+      root = await mount();
+      await type(root, "BETA t2");
+      const row = "HIGH beta/r#2: T2, new";
+      expect(rows(root)).toEqual([row]);
+      expect(shown(root)).toContain("1 of 4 findings");
+      expect(host.pending.filter((entry) => entry.name === "fleet.findings.list")).toEqual([]); // typing asks the daemon nothing
+
+      await act(async () => { vi.advanceTimersByTime(30_000); });
+      expect(host.pending.find((entry) => entry.name === "fleet.findings.list")?.input).toEqual({});
+      await answer("fleet.findings.list", ok({ findings: [...findings, mk("alpha", 5, "LOW", "new"), mk("beta", 25, "LOW", "new")], skipped: 1 }));
+      expect(box(root)!.props["value"]).toBe("BETA t2");
+      expect(rows(root)).toEqual([row, "LOW beta/r#25: T25, new"]);
+      expect(shown(root)).toContain("2 of 6 findings");
+
+      await press(root, row);
+      expect(box(root)).toBeUndefined();
+      host.pending = [];
+      await press(root, "Back to inbox");
+      expect(host.pending.find((entry) => entry.name === "fleet.findings.list")?.input).toEqual({});
+      await list();
+      expect(box(root)!.props["value"]).toBe("BETA t2");
+      expect(rows(root)).toEqual([row]);
+      expect(shown(root)).toContain("1 of 4 findings");
+    });
+
+    it("is one plain line of at most 100 characters above the list, and is never remounted (focus)", async () => {
+      host.inputMounts = 0;
+      root = await mount();
+      expect(box(root)?.props).toMatchObject({ autoCorrect: false, autoCapitalize: "none", maxLength: 100, value: "" });
+      expect(box(root)!.props["multiline"]).toBeFalsy();
+      const flatList = root.root.findAll((n: TestInstance) => n.type === "FlatList")[0]!;
+      expect(flatList.findAll((n: TestInstance) => n.type === "TextInput")).toEqual([]);
+      await type(root, "t");
+      await type(root, "t2");
+      await act(async () => { vi.advanceTimersByTime(30_000); });
+      await answer("fleet.findings.list", { ok: false, observedAt: "", error: { code: "timeout", message: "x" } }); // the banner appears
+      await act(async () => { vi.advanceTimersByTime(60_000); });
+      await list(); // and goes
+      expect(box(root)!.props["value"]).toBe("t2");
+      expect(host.inputMounts).toBe(1);
+    });
+
+    it("combines with the chips, says when nothing matches, and Clear filters empties it", async () => {
+      root = await mount();
+      await type(root, "beta");
+      await press(root, "New");
+      expect(rows(root)).toEqual(["HIGH beta/r#2: T2, new"]);
+      await press(root, "All");
+      await type(root, "nothing like this");
+      expect(rows(root)).toEqual([]);
+      expect(shown(root)).toEqual(expect.arrayContaining(["0 of 4 findings", "No findings match these filters."]));
+      await press(root, "Clear filters"); // offered for the text alone
+      expect(box(root)!.props["value"]).toBe("");
+      expect(rows(root)).toHaveLength(4);
+      expect(button(root, "Clear filters")).toBeUndefined();
+    });
   });
 
   it("a second Fleet screen starts with the defaults and leaves the first one's filters alone", async () => {

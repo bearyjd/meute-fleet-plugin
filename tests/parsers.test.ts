@@ -40,6 +40,37 @@ describe("parseFindings (real captured `findings --all --json`)", () => {
     expect(result.ok && result.data.skipped).toBe(2);
     expect(result.ok && result.data.findings[0]?.title).toBe("bad red title");
   });
+
+  it.each([
+    ["/home/op/repo/src/db.py:42", "<path>:42"], [`${ROOT}/repos/a/db.py:42`, "<path>:42"],
+    ["src/db.py:42", "src/db.py:42"], ["./src/db.py:42-50", "./src/db.py:42-50"], ["Makefile:3", "Makefile:3"], ["", ""],
+    // Relative paths with brackets, spaces and non-ASCII letters are kept whole.
+    ["app/[id]/page.tsx:3", "app/[id]/page.tsx:3"], ["app/(shop)/[[...slug]]/page.tsx:3", "app/(shop)/[[...slug]]/page.tsx:3"],
+    ["[locale]/page.tsx:3", "[locale]/page.tsx:3"], ["src/My Café/db.py:42", "src/My Café/db.py:42"],
+    // Absolute ones are replaced whole, configured or not.
+    ["/home/op/Private Project/src/db.py:42", "<path>:42"], ["/home/op/Private Project/src/db.py", "<path>"],
+    ["/home/op/app/[id]/page.tsx:3:7", "<path>:3:7"], [`${ROOT}/Private Project/db.py:42-50`, "<path>:42-50"],
+    ["src/a.py:1, /home/op/Private Project/b.py:2", "src/a.py:1, <path>:2"], ["`/home/op/My App/b.py:2`", "`<path>:2"],
+    ["/home/op/a:1/My App/b.py:2", "<path>:2"], ["/home/op/a.py:1, src/b.py:2", "<path>"],
+    ...["src/c#/Program.cs:3", "src/*/index.ts:3", "src/**/*.ts", "reports/<repo>/x.md:2", "docs/🚀/x.md:1", "src//db.py:3", "a&/b!/c~/d.ts:1"]
+      .map((path): [string, string] => [path, path]),
+    // Meute's GitHub triage writes a web address here: not a host path. A path after one still is.
+    ["octo/widgets#12 (issue), https://github.com/octo/widgets/issues/12", "octo/widgets#12 (issue), https://github.com/octo/widgets/issues/12"],
+    ["https://h.example:8080/x, /home/op/a.py:3", "https://h.example:8080/x, <path>:3"], ["https://h.example/?f=/home/op/a", "https://h.example/?f=<path>"],
+    ["file:///home/op/a.py:3", "file:<path>:3"], ["https:///home/op/a", "https:<path>"], ["//home/op/a", "<path>"], ["-/home/op/a", "-<path>"],
+    ["(/home/op/a.py:3)", "(<path>:3"], ["see:/home/op/a", "see:<path>"], ["HTTPS://github.com/o/r/issues/1", "HTTPS://github.com/o/r/issues/1"],
+    ...["“", "‘", "«", "• ", "•", "：", "（", "a -> ", "a->"].map((before): [string, string] => [`${before}/home/op/a.py:3`, `${before}<path>:3`]),
+    // Cleaned first, then redacted.
+    ["\u200b/home/op/a", "<path>"], ["a\u200b /home/op/a", "a <path>"],
+    ["a → /home/op/b", "a → <path>"],
+    // Where an absolute path ends cannot be told, and a relative path may hold the name of a configured one.
+    ["/home/op/run:42 notes/src/db.py:7", "<path>"], [`infra${ROOT}/a.py:1`, `infra${ROOT}/a.py:1`],
+  ])("replaces an absolute path in a location and keeps a relative one: %j", (location, shown) => {
+    const pr = "https://github.com/a/b/pull/7";
+    const raw = JSON.stringify([{ id: "a/b#1", report: "a/b", n: 1, repo: "a", severity: "LOW", title: "t", state: "new", location, pr }]);
+    // `pr` is not redacted: the client decides whether it is shown.
+    expect(parseFindings(raw, "")).toMatchObject({ ok: true, data: { findings: [{ location: shown, pr }] } });
+  });
 });
 
 describe("parseReadiness (real captured `readiness validate`)", () => {

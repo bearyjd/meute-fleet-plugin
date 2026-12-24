@@ -30,6 +30,9 @@ export function FleetScreen(props: PluginScreenProps) {
   const { theme, layout } = props;
   const [section, setSection] = useState<Section>("inbox");
   const [selected, setSelected] = useState<string | null>(null);
+  // The inbox list as it was when the finding was opened. Never recomputed: a decided finding leaves the "New"
+  // filter, and Previous and Next would then jump.
+  const [order, setOrder] = useState<readonly string[]>([]);
   // Held here, not in Inbox: Inbox unmounts while a finding is open.
   const [filters, setFilters] = useState(DEFAULT_INBOX_FILTERS);
   const compact = layout.compact;
@@ -55,10 +58,11 @@ export function FleetScreen(props: PluginScreenProps) {
       <View style={{ flex: 1 }}>
         {section === "inbox" ? (
           <Inbox theme={theme} compact={compact} filters={filters} onFilters={setFilters}
-            onSelect={(id) => { setSelected(id); setSection("finding"); }} />
+            onSelect={(id, shown) => { setSelected(id); setOrder(shown); setSection("finding"); }} />
         ) : null}
         {section === "finding" ? (
-          <FindingDetail theme={theme} compact={compact} id={selected} onBack={() => setSection("inbox")} />
+          <FindingDetail theme={theme} compact={compact} id={selected} onBack={() => setSection("inbox")}
+            list={{ order, onGo: setSelected }} />
         ) : null}
         {section === "repos" ? <Repos theme={theme} compact={compact} /> : null}
         {section === "readiness" ? <Readiness theme={theme} compact={compact} /> : null}

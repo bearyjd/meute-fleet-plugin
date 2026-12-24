@@ -24,9 +24,13 @@ interface Props {
   /** The screen's Reload button: each change fetches the list again. */
   reloadToken?: number;
   onPromoted(): void;
+  /** True while a request is being sent or has no definite answer yet. Answers false once the finding was left: do not send. */
+  onPending?(pending: boolean): boolean;
 }
 
-export function Promote({ theme, id, reloadToken = 0, onPromoted }: Props) {
+const unanswered = (result: PromoteResult) => result.outcome === "retry" || result.outcome === "indeterminate";
+
+export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: Props) {
   const list = useRpc(listFindingsRpc);
   const send = useRpc(promoteRpc);
   const { state, loading, refresh } = usePolled(list, {}, null);
@@ -35,17 +39,22 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted }: Props) {
   }, [reloadToken, refresh]);
   const [step, setStep] = useState<Step>({ at: "closed" });
   const busy = useRef(false);
+  const pending = step.at === "sending"
+    || (step.at === "answered" && unanswered(step.result));
+  useEffect(() => { onPending?.(pending); }, [pending, onPending]);
 
   const finding = state.data?.findings.find((entry) => entry.id === id);
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   const plain = { color: theme.colors.foreground };
   const row = { flexDirection: "row", gap: 8, flexWrap: "wrap" } as const;
   const current = !loading && !state.resumed && !state.error;
-  const close = () => setStep({ at: "closed" });
-  const reload = () => { close(); refresh(); onPromoted(); };
+  const close = () => { if (!busy.current) setStep({ at: "closed" }); };
+  const reload = () => { if (busy.current) return; close(); refresh(); onPromoted(); };
 
   const submit = async (request: PromoteRequest, title: string) => {
     if (busy.current) return; // a double press must not send twice
+    // Now, not after the next render: a quick press on Next must not drop this request, nor one after it send anything.
+    if (onPending?.(true) === false) return;
     busy.current = true;
     setStep({ at: "sending", request, title });
     let result: PromoteResult;
@@ -61,6 +70,7 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted }: Props) {
       };
     }
     busy.current = false;
+    onPending?.(unanswered(result)); // here too: the effect does not run when "sending" was never rendered
     setStep({ at: "answered", request, title, result });
     if (result.outcome === "recorded") { refresh(); onPromoted(); }
   };
