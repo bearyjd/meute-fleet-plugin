@@ -29,6 +29,10 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Fixed
 
+- Repos and Roadmap, found by using both screens in a browser. In the web app, the repo switches now tell screen readers whether they
+  are on, and chips whether they are selected. Pasting the github.com URL of a listed repo finds it. After "Cancel the request" the
+  Roadmap says that the request was cancelled, not "No step is running.". A managed read that fails says to try again, and no longer
+  mentions a request key it does not carry. Tested in tests only, not in a real Paseo.
 - Repos and Roadmap (after #100). An accepted review reads "Started" only when Meute's answer shows it did; a run that has already failed or whose start is
   not confirmed says so. After a
   write, the Repos list stays shut until a list asked for after it has arrived, also when an older one was still on its way.

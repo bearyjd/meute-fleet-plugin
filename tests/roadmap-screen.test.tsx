@@ -112,6 +112,28 @@ describe("controls", () => {
     await mount(doc({ desired: "running", finished: true, items: [item("R-1", "delivered")], plan }));
     expect(buttons()).toContain("Cancel the request and stop the roadmap");
   });
+  it("say that a request was cancelled only when Meute confirms it and stopped no step", async () => {
+    const plan = { kind: "plan", repo: "app", state: "requested", message: null } as const;
+    const idle = doc({ plan });
+    const finished = doc({ desired: "running", finished: true, items: [item("R-1", "delivered")], plan });
+    const both = "Cancel the request and stop the roadmap";
+    const none = "No step is running.";
+    const working = "Stopping the step that is running. It is run again after the next start.";
+    for (const [value, label, outcome, message, said] of [
+      [idle, "Cancel the request", "done", none, "The request was cancelled."],
+      [finished, both, "done", none, "The request was cancelled and the roadmap is stopped."],
+      [idle, "Cancel the request", "done", working, working], [finished, both, "done", working, working],
+      ...(["refused", "stale", "unknown"] as const).map((bad) => [idle, "Cancel the request", bad, none, none] as const),
+      [doc({ desired: "running", items: [item("R-1", "ready")], plan }), "Stop now", "done", none, none],
+    ] as const) {
+      host.answer = ok({ outcome, message });
+      await mount(value);
+      await press(label);
+      expect(all("Text").find((n) => n.props["accessibilityRole"] === "alert")!.props["children"], `${label}: ${outcome}`).toBe(said);
+      await act(async () => root!.unmount());
+    }
+    root = undefined;
+  });
   it("say why typed text cannot be added", async () => {
     await mount(doc());
     await press("app");
