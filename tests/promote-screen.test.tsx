@@ -166,6 +166,18 @@ describe("promote panel", () => {
     expect(h.sent[1]!.input).toEqual(h.sent[0]!.input);
   });
 
+  it("Close and reload right after Try again leaves the request alone", async () => {
+    await mount();
+    await press("Promote to ticket…");
+    await press("Confirm promote");
+    await answer("retry", "busy");
+    const [again, closeIt] = ["Try again", "Close and reload"].map((label) =>
+      pressables().find((n) => n.props["accessibilityLabel"] === label)!.props["onPress"] as () => void);
+    await act(async () => { again!(); closeIt!(); });
+    expect([h.sent.length, h.list.length, promoted]).toEqual([2, 0, 0]); // sent, and nothing read again before the answer
+    expect(text()).toContain("Sending");
+  });
+
   it("a lost reply is indeterminate and offers no second send", async () => {
     await mount();
     await press("Promote to ticket…");

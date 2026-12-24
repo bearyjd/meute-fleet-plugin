@@ -106,6 +106,17 @@ describe("decision panel", () => {
     expect(h.sent.map((s) => s.input)).toEqual([h.sent[0]!.input, h.sent[0]!.input, h.sent[0]!.input]);
   });
 
+  it("Close and reload right after Try again leaves the request alone", async () => {
+    await mount();
+    await confirmDismiss();
+    await act(async () => h.sent[0]!.resolve(ok({ outcome: "retry", replayed: false, message: "Meute is busy" })));
+    const [again, closeIt] = ["Try again", "Close and reload"].map((label) =>
+      r.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0]!.props["onPress"] as () => void);
+    await act(async () => { again!(); closeIt!(); });
+    expect([h.sent.length, h.list.length, decided]).toEqual([2, 0, 0]); // sent, and nothing read again before the answer
+    expect(text()).toContain("Sending");
+  });
+
   it("a thrown error names its cause, and only a transport failure says the daemon did not answer", async () => {
     const cases: [Error, string][] = [
       [Object.assign(new Error("Transport not connected"), { name: "DaemonConnectionError" }), "The Paseo daemon did not answer"],
