@@ -38,7 +38,8 @@ jobs:
   mutation:
     name: shard ${{ matrix.shard }}/10
     runs-on: ubuntu-26.04
-    timeout-minutes: 40
+    # Shards took up to 38m53s on #109; a slow runner must not cut one off.
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
