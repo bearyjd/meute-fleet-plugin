@@ -384,6 +384,8 @@ export function runView(data: RunStatusData): {
   notOkLines: TextTone[];
   /** Null when the log could not be read: nothing was counted. */
   logSummary: string | null;
+  /** The whole log was read and holds no runs. A partial read without a whole line cannot say that. */
+  logEmpty: boolean;
   logNote: string | null;
 } {
   const newest = data.log.ok ? [...data.log.data.entries].reverse() : [];
@@ -394,6 +396,7 @@ export function runView(data: RunStatusData): {
     logLines: newest.slice(0, LATEST_RUNS).map(logLine),
     notOkLines: bad.map(logLine),
     logSummary: data.log.ok ? logSummary(newest.length, bad.length, data.log.data.partial) : null,
+    logEmpty: data.log.ok && !data.log.data.partial && newest.length === 0,
     logNote: data.log.ok ? null : `Log unavailable: ${data.log.error.message}`,
   };
 }

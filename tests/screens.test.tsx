@@ -189,6 +189,17 @@ describe("Run card", () => {
       expect(lines().map(({ color }) => color)).toEqual(["MUTED"]);
     });
 
+    it.each([
+      ["a whole log", false, true, "No run that was not ok in the last 0 log lines"],
+      ["a partial read", true, false, "No run that was not ok in the last 0 log lines, older runs are not shown"],
+    ])("without entries, says no runs were logged only for a whole log: %s", async (_name, partial, says, summary) => {
+      await mount();
+      await answer("fleet.run.status", status({ ok: true, data: { size: partial ? 999_999 : 0, partial, entries: [] } }));
+      const shown = texts(root!).map(({ text }) => text);
+      expect(shown.includes("No runs logged")).toBe(says);
+      expect(shown).toContain(summary);
+    });
+
     it("a log that could not be read shows its message and no count", async () => {
       await mount();
       await answer("fleet.run.status", status({ ok: false, error: { code: "unsafe_path", message: "bad" } }));

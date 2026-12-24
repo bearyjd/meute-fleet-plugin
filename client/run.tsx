@@ -67,7 +67,7 @@ function RunCard({ theme }: { theme: PluginTheme }) {
               <Text style={{ color: theme.colors.foregroundMuted }}>{view.logSummary}</Text>
             </>
           ) : null}
-          {view.logLines.length === 0 && !view.logNote ? <Text style={{ color: theme.colors.foregroundMuted }}>No runs logged</Text> : null}
+          {view.logEmpty ? <Text style={{ color: theme.colors.foregroundMuted }}>No runs logged</Text> : null}
           {(onlyNotOk ? view.notOkLines : view.logLines).map((line, index) => (
             <Text key={index} style={{ color: toneColor(theme, tone(line.tone)), fontFamily: monoFont(), fontSize: 12 }}>{line.text}</Text>
           ))}
