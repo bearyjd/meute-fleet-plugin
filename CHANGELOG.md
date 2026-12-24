@@ -17,6 +17,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 - A **Repos** screen: see what Meute has in scope and how often each repo gets a run, switch repos on and off, fit the scope
   to a pace, add a GitHub repo that has no checkout, and start one review. New RPCs `fleet.managed.repos`,
   `fleet.managed.repos.set` and `fleet.managed.review`, behind `allowManagedRuns`. Needs a Meute with the `repos` capability.
+- The inbox keeps its state and severity filters while the Fleet screen stays open, so "Back to inbox" returns to the same
+  list. "Clear filters" resets those two and leaves the repo picker alone. They are held in memory only: a newly opened
+  Fleet screen starts without them. Tested in tests only, not in a real Paseo.
 
 ### Changed
 

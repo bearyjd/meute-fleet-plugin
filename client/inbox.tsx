@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { FlatList } from "@getpaseo/plugin/client/ui";
-import { useMemo, useState, useSyncExternalStore } from "react";
+import { useMemo, useSyncExternalStore } from "react";
 import { Pressable, Text, View } from "react-native";
 import { listFindingsRpc, type Finding } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
@@ -9,12 +9,12 @@ import { ActionButton, Badge, Chip, FreshnessBanner } from "./common";
 import { repoSelection } from "./repo-selection";
 import { usePolled } from "./use-polled";
 import {
-  effectiveRepos, filterFindings, findingStateGroup, freshness, pickerRepos, SEVERITY_FILTERS, severityTone, sortFindings,
-  toggleRepo, type Filters,
+  DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStateGroup, freshness, pickerRepos, SEVERITY_FILTERS, severityTone,
+  sortFindings, toggleRepo, type InboxFilters,
 } from "./viewmodel";
 
 const INBOX_POLL_MS = 30_000; // findings --json parses every report, so poll gently
-const STATES: ReadonlyArray<{ value: Filters["state"]; label: string }> = [
+const STATES: ReadonlyArray<{ value: InboxFilters["state"]; label: string }> = [
   { value: "all", label: "All" },
   { value: "new", label: "New" },
   { value: "open", label: "Open" },
@@ -24,6 +24,8 @@ const STATES: ReadonlyArray<{ value: Filters["state"]; label: string }> = [
 interface Props {
   theme: PluginTheme;
   compact: boolean;
+  filters: InboxFilters;
+  onFilters(next: InboxFilters): void;
   onSelect(id: string): void;
 }
 
@@ -46,17 +48,17 @@ function Row({ theme, finding, stale, onSelect }: { theme: PluginTheme; finding:
   );
 }
 
-export function Inbox({ theme, compact, onSelect }: Props) {
+export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
   const call = useRpc(listFindingsRpc);
   const { state, loading, now, refresh } = usePolled(call, {}, INBOX_POLL_MS);
   const stale = freshness(state, now, INBOX_POLL_MS).stale;
-  const [filters, setFilters] = useState<Filters>({ state: "all", repo: "", severity: "" });
+  const filtered = filters.state !== DEFAULT_INBOX_FILTERS.state || filters.severity !== DEFAULT_INBOX_FILTERS.severity;
   const all = state.data?.findings;
   const remembered = useSyncExternalStore(repoSelection.subscribe, repoSelection.get);
   const repos = useMemo(() => (all ? pickerRepos(all) : []), [all]);
   const picked = useMemo(() => effectiveRepos(remembered, repos), [remembered, repos]);
   const visible = useMemo(
-    () => (all ? sortFindings(filterFindings(all, { ...filters, repos: picked })) : []),
+    () => (all ? sortFindings(filterFindings(all, { ...filters, repo: "", repos: picked })) : []),
     [all, filters, picked],
   );
 
@@ -70,14 +72,14 @@ export function Inbox({ theme, compact, onSelect }: Props) {
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
         {STATES.map((option) => (
           <Chip key={option.value} theme={theme} label={option.label} selected={filters.state === option.value}
-            onPress={() => setFilters({ ...filters, state: option.value })} />
+            onPress={() => onFilters({ ...filters, state: option.value })} />
         ))}
       </View>
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-        <Chip theme={theme} label="Any severity" selected={filters.severity === ""} onPress={() => setFilters({ ...filters, severity: "" })} />
+        <Chip theme={theme} label="Any severity" selected={filters.severity === ""} onPress={() => onFilters({ ...filters, severity: "" })} />
         {SEVERITY_FILTERS.map((severity) => (
           <Chip key={severity} theme={theme} label={severity} selected={filters.severity === severity}
-            onPress={() => setFilters({ ...filters, severity })} />
+            onPress={() => onFilters({ ...filters, severity })} />
         ))}
       </View>
       {repos.length > 0 ? (
@@ -94,6 +96,7 @@ export function Inbox({ theme, compact, onSelect }: Props) {
           {all ? `${visible.length} of ${all.length} findings` : loading ? "Loading…" : "No data"}
         </Text>
         <ActionButton theme={theme} label="Refresh" onPress={refresh} />
+        {filtered ? <ActionButton theme={theme} label="Clear filters" onPress={() => onFilters(DEFAULT_INBOX_FILTERS)} /> : null}
       </View>
     </View>
   );

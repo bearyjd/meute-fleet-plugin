@@ -646,6 +646,9 @@ MUTANTS = [
     ("managed: timed-out read claims a request key", "server/managed.ts", "in time. ${again}", "in time. ${TRY_AGAIN}"),
     ("managed: dropped read claims a request key", "server/managed.ts", "did not answer. ${again}", "did not answer. ${TRY_AGAIN}"),
     ("managed: refused read claims a request key", "server/managed.ts", "is unavailable. ${again}", "is unavailable. ${TRY_AGAIN}"),
+    ("inbox: kept filters not shown", "client/fleet-screen.tsx", "filters={filters} onFilters", "filters={DEFAULT_INBOX_FILTERS} onFilters"),
+    ("inbox: Clear filters always offered", "client/inbox.tsx", "{filtered ? <ActionButton", "{true ? <ActionButton"),
+    ("inbox: Clear filters clears nothing", "client/inbox.tsx", "onPress={() => onFilters(DEFAULT_INBOX_FILTERS)}", "onPress={() => onFilters(filters)}"),
 ]
 
 

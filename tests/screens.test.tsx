@@ -27,10 +27,12 @@ vi.mock("@getpaseo/plugin/client", () => ({
     new Promise((resolve, reject) => host.pending.push({ name: contract.name, input, resolve, reject })),
 }));
 
+import { FleetScreen } from "../client/fleet-screen";
 import { Inbox } from "../client/inbox";
 import { repoSelection } from "../client/repo-selection";
 import { Readiness } from "../client/readiness";
 import { HealthAndRun } from "../client/run";
+import { DEFAULT_INBOX_FILTERS } from "../client/viewmodel";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const theme = {
@@ -39,6 +41,7 @@ const theme = {
     surface1: "S1", border: "B", accent: "A", accentForeground: "AF",
   },
 } as never;
+const inboxProps = { theme, compact: true, filters: DEFAULT_INBOX_FILTERS, onFilters: () => undefined, onSelect: () => undefined };
 const READY: ReadinessData = { verdict: "ready", exitCode: 0, version: 1, checks: [{ check: "a", status: "passed", reason: "ok" }] };
 const ok = <D,>(data: D): Envelope<D> => ({ ok: true, observedAt: new Date().toISOString(), data });
 
@@ -168,7 +171,7 @@ describe("Inbox screen (re-review 07 paseo N12)", () => {
   const finding = { id: "sample/r#1", report: "r", n: 1, repo: "sample", severity: "HIGH", title: "Bad thing", location: "", state: "dismissed", inherited: "", verdict: "" };
 
   it("keeps the alert banner outside the scrolling list, and rows announce state and staleness", async () => {
-    await act(async () => { root = TestRenderer.create(createElement(Inbox, { theme, compact: true, onSelect: () => undefined })); });
+    await act(async () => { root = TestRenderer.create(createElement(Inbox, inboxProps)); });
     await answer("fleet.findings.list", ok({ findings: [finding], skipped: 0 }));
     const row = () => root!.root.findAll((n: TestInstance) => n.type === "Pressable" && String(n.props["accessibilityLabel"]).includes("sample/r#1"))[0];
     expect(row()?.props["accessibilityLabel"]).toBe("HIGH sample/r#1: Bad thing, dismissed");
@@ -193,7 +196,7 @@ describe("Inbox repo picker", () => {
   const chip = (label: string) => root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0]!;
   const press = (label: string) => act(async () => (chip(label).props["onPress"] as () => void)());
   const mount = async () => {
-    await act(async () => { root = TestRenderer.create(createElement(Inbox, { theme, compact: true, onSelect: () => undefined })); });
+    await act(async () => { root = TestRenderer.create(createElement(Inbox, inboxProps)); });
     await answer("fleet.findings.list", ok({ findings, skipped: 0 }));
   };
 
@@ -220,6 +223,82 @@ describe("Inbox repo picker", () => {
     await press("alpha");
     expect(repoSelection.get()).toEqual(["delta", "gamma"]);
     repoSelection.set([]);
+  });
+});
+
+describe("Inbox filters on the Fleet screen", () => {
+  const mk = (repo: string, n: number, severity: string, state: string) =>
+    ({ id: `${repo}/r#${n}`, report: "r", n, repo, severity, title: `T${n}`, location: "", state, inherited: "", verdict: "" });
+  const findings = [
+    mk("alpha", 1, "HIGH", "new"), mk("beta", 2, "HIGH", "new"),
+    mk("alpha", 3, "LOW", "new"), mk("beta", 4, "HIGH", "dismissed"),
+  ];
+  const buttons = (r: Renderer) => r.root.findAll((n: TestInstance) => n.type === "Pressable");
+  const button = (r: Renderer, label: string) => buttons(r).find((n) => n.props["accessibilityLabel"] === label);
+  const press = async (r: Renderer, label: string) => {
+    const node = button(r, label);
+    expect(node, label).toBeDefined();
+    await act(async () => (node!.props["onPress"] as () => void)());
+  };
+  const selected = (r: Renderer, label: string) =>
+    (button(r, label)?.props["accessibilityState"] as { selected: boolean } | undefined)?.selected;
+  const rows = (r: Renderer) =>
+    buttons(r).map((n) => String(n.props["accessibilityLabel"])).filter((label) => /#\d+:/.test(label));
+  const list = () => answer("fleet.findings.list", ok({ findings, skipped: 0 }));
+  const mount = async () => {
+    let screen!: Renderer;
+    await act(async () => { screen = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true } } as never)); });
+    await list();
+    return screen;
+  };
+  afterEach(async () => { await act(async () => repoSelection.set([])); });
+
+  it("keeps the state and severity filters after opening a finding and going back", async () => {
+    root = await mount();
+    expect(rows(root)).toHaveLength(4);
+    await press(root, "New");
+    await press(root, "HIGH");
+    const before = rows(root);
+    expect(before).toEqual(["HIGH alpha/r#1: T1, new", "HIGH beta/r#2: T2, new"]);
+    await press(root, before[0]!);
+    expect(rows(root)).toEqual([]);
+    host.pending = []; // the finding's own panels ask for the same list; what follows is the inbox's call
+    await press(root, "Back to inbox");
+    // The filters stay on this client: the list is asked for without them.
+    expect(host.pending.find((entry) => entry.name === "fleet.findings.list")?.input).toEqual({});
+    await list();
+    expect([selected(root, "New"), selected(root, "HIGH")]).toEqual([true, true]);
+    expect([selected(root, "All"), selected(root, "Any severity")]).toEqual([false, false]);
+    expect(rows(root)).toEqual(before);
+  });
+
+  it("Clear filters resets state and severity, not the picked repos, and shows only when there is something to clear", async () => {
+    root = await mount();
+    await press(root, "alpha");
+    expect(button(root, "Clear filters")).toBeUndefined(); // a picked repo alone does not offer it
+    await press(root, "HIGH");
+    expect(button(root, "Clear filters")).toBeDefined();
+    await press(root, "Any severity");
+    expect(button(root, "Clear filters")).toBeUndefined();
+    await press(root, "New");
+    await press(root, "HIGH");
+    expect(rows(root)).toEqual(["HIGH alpha/r#1: T1, new"]);
+    await press(root, "Clear filters");
+    expect([selected(root, "All"), selected(root, "Any severity"), selected(root, "alpha")]).toEqual([true, true, true]);
+    expect(rows(root)).toEqual(["HIGH alpha/r#1: T1, new", "LOW alpha/r#3: T3, new"]);
+    expect(button(root, "Clear filters")).toBeUndefined();
+  });
+
+  it("a second Fleet screen starts with the defaults and leaves the first one's filters alone", async () => {
+    root = await mount();
+    await press(root, "New");
+    await press(root, "HIGH");
+    const second = await mount();
+    expect([selected(second, "All"), selected(second, "Any severity")]).toEqual([true, true]);
+    expect(rows(second)).toHaveLength(4);
+    await press(second, "Dismissed");
+    expect([selected(root, "New"), selected(root, "HIGH")]).toEqual([true, true]);
+    await act(async () => second.unmount());
   });
 });
 

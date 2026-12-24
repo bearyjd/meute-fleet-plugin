@@ -33,6 +33,10 @@ export interface Filters {
   readonly severity: string;
 }
 
+/** The inbox filters a Fleet screen keeps while it is mounted, in memory only. */
+export type InboxFilters = Pick<Filters, "state" | "severity">;
+export const DEFAULT_INBOX_FILTERS: InboxFilters = { state: "all", severity: "" };
+
 export function sortFindings(findings: readonly Finding[]): Finding[] {
   return [...findings].sort(
     (a, b) => severityRank(a.severity) - severityRank(b.severity) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
