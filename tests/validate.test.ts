@@ -48,9 +48,18 @@ describe("text safety", () => {
   });
   it("removes a title sequence, but never the lines after one that has no end on its line", () => {
     expect(sanitizeText("a\u001b]0;title\u0007b\u001b]0;title\u001b\\c")).toBe("abc");
+    for (const end of ["\u000b", "\f", "\u0085", "\u2028", "\u2029"]) {
+      expect(sanitizeText(`a\u001b]0;x${end}kept\u0007b`).replace(/[\u2028\u2029]/, " ")).toBe("a0;x keptb");
+    }
     for (const end of ["\n", "\r\n", "\r"]) {
       expect(sanitizeText(`a\u001b]0;x${end}### [CRITICAL] kept${end}\u0007b`)).toBe("a0;x\n### [CRITICAL] kept\nb");
     }
+  });
+  it.each(["\u000b", "\f", "\u0085"])("does not join a path to the word before it when it cleans %j", (end) => {
+    for (const text of [`a${end}/home/op/secret b`, `a\u001b]0;x${end}/home/op/secret\u0007 b`]) {
+      expect(redactPaths(sanitizeText(text))).toMatch(/^a(0;x)? <path> b$/);
+    }
+    expect(redactPaths(sanitizeText(`at /home/o${end}p/x`), [`/home/o${end}p`])).toBe("at <path>");
   });
   it.each([0xad, 0x61c, 0x180e, 0x2060, 0x2061, 0x2064, 0x2065, 0x206a, 0x206f, 0xfff9, 0xfffb, 0x1bca0, 0x1bca3,
     0x1d173, 0x1d17a, 0xe0001, 0xe0020, 0xe0041, 0xe007f])("strips the invisible format character %i", (code) => {

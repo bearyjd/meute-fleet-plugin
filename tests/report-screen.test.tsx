@@ -196,6 +196,17 @@ describe("Read the whole report", () => {
     expect([h.asked.length, offered()]).toEqual([5, [OPEN]]);
   });
 
+  it("Reload reads the first page again after it could not be read", async () => {
+    h.answer = () => failed("unavailable", "File is not readable");
+    await mount();
+    await press(OPEN);
+    await press("Reload");
+    expect([h.asked, has("could not be read")]).toEqual([[1, 1], true]);
+    h.answer = report("one");
+    await press("Reload");
+    expect([h.asked, has("could not be read"), has("one page 1")]).toEqual([[1, 1, 1], false, true]);
+  });
+
   it("Reload drops an answer still on its way: it may be older", async () => {
     await mount();
     let resolve: (value: unknown) => void = () => undefined;

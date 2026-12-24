@@ -5,7 +5,7 @@ import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const h = vi.hoisted(() => ({
-  findings: [] as Array<{ id: string; state: string }>,
+  findings: [] as Array<{ id: string; state: string; inherited: string; verdict: string }>,
   sent: [] as Array<{ input: Record<string, string>; resolve(v: unknown): void; reject(e: Error): void }>,
 }));
 vi.mock("react-native", () => {
@@ -208,6 +208,33 @@ describe("Previous and Next on the finding screen", () => {
       expect(h.sent).toHaveLength(1);
     });
 
+    it.each(["Inbox", "Roadmap", "Needs you"])("the section %s, then Confirm, leaves and sends nothing", async (section) => {
+      await ready();
+      const [chip, send] = [handler(section), handler(confirm)];
+      await act(async () => { chip(); send(); });
+      expect(h.sent).toEqual([]);
+      expect(texts()).not.toContain(`body of ${SECOND}`);
+      await press("Finding");
+      for (const label of steps) await press(label); // nothing was sent, so it can still be done
+      await press(confirm);
+      expect(h.sent).toHaveLength(1);
+    });
+
+    it("the section it is already in, then Confirm, sends", async () => {
+      await ready();
+      const [chip, send] = [handler("Finding"), handler(confirm)];
+      await act(async () => { chip(); send(); });
+      expect(h.sent).toHaveLength(1);
+    });
+
+    it("another section and back before one render keeps the finding, and Confirm then sends", async () => {
+      await ready();
+      const [away, back] = [handler("Repos"), handler("Finding")];
+      await act(async () => { away(); back(); });
+      await press(confirm);
+      expect(h.sent).toHaveLength(1);
+    });
+
     it("Back and then the Finding section, with a request out, keeps the finding and its retry", async () => {
       await ready();
       await press(confirm);
@@ -252,6 +279,57 @@ describe("Previous and Next on the finding screen", () => {
       expect(moves()).toEqual(["Previous", "Next"]);
     });
 
+    it.each(["retry", "indeterminate"])("Confirm, the answer %s and Cancel, all before one render, keep the answer and the hold", async (outcome) => {
+      await ready();
+      const [send, cancel] = [handler(confirm), handler("Cancel")];
+      await act(async () => {
+        send();
+        h.sent.at(-1)!.resolve({ ok: true, observedAt: "", data: { outcome, replayed: false, unpicked: false, message: `answer ${outcome}` } });
+        await Promise.resolve(); await Promise.resolve();
+        cancel();
+      });
+      expect(texts()).toContain(`answer ${outcome}`);
+      expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+      await press("Close and reload");
+      expect([moves(), texts().includes(WAIT)]).toEqual([["Previous", "Next"], false]);
+    });
+
+    it("a lost answer before one render stays, whatever else is pressed, and is not sent over", async () => {
+      await ready();
+      const [send, cancel] = [handler(confirm), handler("Cancel")];
+      await act(async () => {
+        send();
+        h.sent.at(-1)!.reject(new Error("lost"));
+        await Promise.resolve(); await Promise.resolve();
+        send(); cancel();
+      });
+      expect(h.sent).toHaveLength(1);
+      expect(texts().join("\n")).toMatch(/may or may not have been (written|recorded)/);
+      expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+    });
+
+    it("Try again, its answer and Close and reload, all before one render, keep the new answer", async () => {
+      await ready();
+      await press(confirm);
+      await reply("retry");
+      const [again, closeIt] = [handler("Try again"), handler("Close and reload")];
+      await act(async () => {
+        again();
+        h.sent.at(-1)!.resolve({ ok: true, observedAt: "", data: { outcome: "indeterminate", replayed: false, unpicked: false, message: "second answer" } });
+        await Promise.resolve(); await Promise.resolve();
+        closeIt();
+      });
+      expect(texts()).toContain("second answer");
+      expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+    });
+
+    it("Cancel and then Confirm before one render closes the card and sends nothing", async () => {
+      await ready();
+      const [cancel, send] = [handler("Cancel"), handler(confirm)];
+      await act(async () => { cancel(); send(); });
+      expect([h.sent.length, labels().includes(confirm), moves()]).toEqual([0, false, ["Previous", "Next"]]);
+    });
+
     it("Close and reload right after Try again does not drop the second request", async () => {
       await ready();
       await press(confirm);
@@ -281,6 +359,51 @@ describe("Previous and Next on the finding screen", () => {
     await send();
     await reply("stale");
     expect(moves()).toEqual(["Previous", "Next"]);
+  });
+
+  it("Promote goes away with the decision that was recorded", async () => {
+    await open(SECOND);
+    await sendDismiss();
+    expect(labels()).toContain("Promote to ticket…");
+    h.findings = h.findings.map((entry) => (entry.id === SECOND ? { ...entry, state: "dismissed" } : entry));
+    await reply("recorded");
+    expect(texts()).toContain("answer recorded");
+    expect(labels()).not.toContain("Promote to ticket…");
+    expect(moves()).toEqual(["Previous", "Next"]);
+  });
+
+  it("an open promotion card goes away too, but one that was sent keeps its answer and its hold", async () => {
+    const decide = async () => {
+      await sendDismiss();
+      h.findings = h.findings.map((entry) => (entry.id === SECOND ? { ...entry, state: "dismissed" } : entry));
+      await reply("recorded");
+    };
+    await open(SECOND);
+    await press("Promote to ticket…");
+    await decide();
+    expect(labels()).not.toContain("Confirm promote");
+    h.findings = h.findings.map((entry) => ({ ...entry, state: "new" }));
+    await press("Back to inbox");
+    await openRow(SECOND);
+    await sendPromote();
+    await reply("retry");
+    await decide();
+    expect(labels()).toContain("Try again");
+    expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+  });
+
+  it("a finding Meute settled another way says how, and offers Dismiss and Resolve but not Promote", async () => {
+    h.findings = [{ ...mk(FIRST, "HIGH", "new"), inherited: "dismissed" }, { ...mk(SECOND, "HIGH", "new"), verdict: "superseded" }];
+    await act(async () => { root = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true } } as never)); });
+    await press("Inbox");
+    await openRow(FIRST);
+    expect(texts()).toContain("State: dismissed (seen before)");
+    expect(labels()).toEqual(expect.arrayContaining(["Dismiss…", "Resolve…"]));
+    expect(labels()).not.toContain("Promote to ticket…");
+    await press("Next");
+    expect(texts()).toContain("State: superseded");
+    await sendDismiss();
+    expect(h.sent).toHaveLength(1);
   });
 
   it("wait until both a decision and a promotion are answered", async () => {

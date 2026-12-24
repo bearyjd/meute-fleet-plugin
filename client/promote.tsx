@@ -10,7 +10,7 @@ import { isRevision } from "../shared/decisions";
 import type { PromoteRequest } from "../shared/promote";
 import { ActionButton, Card } from "./common";
 import { usePolled } from "./use-polled";
-import { describeThrown } from "./viewmodel";
+import { describeThrown, findingStatus } from "./viewmodel";
 
 type Step =
   | { at: "closed" }
@@ -38,7 +38,9 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: P
     if (reloadToken > 0) refresh();
   }, [reloadToken, refresh]);
   const [step, setStep] = useState<Step>({ at: "closed" });
-  const busy = useRef(false);
+  // The step as it is now. `step` is the one on screen, which the buttons belong to: more can happen before the next render.
+  const latest = useRef(step);
+  const go = (next: Step) => { latest.current = next; setStep(next); };
   const pending = step.at === "sending"
     || (step.at === "answered" && unanswered(step.result));
   useEffect(() => { onPending?.(pending); }, [pending, onPending]);
@@ -48,15 +50,18 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: P
   const plain = { color: theme.colors.foreground };
   const row = { flexDirection: "row", gap: 8, flexWrap: "wrap" } as const;
   const current = !loading && !state.resumed && !state.error;
-  const close = () => { if (!busy.current) setStep({ at: "closed" }); };
-  const reload = () => { if (busy.current) return; close(); refresh(); onPromoted(); };
+  // Decided, or settled by Meute another way: nothing to work on.
+  const settled = finding !== undefined && findingStatus(finding).group !== "new";
+  // Only what is on screen can be closed: not a request that went out since, nor its answer.
+  const unseen = () => latest.current !== step && (latest.current.at === "sending" || latest.current.at === "answered");
+  const close = () => { if (!unseen()) go({ at: "closed" }); };
+  const reload = () => { if (unseen()) return; close(); refresh(); onPromoted(); };
 
   const submit = async (request: PromoteRequest, title: string) => {
-    if (busy.current) return; // a double press must not send twice
+    if (latest.current !== step) return; // a double press must not send twice, nor send over an answer not yet shown
     // Now, not after the next render: a quick press on Next must not drop this request, nor one after it send anything.
     if (onPending?.(true) === false) return;
-    busy.current = true;
-    setStep({ at: "sending", request, title });
+    go({ at: "sending", request, title });
     let result: PromoteResult;
     try {
       const answer = await send(request);
@@ -69,20 +74,19 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: P
         message: `${describeThrown(error).message}. A ticket may or may not have been written. Do not promote again: check state/tickets.yaml on the Meute host.`,
       };
     }
-    busy.current = false;
     onPending?.(unanswered(result)); // here too: the effect does not run when "sending" was never rendered
-    setStep({ at: "answered", request, title, result });
+    go({ at: "answered", request, title, result });
     if (result.outcome === "recorded") { refresh(); onPromoted(); }
   };
 
   if (step.at === "closed") {
     // Only once promoting is known to be on and the list is current: a read-only screen says nothing about it.
     if (!current || !state.data?.promote || !finding) return null;
-    if (finding.state !== "new" || !isRevision(finding.revision)) return null;
+    if (settled || !isRevision(finding.revision)) return null;
     const request: PromoteRequest = { id, expectedRevision: finding.revision };
     return (
       <View style={row}>
-        <ActionButton theme={theme} label="Promote to ticket…" onPress={() => setStep({ at: "confirm", request, title: finding.title })} />
+        <ActionButton theme={theme} label="Promote to ticket…" onPress={() => go({ at: "confirm", request, title: finding.title })} />
       </View>
     );
   }
@@ -96,8 +100,8 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: P
   );
 
   if (step.at === "confirm") {
-    // Turned off, or the finding left the list, before anything was sent: nothing to confirm.
-    if (state.data && (!state.data.promote || !finding)) return null;
+    // Turned off, or the finding was decided or left the list, before anything was sent: nothing to confirm.
+    if (state.data && (!state.data.promote || !finding || settled)) return null;
     return (
       <Card theme={theme} title="Confirm: promote this finding">
         {summary}

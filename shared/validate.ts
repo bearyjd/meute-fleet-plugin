@@ -52,7 +52,7 @@ export function isSafePathList(value: unknown): value is string {
 
 // The text of an OSC sequence (ESC ] ... BEL) ends with its line: one without an end must not take the lines after it along.
 // eslint-disable-next-line no-control-regex
-const ANSI_RE = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b\r\n]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
+const ANSI_RE = /\u001b(?:\[[0-9;?]*[ -/]*[@-~]|\][^\u0007\u001b\n-\r\u0085\u2028\u2029]*(?:\u0007|\u001b\\)|[@-Z\\-_])/g;
 // eslint-disable-next-line no-control-regex
 const STRIP_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]/g;
 
@@ -64,9 +64,13 @@ const STRIP_RE = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u200b-\u2
 const INVISIBLE_RE =
   /(\u{1f3f4}\u{e0067}\u{e0062}(?:\u{e0065}\u{e006e}\u{e0067}|\u{e0073}\u{e0063}\u{e0074}|\u{e0077}\u{e006c}\u{e0073})\u{e007f})|[\u00ad\u061c\u180e\u2060-\u2065\u206a-\u206f\ufff9-\ufffb\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0001}\u{e0020}-\u{e007f}]/gu;
 
+// Vertical tab, form feed and next line end a line. Dropping them would join a path to the word before it, unseen by redaction.
+// eslint-disable-next-line no-control-regex
+const BREAK_RE = /[\u000b\u000c\u0085]/g;
+
 /** Make untrusted text safe to show: no escape sequences, controls, bidi overrides or invisible format characters. */
 export function sanitizeText(value: string, maxLength = 4096): string {
-  const cleaned = value.replace(ANSI_RE, "").replace(/\r\n?/g, "\n").replace(STRIP_RE, "").replace(INVISIBLE_RE, "$1");
+  const cleaned = value.replace(ANSI_RE, "").replace(/\r\n?/g, "\n").replace(BREAK_RE, " ").replace(STRIP_RE, "").replace(INVISIBLE_RE, "$1");
   return cleaned.length > maxLength ? `${cleaned.slice(0, maxLength)}…` : cleaned;
 }
 

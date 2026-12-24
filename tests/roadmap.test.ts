@@ -29,6 +29,15 @@ const DOC = {
 const answering = (doc: unknown, code = 0) => `${RECORD_ARGS}\nprintf '%s' '${JSON.stringify(doc)}'\nexit ${code}`;
 
 describe("reading", () => {
+  it("passes on whether Meute pulls merged work and when a plan ended, and does without either", async () => {
+    const plan = { kind: "plan", repo: "app", state: "failed", message: "no list" };
+    box = makeSandbox(answering({ ...DOC, sync: true, plan: { ...plan, at: "2026-12-24T08:00:00+00:00" } }));
+    expect(await readRoadmap(box.config)).toMatchObject({ ok: true, data: { sync: true, plan: { at: "2026-12-24T08:00:00+00:00" } } });
+    box.cleanup();
+    box = makeSandbox(answering({ ...DOC, plan }));
+    expect(await readRoadmap(box.config)).toMatchObject({ ok: true, data: { sync: false, plan: { at: null } } });
+  });
+
   it("needs no setting, says whether actions are on, and offers only usable repo names", async () => {
     box = makeSandbox(answering(DOC));
     const answer = await readRoadmap(box.config);

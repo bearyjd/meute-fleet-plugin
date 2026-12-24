@@ -6,6 +6,10 @@ import { findingStatus, freshness, healthDisplay, severityRank, type PollState, 
 
 export const LIST_POLL_MS = 30_000; // findings and roadmap
 export const HEALTH_POLL_MS = 60_000; // meute health calls systemctl
+/** After this long a failed plan is history, which the Roadmap section still shows. */
+const FAILED_PLAN_MS = 7 * 24 * 60 * 60_000;
+/** Approved, and for Meute to work on: a stopped roadmap leaves an item in the step it was at. */
+const APPROVED: ReadonlySet<RoadmapItem["state"]> = new Set(["ready", "building", "review", "resolve", "review-2", "publish"]);
 
 /** One source as usePolled returns it. */
 export interface Source<D> {
@@ -35,16 +39,25 @@ const status = (source: Source<unknown>, unavailable: string): TextTone[] => {
 };
 
 /** What else on the roadmap only the operator can put right, as the Roadmap section words it. */
-function roadmapNeeds(plan: RoadmapData): string[] {
-  const open = plan.items.some((item) => item.state !== "delivered" && item.state !== "skipped");
+function roadmapNeeds(plan: RoadmapData, now: number): string[] {
+  const open = plan.items.filter((item) => item.state !== "delivered" && item.state !== "skipped");
+  const requested = plan.plan?.state === "requested" ? plan.plan.repo : null;
+  const approved = plan.items.filter((item) => APPROVED.has(item.state)).length;
   const unpulled = plan.items.filter((item) => item.needs_pull).length;
+  // Meute keeps a plan until the next request, and its repo's set-up problems with it: neither may wait here for ever.
+  const setup = plan.setup.filter((entry) => entry.repo === requested || open.some((item) => item.repo === entry.repo));
+  const failed = plan.plan?.state === "failed" && !(now - Date.parse(plan.plan.at ?? "") > FAILED_PLAN_MS) ? plan.plan : null;
   return [
-    ...plan.setup.flatMap((entry) => entry.problems).map((problem) => `Set up on the Meute host: ${problem}`),
-    ...(!plan.installed && !plan.driver_running && (open || plan.plan?.state === "requested")
+    // A pause is a choice to wait; stopped is also how a roadmap starts out.
+    ...(plan.desired === "stopped" && approved > 0 ? [`${approved} approved, but the roadmap is stopped`] : []),
+    ...setup.flatMap((entry) => entry.problems).map((problem) => `Set up on the Meute host: ${problem}`),
+    ...(!plan.installed && !plan.driver_running && (open.length > 0 || requested !== null)
       ? ["Nothing on the Meute host works through the roadmap yet. Run `meute roadmap install` there once."] : []),
-    ...(plan.plan?.state === "failed"
-      ? [`${plan.plan.kind === "discover" ? "New features" : "Plan"} for ${plan.plan.repo} failed: ${plan.plan.message ?? "no reason given"}`] : []),
-    ...(unpulled > 0 ? [`${unpulled} merged, but not in the local base branch on the Meute host yet: pull there`] : []),
+    ...(failed
+      ? [`${failed.kind === "discover" ? "New features" : "Plan"} for ${failed.repo} failed: ${failed.message ?? "no reason given"}`] : []),
+    ...(unpulled > 0 ? [plan.sync // Meute pulls on its own then, so what is still missing is what it could not pull.
+      ? `${unpulled} merged, but Meute could not pull into the local base branch: check the checkout on the Meute host`
+      : `${unpulled} merged, but not in the local base branch on the Meute host yet: pull there`] : []),
   ];
 }
 
@@ -60,7 +73,7 @@ export function overviewView(findings: Source<FindingsData>, roadmap: Source<Roa
   const count = (state: RoadmapItem["state"]) => (plan?.items ?? []).filter((item) => item.state === state).length;
   const [proposed, blocked, merge] = [count("proposed"), count("blocked"), count("merge")];
   const planLine = (n: number, text: string, tone: Tone) => line(`${n} ${text}`, n > 0 ? tone : "muted", planStale);
-  const needs = plan === undefined ? [] : roadmapNeeds(plan);
+  const needs = plan === undefined ? [] : roadmapNeeds(plan, roadmap.now);
   const healthStale = isStale(health, HEALTH_POLL_MS);
   const display = fleet && healthDisplay(fleet, healthStale);
 

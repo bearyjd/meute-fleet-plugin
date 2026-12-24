@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Text, View } from "react-native";
 import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
@@ -20,6 +20,8 @@ interface Props {
   onBack(): void;
   /** The inbox list this finding was opened from, for Previous and Next. */
   list?: { order: readonly string[]; onGo(id: string): void };
+  /** Set while a finding is open: to be called before the screen goes to another section. */
+  leaving?: RefObject<(() => void) | null>;
 }
 
 function Neighbours({ theme, id, list, held }: { theme: PluginTheme; id: string; list: NonNullable<Props["list"]>; held: boolean }) {
@@ -39,12 +41,15 @@ function Neighbours({ theme, id, list, held }: { theme: PluginTheme; id: string;
   );
 }
 
-function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: string }) {
+function Detail({ theme, compact, id, onBack, list, leaving }: Omit<Props, "id"> & { id: string }) {
   const call = useRpc(getFindingRpc);
   const { state, loading, now, refresh } = usePolled(call, { id }, null, DETAIL_STALE_MS);
   const detail = state.data;
   const [reloads, setReloads] = useState(0);
   const reload = () => { refresh(); setReloads((count) => count + 1); };
+  // Promote keeps its own copy of the finding: a decision must reach it, or it goes on offering a decided one.
+  const [decided, setDecided] = useState(0);
+  const onDecided = () => { refresh(); setDecided((count) => count + 1); };
   // Moving on unmounts the panels, and with them the request key of an unanswered decision.
   // The refs are what counts: a press can come before the last one was rendered.
   const pending = useRef({ decide: false, promote: false });
@@ -61,7 +66,12 @@ function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: 
   // Leaving can be undone before it is rendered (Back, then the Finding section): this screen is then still here.
   const [leaves, setLeaves] = useState(0);
   useLayoutEffect(() => { left.current = false; }, [leaves]);
-  const leave = () => { left.current = true; setLeaves((count) => count + 1); };
+  const leave = useCallback(() => { left.current = true; setLeaves((count) => count + 1); }, []);
+  useLayoutEffect(() => {
+    if (!leaving) return undefined;
+    leaving.current = leave;
+    return () => { leaving.current = null; };
+  }, [leaving, leave]);
   const go = (next: string) => {
     if (pending.current.decide || pending.current.promote) return;
     leave();
@@ -77,8 +87,8 @@ function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: 
       {list ? <Neighbours theme={theme} id={id} list={{ order: list.order, onGo: go }} held={held} /> : null}
       <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} maxAgeMs={DETAIL_STALE_MS} onFixed={refresh} />
       <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{id}</Text>
-      <Decide theme={theme} id={id} reloadToken={reloads} onDecided={refresh} onPending={holdDecide} />
-      <Promote theme={theme} id={id} reloadToken={reloads} onPromoted={refresh} onPending={holdPromote} />
+      <Decide theme={theme} id={id} reloadToken={reloads} onDecided={onDecided} onPending={holdDecide} />
+      <Promote theme={theme} id={id} reloadToken={reloads + decided} onPromoted={refresh} onPending={holdPromote} />
       {detail ? (
         <Card theme={theme}>
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -101,7 +111,7 @@ function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: 
   );
 }
 
-export function FindingDetail({ theme, compact, id, onBack, list }: Props) {
+export function FindingDetail({ theme, compact, id, onBack, list, leaving }: Props) {
   if (id === null) {
     return (
       <View style={{ padding: 20 }}>
@@ -110,5 +120,5 @@ export function FindingDetail({ theme, compact, id, onBack, list }: Props) {
     );
   }
   // Keyed by id so a different finding never shows the previous one's text.
-  return <Detail key={id} theme={theme} compact={compact} id={id} onBack={onBack} list={list} />;
+  return <Detail key={id} theme={theme} compact={compact} id={id} onBack={onBack} list={list} leaving={leaving} />;
 }

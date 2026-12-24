@@ -14,7 +14,7 @@ file was reconstructed from `git log` and the merged pull requests only.
 - A read-only **Needs you** section, first in the row and the one the Fleet screen now opens on (it was the inbox): how many findings
   are new and how many of those are CRITICAL or HIGH, how many roadmap items need your approval, are blocked or are ready to merge, and
   the health headline with its problems, each with a button to its section. It also names what
-  else on the roadmap needs you: set-up problems, no driver installed, a failed plan, merged work not pulled. A source that failed reads
+  else on the roadmap needs you: approved items while it is stopped, set-up problems, no driver installed, a recently failed plan, merged work not pulled. A source that failed reads
   "unavailable", never 0, and "Nothing is waiting for you" needs a current, complete answer from all three sources and a healthy fleet. Tested in tests only, not in a real Paseo.
 - A **Roadmap** section: what `meute roadmap` is delivering, what waits for you, and, behind the new setting "Allow roadmap
   controls" (`allowRoadmap`, off by default), buttons to have new features researched, to approve, add, retry or skip items and to start, pause or stop the
@@ -47,6 +47,13 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Changed
 
+- The finding screen says how Meute settled a finding whose state is still new, and no longer offers to promote it. "Promote to
+  ticket…" also goes away as soon as a decision is recorded, not only after Reload.
+- A section button pressed on the finding screen counts as leaving, like "Back to inbox": a Confirm in the same instant sends nothing.
+- An answer to a decision or a promotion can no longer be closed by a Cancel, or sent over by a second Confirm, pressed before the
+  answer was shown.
+- A vertical tab, form feed or next line character in Meute's text becomes a space. It was dropped, which could join a host path to
+  the word before it and so keep it from being hidden.
 - The inbox filters "New" and "Open" leave out a finding that Meute has settled although its state is still new: dismissed in an
   earlier report, gone or superseded. Its row says so instead of "new", and it stays under "All". This follows `meute findings --new`.
 - A terminal title sequence in a report that does not end on its own line no longer hides the lines after it, and a very long run

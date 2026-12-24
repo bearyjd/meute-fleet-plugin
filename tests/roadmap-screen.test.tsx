@@ -33,7 +33,7 @@ const item = (id: string, state: RoadmapItem["state"], over: Partial<RoadmapItem
 });
 const ok = (data: unknown) => ({ ok: true, observedAt: new Date().toISOString(), data });
 const doc = (over: Partial<RoadmapData> = {}) => ok({
-  desired: "stopped", installed: true, driver_running: false, finished: false, working_on: null, wait: null, plan: null, allowed: true,
+  desired: "stopped", installed: true, driver_running: false, finished: false, working_on: null, sync: false, wait: null, plan: null, allowed: true,
   proposed_rev: "f".repeat(16), items: [], setup: [], repos: ["app"], ...over,
 } satisfies RoadmapData);
 
@@ -99,7 +99,7 @@ describe("controls", () => {
     expect(host.sent).toEqual([{ action: "pause" }, { action: "stop" }]);
   });
   it("take back a requested plan while the roadmap is not running", async () => {
-    const plan = { kind: "discover", repo: "app", state: "requested", message: null } as const;
+    const plan = { kind: "discover", repo: "app", state: "requested", message: null, at: null } as const;
     await mount(doc({ installed: false, plan }));
     expect(buttons()).not.toContain("Stop now");
     await press("Cancel the request");
@@ -113,7 +113,7 @@ describe("controls", () => {
     expect(buttons()).toContain("Cancel the request and stop the roadmap");
   });
   it("say that a request was cancelled only when Meute confirms it and stopped no step", async () => {
-    const plan = { kind: "plan", repo: "app", state: "requested", message: null } as const;
+    const plan = { kind: "plan", repo: "app", state: "requested", message: null, at: null } as const;
     const idle = doc({ plan });
     const finished = doc({ desired: "running", finished: true, items: [item("R-1", "delivered")], plan });
     const both = "Cancel the request and stop the roadmap";

@@ -11,7 +11,7 @@ import {
 } from "../shared/decisions";
 import { ActionButton, Card, Chip } from "./common";
 import { usePolled } from "./use-polled";
-import { describeThrown, findingStateGroup } from "./viewmodel";
+import { describeThrown, findingStateGroup, findingStatus } from "./viewmodel";
 
 export const newKey = (): string =>
   `fleet-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 10)}`;
@@ -55,7 +55,9 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
   }, [reloadToken, refresh]);
   const [draft, setDraft] = useState<Draft>(EMPTY);
   const [step, setStep] = useState<Step>({ at: "closed" });
-  const busy = useRef(false);
+  // The step as it is now. `step` is the one on screen, which the buttons belong to: more can happen before the next render.
+  const latest = useRef(step);
+  const go = (next: Step) => { latest.current = next; setStep(next); };
   const pending = step.at === "sending"
     || (step.at === "answered" && unanswered(step.result));
   useEffect(() => { onPending?.(pending); }, [pending, onPending]);
@@ -68,15 +70,16 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
   // The list is current only once this session's own call has answered. A request already made stays
   // on screen whatever happens to the list: its outcome and "Try again" must not disappear.
   const current = !loading && !state.resumed && !state.error;
-  const close = () => { if (busy.current) return; setStep({ at: "closed" }); setDraft(EMPTY); };
-  const reload = () => { if (busy.current) return; close(); refresh(); onDecided(); };
+  // Only what is on screen can be closed: not a request that went out since, nor its answer.
+  const unseen = () => latest.current !== step && (latest.current.at === "sending" || latest.current.at === "answered");
+  const close = () => { if (unseen()) return; go({ at: "closed" }); setDraft(EMPTY); };
+  const reload = () => { if (unseen()) return; close(); refresh(); onDecided(); };
 
   const submit = async (request: DecisionRequest) => {
-    if (busy.current) return; // a double press must not send twice
+    if (latest.current !== step) return; // a double press must not send twice, nor send over an answer not yet shown
     // Now, not after the next render: a quick press on Next must not drop this request, nor one after it send anything.
     if (onPending?.(true) === false) return;
-    busy.current = true;
-    setStep({ at: "sending", request });
+    go({ at: "sending", request });
     let result: DecisionResult;
     try {
       const answer = await send(request);
@@ -84,31 +87,37 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
     } catch (error) {
       result = { outcome: "retry", replayed: false, message: `${describeThrown(error).message}. It may or may not have been recorded.` };
     }
-    busy.current = false;
     onPending?.(unanswered(result)); // here too: the effect does not run when "sending" was never rendered
-    setStep({ at: "answered", request, result });
+    go({ at: "answered", request, result });
     if (result.outcome === "recorded") { refresh(); onDecided(); }
   };
 
   const open = (action: DecisionAction) => {
     setDraft({ ...EMPTY, action, revision: finding?.revision ?? "", title: finding?.title ?? "" });
-    setStep({ at: "form" });
+    go({ at: "form" });
   };
 
   if (step.at === "closed") {
     // Only once actions are known to be on: a read-only screen says nothing about them.
     if (state.error && state.data?.decisions) return <Text style={muted}>The finding&apos;s state could not be checked. Reload to try again.</Text>;
-    if (!current || !state.data?.decisions || !finding) return null;
+    if (!current || !finding) return null;
+    // Still new, but Meute has settled it another way: say how. It can still be decided.
+    const status = findingStatus(finding);
+    const settled = finding.state === "new" && status.group !== "new" ? <Text style={muted}>{`State: ${status.label}`}</Text> : null;
+    if (!state.data?.decisions) return settled;
     const group = findingStateGroup(finding.state);
     if (group !== "new" && group !== "open") return <Text style={muted}>{`State: ${finding.state}`}</Text>;
     if (finding.revision === "") {
-      return <Text style={muted}>This Meute version cannot record decisions from here.</Text>;
+      return <>{settled}<Text style={muted}>This Meute version cannot record decisions from here.</Text></>;
     }
     return (
-      <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        <ActionButton theme={theme} label="Dismiss…" onPress={() => open("dismiss")} />
-        <ActionButton theme={theme} label="Resolve…" onPress={() => open("resolve")} />
-      </View>
+      <>
+        {settled}
+        <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+          <ActionButton theme={theme} label="Dismiss…" onPress={() => open("dismiss")} />
+          <ActionButton theme={theme} label="Resolve…" onPress={() => open("resolve")} />
+        </View>
+      </>
     );
   }
 
@@ -142,7 +151,7 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
         ) : null}
         {problem ? <Text style={muted}>{problem}</Text> : null}
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-          {problem ? null : <ActionButton theme={theme} label="Review" onPress={() => setStep({ at: "confirm", request })} />}
+          {problem ? null : <ActionButton theme={theme} label="Review" onPress={() => go({ at: "confirm", request })} />}
           <ActionButton theme={theme} label="Cancel" onPress={close} />
         </View>
       </Card>

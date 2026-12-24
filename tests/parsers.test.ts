@@ -60,7 +60,13 @@ describe("parseFindings (real captured `findings --all --json`)", () => {
     ["file:///home/op/a.py:3", "file:<path>:3"], ["https:///home/op/a", "https:<path>"], ["//home/op/a", "<path>"], ["-/home/op/a", "-<path>"],
     ["(/home/op/a.py:3)", "(<path>:3"], ["see:/home/op/a", "see:<path>"], ["HTTPS://github.com/o/r/issues/1", "HTTPS://github.com/o/r/issues/1"],
     ...["“", "‘", "«", "• ", "•", "：", "（", "a -> ", "a->"].map((before): [string, string] => [`${before}/home/op/a.py:3`, `${before}<path>:3`]),
+    // Every character that can stand before an absolute path, without a space. After a closing quotation mark it cannot be
+    // told from a folder name that ends in one, so what may be a host path is hidden there too.
+    ...[..." \t\u00a0([{<\"'`,;:=|→–—“”„‘’‚«»‹›•·（［｛【「『，；：｜＝", "->"].map((before): [string, string] => [`a${before}/x/b.py:3`, `a${before}<path>:3`]),
+    ...["-", "+", "%", "~", "@"].flatMap((before): Array<[string, string]> => [[`${before}/x/b.py`, `${before}<path>`], [`a${before}/x/b.py`, `a${before}/x/b.py`]]),
+    ["docs/“x”/a.md", "docs/“x”<path>"],
     // Cleaned first, then redacted.
+    ...["\u000b", "\f", "\u0085"].map((end): [string, string] => [`a${end}/x/b.py:3`, "a <path>:3"]),
     ["\u200b/home/op/a", "<path>"], ["a\u200b /home/op/a", "a <path>"],
     ["a → /home/op/b", "a → <path>"],
     // Where an absolute path ends cannot be told, and a relative path may hold the name of a configured one.
