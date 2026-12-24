@@ -236,6 +236,60 @@ describe("health and run views", () => {
     expect(view.logLines[0]?.text).toContain("other/audit");
   });
 
+  describe("runs that were not ok", () => {
+    type Fields = Record<string, string>;
+    const logged = (all: Fields[], partial = false) => runView(run({ log: { ok: true, data: { size: 9, partial,
+      entries: all.map((fields) => ({ time: "2026-11-24T03:17:01+00:00", fields })) } } }));
+    const okRuns = (count: number): Fields[] => Array.from({ length: count }, () => ({ status: "ok", repo: "fine" }));
+
+    it("lists every status but ok, a missing or unknown one included, newest first", () => {
+      const view = logged([
+        { status: "error", repo: "a" }, { status: "ok", repo: "b" }, { status: "skipped", repo: "c" },
+        { repo: "d" }, { status: "", repo: "e" }, { status: "exploded", repo: "f" },
+      ]);
+      expect(view.notOkLines.map(({ text }) => text.split(" ").slice(2).join(" ")))
+        .toEqual(["exploded f", "? e", "? d", "skipped c", "error a"]);
+      expect(view.notOkLines.map(({ tone }) => tone)).toEqual(["muted", "muted", "muted", "muted", "danger"]);
+      expect(view.logSummary).toBe("5 of the last 6 runs logged were not ok");
+    });
+
+    it("finds one older than the newest 20, which are all that Latest holds", () => {
+      const view = logged([{ status: "ok", repo: "oldest" }, { status: "error", repo: "early" }, ...okRuns(20)]);
+      expect(view.logLines).toHaveLength(20);
+      expect(view.logLines.every(({ text }) => text.endsWith("ok fine"))).toBe(true);
+      expect(view.notOkLines.map(({ text }) => text)).toEqual([expect.stringContaining("error early")]);
+    });
+
+    it("says at which stage a run that was not ok ended, when there is one", () => {
+      const view = logged([
+        { status: "ok", repo: "a", stage: "review" }, { status: "error", repo: "b", stage: "-" },
+        { status: "error", repo: "c", stage: "" }, { status: "error", repo: "d", code: "failed", dur: "9s", stage: "preflight" },
+      ]);
+      expect(view.notOkLines[0]?.text).toMatch(/ error d failed 9s stage: preflight$/);
+      expect(view.logLines[0]).toEqual(view.notOkLines[0]);
+      expect(view.logLines.slice(1).some(({ text }) => text.includes("stage"))).toBe(false);
+    });
+
+    const OLDER = ", older runs are not shown";
+    const error = { status: "error" };
+    it.each<[string, Fields[], boolean, string]>([
+      ["a whole log", [error, ...okRuns(86)], false, "1 of the last 87 runs logged was not ok"],
+      ["a partial answer", [error, error, error, ...okRuns(84)], true, `3 of the last 87 runs logged were not ok${OLDER}`],
+      ["99 lines", okRuns(99), false, "No run that was not ok in the last 99 log lines"],
+      ["100 lines", okRuns(100), false, `No run that was not ok in the last 100 log lines${OLDER}`],
+      ["100 lines with a failure", [error, ...okRuns(99)], false, `1 of the last 100 runs logged was not ok${OLDER}`],
+      ["none in a partial answer", okRuns(5), true, `No run that was not ok in the last 5 log lines${OLDER}`],
+      ["an empty log", [], false, "No run that was not ok in the last 0 log lines"],
+    ])("says how much was looked at: %s", (_name, all, partial, summary) => {
+      expect(logged(all, partial).logSummary).toBe(summary);
+    });
+
+    it("counts nothing when the log could not be read", () => {
+      const view = runView(run({ log: { ok: false, error: { code: "unsafe_path", message: "bad" } } }));
+      expect(view).toMatchObject({ logNote: "Log unavailable: bad", logSummary: null, logLines: [], notOkLines: [] });
+    });
+  });
+
   it("shows section errors instead of values", () => {
     const view = runView(run({ queue: { ok: false, error: { code: "malformed", message: "bad" } } }));
     expect(view.queue).toMatchObject({ text: "Queue unavailable: bad", tone: "danger" });

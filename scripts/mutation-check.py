@@ -680,6 +680,9 @@ MUTANTS = [
     ("inbox: location redacted before it is cleaned", "server/parsers.ts", "redactLocation(clean(item.location, 300))", "clean(redactLocation(item.location), 300)"),
     ("finding nav: leaving undone, still taken as left", "client/finding-detail.tsx", "useLayoutEffect(() => { left.current = false; }, [leaves]);", ""),
     ("finding nav: a release is refused after leaving", "client/finding-detail.tsx", "if (on && left.current)", "if (left.current)"),
+    ("run log: only known failures listed", "client/viewmodel.ts", 'entry.fields["status"] !== "ok"', 'entry.fields["status"] === "error"'),
+    ("run log: older runs not mentioned", "client/viewmodel.ts", "partial || total >= RUN_LOG_LINES ?", "false ?"),
+    ("run log: Not ok shows the latest", "client/run.tsx", "onlyNotOk ? view.notOkLines : view.logLines", "view.logLines"),
 ]
 
 

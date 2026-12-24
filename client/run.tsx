@@ -1,14 +1,15 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import { healthRpc, runStatusRpc } from "../shared/contracts";
-import { ActionButton, Card, FreshnessBanner, toneColor } from "./common";
+import { ActionButton, Card, Chip, FreshnessBanner, toneColor } from "./common";
 import { BudgetCard } from "./budget";
 import { ManagedRunsCard } from "./managed";
 import { usePolled } from "./use-polled";
 import { monoFont } from "./mono-font";
-import { freshness, healthDisplay, runView, type Tone } from "./viewmodel";
+import { freshness, healthDisplay, RUN_LOG_LINES, runView, type Tone } from "./viewmodel";
 
 const HEALTH_POLL_MS = 60_000; // meute health calls systemctl
 const RUN_POLL_MS = 10_000; // file reads only
@@ -43,7 +44,8 @@ function HealthCard({ theme }: { theme: PluginTheme }) {
 
 function RunCard({ theme }: { theme: PluginTheme }) {
   const call = useRpc(runStatusRpc);
-  const { state, loading, now, refresh } = usePolled(call, { lines: 20 }, RUN_POLL_MS);
+  const { state, loading, now, refresh } = usePolled(call, { lines: RUN_LOG_LINES }, RUN_POLL_MS);
+  const [onlyNotOk, setOnlyNotOk] = useState(false);
   const view = state.data ? runView(state.data) : null;
   const stale = freshness(state, now, RUN_POLL_MS).stale;
   const dim = stale ? 0.5 : 1;
@@ -56,8 +58,17 @@ function RunCard({ theme }: { theme: PluginTheme }) {
           <Text style={{ color: toneColor(theme, tone(view.lock.tone)) }}>{view.lock.text}</Text>
           <Text style={{ color: toneColor(theme, tone(view.queue.tone)) }}>{view.queue.text}</Text>
           {view.logNote ? <Text style={{ color: theme.colors.statusDanger }}>{view.logNote}</Text> : null}
-          {view.logLines.length === 0 && !view.logNote ? <Text style={{ color: theme.colors.foregroundMuted }}>No runs logged</Text> : null}
-          {view.logLines.map((line, index) => (
+          {view.logSummary !== null ? (
+            <>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+                <Chip theme={theme} label="Latest" selected={!onlyNotOk} onPress={() => setOnlyNotOk(false)} />
+                <Chip theme={theme} label="Not ok" selected={onlyNotOk} onPress={() => setOnlyNotOk(true)} />
+              </View>
+              <Text style={{ color: theme.colors.foregroundMuted }}>{view.logSummary}</Text>
+            </>
+          ) : null}
+          {view.logEmpty ? <Text style={{ color: theme.colors.foregroundMuted }}>No runs logged</Text> : null}
+          {(onlyNotOk ? view.notOkLines : view.logLines).map((line, index) => (
             <Text key={index} style={{ color: toneColor(theme, tone(line.tone)), fontFamily: monoFont(), fontSize: 12 }}>{line.text}</Text>
           ))}
         </View>
