@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
@@ -50,19 +50,23 @@ function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: 
   const left = useRef(false);
   const [held, setHeld] = useState(false);
   const hold = useCallback((part: "decide" | "promote", on: boolean) => {
-    if (left.current) return false;
+    if (on && left.current) return false; // a release always gets through
     pending.current[part] = on;
     setHeld(pending.current.decide || pending.current.promote);
     return true;
   }, []);
   const holdDecide = useCallback((on: boolean) => hold("decide", on), [hold]);
   const holdPromote = useCallback((on: boolean) => hold("promote", on), [hold]);
+  // Leaving can be undone before it is rendered (Back, then the Finding section): this screen is then still here.
+  const [leaves, setLeaves] = useState(0);
+  useLayoutEffect(() => { left.current = false; }, [leaves]);
+  const leave = () => { left.current = true; setLeaves((count) => count + 1); };
   const go = (next: string) => {
     if (pending.current.decide || pending.current.promote) return;
-    left.current = next !== id;
+    leave();
     list?.onGo(next);
   };
-  const back = () => { left.current = true; onBack(); };
+  const back = () => { leave(); onBack(); };
   return (
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>

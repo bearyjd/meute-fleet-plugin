@@ -205,6 +205,39 @@ describe("Previous and Next on the finding screen", () => {
       expect(h.sent).toHaveLength(1);
     });
 
+    it("Back and then the Finding section, with a request out, keeps the finding and its retry", async () => {
+      await ready();
+      await press(confirm);
+      const [back, finding] = [handler("Back to inbox"), handler("Finding")];
+      await act(async () => { back(); finding(); });
+      await reply("retry");
+      expect([moves(), texts().includes(WAIT)]).toEqual([[], true]);
+      await press("Try again");
+      expect(h.sent).toHaveLength(2);
+      await reply("retry");
+      await press("Close and reload");
+      expect([moves(), texts().includes(WAIT)]).toEqual([["Previous", "Next"], false]);
+    });
+
+    it("Back and then the Finding section, with only the card open, still lets Confirm send", async () => {
+      await ready();
+      const [back, finding] = [handler("Back to inbox"), handler("Finding")];
+      await act(async () => { back(); finding(); });
+      await press(confirm);
+      expect(h.sent).toHaveLength(1);
+    });
+
+    it("Back, the Finding section and the answer, all before one render, do not hold the buttons", async () => {
+      await ready();
+      const [send, back, finding] = [handler(confirm), handler("Back to inbox"), handler("Finding")];
+      await act(async () => {
+        send(); back(); finding();
+        h.sent.at(-1)!.resolve({ ok: true, observedAt: "", data: { outcome: "stale", replayed: false, unpicked: false, message: "answer stale" } });
+      });
+      expect(texts()).toContain("answer stale");
+      expect(moves()).toEqual(["Previous", "Next"]);
+    });
+
     it("an answer that comes before the sending state was shown does not hold the buttons", async () => {
       await ready();
       const send = handler(confirm);

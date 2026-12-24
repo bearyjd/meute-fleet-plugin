@@ -672,10 +672,12 @@ MUTANTS = [
     ("inbox: web address in a location redacted", "server/parsers.ts", "https?:\\/\\/(?=[^\\s/])|", ""),
     ("finding nav: a decision sent after leaving", "client/decide.tsx", "if (onPending?.(true) === false) return;", "onPending?.(true);"),
     ("finding nav: a promotion sent after leaving", "client/promote.tsx", "if (onPending?.(true) === false) return;", "onPending?.(true);"),
-    ("finding nav: leaving with Next not noted", "client/finding-detail.tsx", "left.current = next !== id;", ""),
-    ("finding nav: leaving with Back not noted", "client/finding-detail.tsx", "left.current = true; onBack();", "onBack();"),
+    ("finding nav: leaving with Next not noted", "client/finding-detail.tsx", "    leave();\n    list", "    list"),
+    ("finding nav: leaving with Back not noted", "client/finding-detail.tsx", "leave(); onBack();", "onBack();"),
     ("finding nav: one answer releases both", "client/finding-detail.tsx", "    pending.current[part] = on;", "    pending.current = { decide: on, promote: on };"),
     ("inbox: location redacted before it is cleaned", "server/parsers.ts", "redactLocation(clean(item.location, 300))", "clean(redactLocation(item.location), 300)"),
+    ("finding nav: leaving undone, still taken as left", "client/finding-detail.tsx", "useLayoutEffect(() => { left.current = false; }, [leaves]);", ""),
+    ("finding nav: a release is refused after leaving", "client/finding-detail.tsx", "if (on && left.current)", "if (left.current)"),
 ]
 
 
