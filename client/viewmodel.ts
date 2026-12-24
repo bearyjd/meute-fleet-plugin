@@ -31,11 +31,14 @@ export interface Filters {
   /** Repo picker: empty or absent means every repo. */
   readonly repos?: readonly string[];
   readonly severity: string;
+  /** Typed search: every word must be in the title, location, id or repo. Blank matches everything. */
+  readonly text: string;
 }
 
 /** The inbox filters a Fleet screen keeps while it is mounted, in memory only. */
-export type InboxFilters = Pick<Filters, "state" | "severity">;
-export const DEFAULT_INBOX_FILTERS: InboxFilters = { state: "all", severity: "" };
+export type InboxFilters = Pick<Filters, "state" | "severity" | "text">;
+export const DEFAULT_INBOX_FILTERS: InboxFilters = { state: "all", severity: "", text: "" };
+export const MAX_SEARCH_CHARS = 100;
 
 export function sortFindings(findings: readonly Finding[]): Finding[] {
   return [...findings].sort(
@@ -43,7 +46,18 @@ export function sortFindings(findings: readonly Finding[]): Finding[] {
   );
 }
 
+/** Lowercasing depends on the neighbours for one letter: a final Σ becomes ς, not σ. Uppercasing would merge i and ı. */
+const foldCase = (value: string): string => value.toLowerCase().replace(/ς/g, "σ");
+
+/** Plain substrings, never a regular expression: the words are typed text. */
+function hasWords(finding: Finding, words: readonly string[]): boolean {
+  if (words.length === 0) return true;
+  const fields = [finding.title, finding.location, finding.id, finding.repo].map((field) => foldCase(field));
+  return words.every((word) => fields.some((field) => field.includes(word)));
+}
+
 export function filterFindings(findings: readonly Finding[], filters: Filters): Finding[] {
+  const words = foldCase(filters.text).split(/\s+/).filter((word) => word !== "");
   return findings.filter((finding) => {
     const group = findingStateGroup(finding.state);
     if (filters.state === "new" && group !== "new") return false;
@@ -52,7 +66,7 @@ export function filterFindings(findings: readonly Finding[], filters: Filters): 
     if (filters.repo !== "" && finding.repo !== filters.repo) return false;
     if (filters.repos !== undefined && filters.repos.length > 0 && !filters.repos.includes(finding.repo)) return false;
     if (filters.severity !== "" && finding.severity !== filters.severity) return false;
-    return true;
+    return hasWords(finding, words);
   });
 }
 

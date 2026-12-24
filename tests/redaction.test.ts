@@ -4,7 +4,7 @@ import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { runView } from "../client/viewmodel";
-import { readiness, runStatus } from "../server/fleet";
+import { listFindings, readiness, runStatus } from "../server/fleet";
 import { parseLockInfo, parseLogLine, parseReadiness } from "../server/parsers";
 import { makeFixtureRoot, type FixtureRoot } from "./helpers";
 
@@ -47,6 +47,15 @@ exit 1
     const text = JSON.stringify(result);
     expect(text).toMatch(/read <path> and <path>/);
     expect(text).not.toMatch(/records|record-pending|run\/x|\bmy\b|\/home|\/run/);
+  });
+
+  it("a configured path with a space is redacted whole in a finding's location", async () => {
+    box = makeFixtureRoot();
+    writeFileSync(box.meute, `#!/bin/bash
+printf '%s' '[{"id":"a/b#1","report":"a/b","n":1,"repo":"a","severity":"LOW","title":"t","state":"new","location":"/run/op/my run/x.py:42"}]'
+`);
+    const result = await listFindings({ ...box.config, xdgRuntimeDir: "/run/op/my run" });
+    expect(result).toMatchObject({ ok: true, data: { findings: [{ location: "<path>:42" }] } });
   });
 });
 

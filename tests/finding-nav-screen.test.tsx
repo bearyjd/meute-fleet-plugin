@@ -1,0 +1,218 @@
+// Previous and Next on the finding screen: they follow the inbox list as it was when the finding was
+// opened, and wait while a decision or promotion has no definite answer.
+import { createElement, type ReactNode } from "react";
+import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-renderer";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const h = vi.hoisted(() => ({
+  findings: [] as Array<{ id: string; state: string }>,
+  sent: [] as Array<{ input: Record<string, string>; resolve(v: unknown): void; reject(e: Error): void }>,
+}));
+vi.mock("react-native", () => {
+  const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
+  return {
+    Platform: { OS: "web" },
+    AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+    Text: element("Text"), TextInput: element("TextInput"), View: element("View"), Pressable: element("Pressable"),
+  };
+});
+vi.mock("@getpaseo/plugin/client/ui", () => ({
+  TextInput: (p: object) => createElement("TextInput", p),
+  ScrollView: (p: { children?: ReactNode }) => createElement("ScrollView", null, p.children),
+  FlatList: (p: { data: unknown[]; renderItem(info: { item: unknown }): ReactNode; ListHeaderComponent?: ReactNode }) =>
+    createElement("FlatList", null, p.ListHeaderComponent, ...p.data.map((item) => p.renderItem({ item }))),
+}));
+vi.mock("@getpaseo/plugin/client", () => ({
+  useRpc: (contract: { name: string }) => (input: Record<string, string>) => {
+    const ok = (data: unknown) => Promise.resolve({ ok: true, observedAt: new Date().toISOString(), data });
+    if (contract.name === "fleet.findings.list") return ok({ findings: h.findings, skipped: 0, decisions: true, promote: true });
+    if (contract.name === "fleet.finding.get") {
+      const found = h.findings.find((entry) => entry.id === input["id"]);
+      if (found) return ok({ ...found, excerpt: `body of ${found.id}`, truncated: false });
+      return Promise.resolve({ ok: false, observedAt: "", error: { code: "not_found", message: "No such finding" } });
+    }
+    return new Promise((resolve, reject) => h.sent.push({ input, resolve, reject }));
+  },
+}));
+
+import { FleetScreen } from "../client/fleet-screen";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const theme = { colors: {} } as never;
+const mk = (id: string, severity: string, state: string) => ({
+  id, report: id.split("#")[0]!, n: Number(id.split("#")[1]), repo: id.split("/")[0]!, severity, title: `title ${id}`,
+  location: "", state, inherited: "", verdict: "", pr: "", revision: "r1:absent",
+});
+// With the "New" filter and the inbox's sorting (severity, then id): beta, gamma, alpha#1.
+const FIRST = "beta/r#1";
+const SECOND = "gamma/r#1";
+const LAST = "alpha/r#1";
+
+let root: Renderer;
+const nodes = (type: string) => root.root.findAll((n: TestInstance) => n.type === type);
+const labels = () => nodes("Pressable").map((n) => String(n.props["accessibilityLabel"]));
+const texts = () => nodes("Text").map((n) => [n.props["children"]].flat().join(""));
+const press = async (label: string) => {
+  const node = nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label);
+  expect(node, label).toBeDefined();
+  await act(async () => (node!.props["onPress"] as () => void)());
+};
+const moves = () => labels().filter((label) => label === "Previous" || label === "Next");
+const position = () => texts().find((text) => /^\d+ of \d+$/.test(text));
+const WAIT = "Finish this decision first";
+const expectOn = (id: string, at: string, offered: string[]) => {
+  expect(texts()).toContain(`body of ${id}`);
+  expect([position(), moves()]).toEqual([at, offered]);
+};
+const openRow = async (id: string) => press(labels().find((label) => label.includes(`${id}:`))!);
+const open = async (id: string) => {
+  await act(async () => { root = TestRenderer.create(createElement(FleetScreen, { theme, layout: { compact: true } } as never)); });
+  await press("New");
+  await openRow(id);
+};
+const reply = async (outcome: string) => act(async () =>
+  h.sent.at(-1)!.resolve({ ok: true, observedAt: "", data: { outcome, replayed: false, unpicked: false, message: `answer ${outcome}` } }));
+const sendDismiss = async () => {
+  for (const label of ["Dismiss…", "other", "Review", "Confirm dismiss"]) await press(label);
+};
+const sendPromote = async () => {
+  for (const label of ["Promote to ticket…", "Confirm promote"]) await press(label);
+};
+
+beforeEach(() => {
+  h.sent = [];
+  h.findings = [mk(LAST, "LOW", "new"), mk("alpha/r#2", "HIGH", "dismissed"), mk(SECOND, "HIGH", "new"), mk(FIRST, "HIGH", "new")];
+});
+afterEach(async () => { await act(async () => root.unmount()); });
+
+describe("Previous and Next on the finding screen", () => {
+  it("follow the filtered and sorted inbox order, and are absent at the ends", async () => {
+    await open(FIRST);
+    expectOn(FIRST, "1 of 3", ["Next"]);
+    await press("Next");
+    expectOn(SECOND, "2 of 3", ["Previous", "Next"]);
+    await press("Next");
+    expectOn(LAST, "3 of 3", ["Previous"]);
+    await press("Previous");
+    expectOn(SECOND, "2 of 3", ["Previous", "Next"]);
+  });
+
+  it("offer neither button for a list of one, but still show the position and the wait", async () => {
+    h.findings = [mk(FIRST, "HIGH", "new")];
+    await open(FIRST);
+    expectOn(FIRST, "1 of 1", []);
+    expect(texts()).not.toContain(WAIT);
+    await sendDismiss();
+    expectOn(FIRST, "1 of 1", []);
+    expect(texts()).toContain(WAIT);
+    await reply("recorded");
+    expectOn(FIRST, "1 of 1", []);
+    expect(texts()).not.toContain(WAIT);
+  });
+
+  it("keep the order and position after a decision is recorded, and do not advance", async () => {
+    await open(SECOND);
+    await sendDismiss();
+    h.findings = h.findings.map((entry) => (entry.id === SECOND ? { ...entry, state: "dismissed" } : entry));
+    await reply("recorded");
+    expect(texts()).toContain("answer recorded");
+    expectOn(SECOND, "2 of 3", ["Previous", "Next"]);
+    await press("Next");
+    expectOn(LAST, "3 of 3", ["Previous"]);
+    await press("Previous");
+    expectOn(SECOND, "2 of 3", ["Previous", "Next"]);
+    // Opening from the inbox again takes a new list.
+    await press("Back to inbox");
+    await openRow(LAST);
+    expectOn(LAST, "2 of 2", ["Previous"]);
+  });
+
+  it("still work on a finding Meute no longer has", async () => {
+    await open(FIRST);
+    h.findings = h.findings.filter((entry) => entry.id !== SECOND);
+    await press("Next");
+    expect(texts()).toContain("No such finding");
+    expect([position(), moves()]).toEqual(["2 of 3", ["Previous", "Next"]]);
+    await press("Next");
+    expectOn(LAST, "3 of 3", ["Previous"]);
+  });
+
+  it.each([["decision", sendDismiss], ["promotion", sendPromote]])("wait while a %s is sending or can be tried again", async (_name, send) => {
+    await open(SECOND);
+    expect(texts()).not.toContain(WAIT);
+    await send();
+    const held = () => {
+      expect([position(), moves()]).toEqual(["2 of 3", []]);
+      expect(texts()).toContain(WAIT);
+      expect(labels()).toContain("Back to inbox");
+    };
+    held();
+    await reply("retry");
+    held();
+    await press("Try again");
+    held();
+    await reply("recorded");
+    expect(moves()).toEqual(["Previous", "Next"]);
+    expect(texts()).not.toContain(WAIT);
+  });
+
+  it.each([
+    ["decision", ["Dismiss…", "other", "Review"], "Confirm dismiss"], ["promotion", ["Promote to ticket…"], "Confirm promote"],
+  ])("a press on Next right after a %s was sent, before the buttons are gone, does not leave it", async (_name, steps, confirm) => {
+    await open(SECOND);
+    for (const label of steps) await press(label);
+    const handler = (label: string) =>
+      nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label)!.props["onPress"] as () => void;
+    const [send, next, previous] = [handler(confirm), handler("Next"), handler("Previous")];
+    await act(async () => { send(); next(); previous(); });
+    expect(h.sent).toHaveLength(1);
+    expectOn(SECOND, "2 of 3", []);
+    expect(texts()).toContain(WAIT);
+    await reply("recorded");
+    expect(texts()).toContain("answer recorded");
+    await press("Next");
+    expectOn(LAST, "3 of 3", ["Previous"]);
+  });
+
+  it.each([["decision", sendDismiss], ["promotion", sendPromote]])("wait after an indeterminate %s until it is closed", async (_name, send) => {
+    await open(SECOND);
+    await send();
+    await reply("indeterminate");
+    expect(moves()).toEqual([]);
+    expect(texts()).toContain(WAIT);
+    await press("Close and reload");
+    expect(moves()).toEqual(["Previous", "Next"]);
+    expect(texts()).not.toContain(WAIT);
+  });
+
+  it.each([["decision", sendDismiss], ["promotion", sendPromote]])("do not wait after a %s that was refused as out of date", async (_name, send) => {
+    await open(SECOND);
+    await send();
+    await reply("stale");
+    expect(moves()).toEqual(["Previous", "Next"]);
+  });
+
+  it("Back to inbox still works while a decision is unanswered, and the next finding opened is not held", async () => {
+    await open(SECOND);
+    await sendDismiss();
+    await press("Back to inbox");
+    await openRow(FIRST);
+    expectOn(FIRST, "1 of 3", ["Next"]);
+  });
+
+  it("an open form does not block moving on, and does not carry over", async () => {
+    await open(FIRST);
+    await press("Dismiss…");
+    await press("other");
+    await act(async () => (nodes("TextInput")[0]!.props["onChangeText"] as (v: string) => void)("only for the first"));
+    await press("Next");
+    expectOn(SECOND, "2 of 3", ["Previous", "Next"]);
+    expect(nodes("TextInput")).toEqual([]);
+    await press("Dismiss…");
+    expect(nodes("TextInput")[0]!.props["value"]).toBe("");
+    expect(labels()).not.toContain("Review"); // no reason chosen here yet
+    await press("Previous");
+    expect(nodes("TextInput")).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+});

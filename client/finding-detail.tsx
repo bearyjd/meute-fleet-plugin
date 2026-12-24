@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
@@ -17,24 +17,55 @@ interface Props {
   compact: boolean;
   id: string | null;
   onBack(): void;
+  /** The inbox list this finding was opened from, for Previous and Next. */
+  list?: { order: readonly string[]; onGo(id: string): void };
 }
 
-function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string }) {
+function Neighbours({ theme, id, list, held }: { theme: PluginTheme; id: string; list: NonNullable<Props["list"]>; held: boolean }) {
+  const { order, onGo } = list;
+  const index = order.indexOf(id);
+  if (index < 0) return null;
+  const previous = order[index - 1];
+  const next = order[index + 1];
+  const muted = { color: theme.colors.foregroundMuted };
+  return (
+    <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+      {!held && previous !== undefined ? <ActionButton theme={theme} label="Previous" onPress={() => onGo(previous)} /> : null}
+      <Text style={muted}>{`${index + 1} of ${order.length}`}</Text>
+      {!held && next !== undefined ? <ActionButton theme={theme} label="Next" onPress={() => onGo(next)} /> : null}
+      {held ? <Text style={muted}>Finish this decision first</Text> : null}
+    </View>
+  );
+}
+
+function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: string }) {
   const call = useRpc(getFindingRpc);
   const { state, loading, now, refresh } = usePolled(call, { id }, null, DETAIL_STALE_MS);
   const detail = state.data;
   const [reloads, setReloads] = useState(0);
   const reload = () => { refresh(); setReloads((count) => count + 1); };
+  // Moving on unmounts the panels, and with them the request key of an unanswered decision.
+  // The ref is what counts: a press can come before the buttons are gone.
+  const pending = useRef({ decide: false, promote: false });
+  const [held, setHeld] = useState(false);
+  const hold = useCallback((part: "decide" | "promote", on: boolean) => {
+    pending.current[part] = on;
+    setHeld(pending.current.decide || pending.current.promote);
+  }, []);
+  const holdDecide = useCallback((on: boolean) => hold("decide", on), [hold]);
+  const holdPromote = useCallback((on: boolean) => hold("promote", on), [hold]);
+  const go = (next: string) => { if (!pending.current.decide && !pending.current.promote) list?.onGo(next); };
   return (
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <ActionButton theme={theme} label="Back to inbox" onPress={onBack} />
         <ActionButton theme={theme} label="Reload" onPress={reload} />
       </View>
+      {list ? <Neighbours theme={theme} id={id} list={{ order: list.order, onGo: go }} held={held} /> : null}
       <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} maxAgeMs={DETAIL_STALE_MS} onFixed={refresh} />
       <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{id}</Text>
-      <Decide theme={theme} id={id} reloadToken={reloads} onDecided={refresh} />
-      <Promote theme={theme} id={id} reloadToken={reloads} onPromoted={refresh} />
+      <Decide theme={theme} id={id} reloadToken={reloads} onDecided={refresh} onPending={holdDecide} />
+      <Promote theme={theme} id={id} reloadToken={reloads} onPromoted={refresh} onPending={holdPromote} />
       {detail ? (
         <Card theme={theme}>
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -56,7 +87,7 @@ function Detail({ theme, compact, id, onBack }: Omit<Props, "id"> & { id: string
   );
 }
 
-export function FindingDetail({ theme, compact, id, onBack }: Props) {
+export function FindingDetail({ theme, compact, id, onBack, list }: Props) {
   if (id === null) {
     return (
       <View style={{ padding: 20 }}>
@@ -65,5 +96,5 @@ export function FindingDetail({ theme, compact, id, onBack }: Props) {
     );
   }
   // Keyed by id so a different finding never shows the previous one's text.
-  return <Detail key={id} theme={theme} compact={compact} id={id} onBack={onBack} />;
+  return <Detail key={id} theme={theme} compact={compact} id={id} onBack={onBack} list={list} />;
 }

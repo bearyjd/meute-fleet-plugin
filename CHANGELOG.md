@@ -20,6 +20,15 @@ file was reconstructed from `git log` and the merged pull requests only.
 - The inbox keeps its state and severity filters while the Fleet screen stays open, so "Back to inbox" returns to the same
   list. "Clear filters" resets those two and leaves the repo picker alone. They are held in memory only: a newly opened
   Fleet screen starts without them. Tested in tests only, not in a real Paseo.
+- "Previous", "Next" and a position ("3 of 12") on the finding screen. They follow the inbox list as it was when the finding
+  was opened, and a decision does not change them. While a decision or promotion is being sent or has no definite answer they
+  are not offered. Nothing moves on by itself after a decision. Tested in tests only, not in a real Paseo.
+- A search box above the inbox list: it shows the findings where every typed word is part of the title, location, id or repo, in
+  any case, together with the other filters. "Clear filters" empties it too. It does not search the report text, and what is typed
+  stays on this client, in memory. Tested in tests only, not in a real Paseo.
+- An inbox row shows where the finding is in the code, its verdict and its pull request, each only when there is one. An
+  absolute path in a location is replaced by `<path>` before it leaves the daemon. The pull request is plain text, shown only
+  when it is exactly a github.com pull request address. Tested in tests only, not in a real Paseo.
 
 ### Changed
 

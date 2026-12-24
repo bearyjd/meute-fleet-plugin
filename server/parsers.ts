@@ -34,6 +34,20 @@ const clean = (value: string, max = 300): string => sanitizeText(value, max);
 
 const MAX_FINDINGS = 5000;
 
+// A location is a path, not prose, so redactPaths does not fit it: a relative path may hold brackets ("app/[id]/page.tsx")
+// and an absolute one may hold spaces. A "/" after a character that can end a path segment is inside a relative path. Any
+// other starts an absolute one, and where that ends cannot be told: everything from there on is replaced, configured or not.
+// Its line number is kept, unless there are more numbers and it is not clear whose it is.
+const ABSOLUTE_START = /(?<![\p{L}\p{M}\p{N}_.)\]}+@$%-])\/(?=\S)/u;
+function redactLocation(value: string): string {
+  const start = value.search(ABSOLUTE_START);
+  if (start < 0) return value;
+  const rest = value.slice(start);
+  const line = /:\d[\d:-]*[\s,;]/.test(rest) ? "" : /(:\d+(?:[-:]\d+)*)[)\]}"'`]*$/.exec(rest)?.[1] ?? "";
+  return `${value.slice(0, start)}<path>${line}`;
+}
+
+/** `pr` is passed on as it is: the client decides whether to show it. */
 export function parseFindings(stdout: string, stderr: string): Result<FindingsData> {
   const json = parseJson(stdout);
   if (!json.ok) return bad("malformed", "Findings output was not valid JSON");
@@ -46,7 +60,7 @@ export function parseFindings(stdout: string, stderr: string): Result<FindingsDa
     repo: clean(item.repo, 128),
     severity: clean(item.severity, 32),
     title: clean(item.title, 300),
-    location: clean(item.location, 300),
+    location: redactLocation(clean(item.location, 300)),
     state: clean(item.state, 32),
     inherited: clean(item.inherited, 100),
     verdict: clean(item.verdict, 32),

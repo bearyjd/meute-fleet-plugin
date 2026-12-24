@@ -24,9 +24,11 @@ interface Props {
   /** The screen's Reload button: each change fetches the list again. */
   reloadToken?: number;
   onPromoted(): void;
+  /** True while a request is being sent or has no definite answer yet. */
+  onPending?(pending: boolean): void;
 }
 
-export function Promote({ theme, id, reloadToken = 0, onPromoted }: Props) {
+export function Promote({ theme, id, reloadToken = 0, onPromoted, onPending }: Props) {
   const list = useRpc(listFindingsRpc);
   const send = useRpc(promoteRpc);
   const { state, loading, refresh } = usePolled(list, {}, null);
@@ -35,6 +37,9 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted }: Props) {
   }, [reloadToken, refresh]);
   const [step, setStep] = useState<Step>({ at: "closed" });
   const busy = useRef(false);
+  const pending = step.at === "sending"
+    || (step.at === "answered" && (step.result.outcome === "retry" || step.result.outcome === "indeterminate"));
+  useEffect(() => { onPending?.(pending); }, [pending, onPending]);
 
   const finding = state.data?.findings.find((entry) => entry.id === id);
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
@@ -47,6 +52,7 @@ export function Promote({ theme, id, reloadToken = 0, onPromoted }: Props) {
   const submit = async (request: PromoteRequest, title: string) => {
     if (busy.current) return; // a double press must not send twice
     busy.current = true;
+    onPending?.(true); // now, not after the next render: a quick press on Next must not drop this request
     setStep({ at: "sending", request, title });
     let result: PromoteResult;
     try {

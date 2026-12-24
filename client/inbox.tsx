@@ -2,15 +2,16 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { FlatList } from "@getpaseo/plugin/client/ui";
 import { useMemo, useSyncExternalStore } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, TextInput, View } from "react-native";
 import { listFindingsRpc, type Finding } from "../shared/contracts";
+import { isGithubPullUrl } from "../shared/results";
 import { sanitizeText } from "../shared/validate";
 import { ActionButton, Badge, Chip, FreshnessBanner } from "./common";
 import { repoSelection } from "./repo-selection";
 import { usePolled } from "./use-polled";
 import {
-  DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStateGroup, freshness, pickerRepos, SEVERITY_FILTERS, severityTone,
-  sortFindings, toggleRepo, type InboxFilters,
+  DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStateGroup, freshness, MAX_SEARCH_CHARS, pickerRepos, SEVERITY_FILTERS,
+  severityTone, sortFindings, toggleRepo, type InboxFilters,
 } from "./viewmodel";
 
 const INBOX_POLL_MS = 30_000; // findings --json parses every report, so poll gently
@@ -26,7 +27,8 @@ interface Props {
   compact: boolean;
   filters: InboxFilters;
   onFilters(next: InboxFilters): void;
-  onSelect(id: string): void;
+  /** `order`: the ids of the rows shown when this one was pressed, in their order. */
+  onSelect(id: string, order: readonly string[]): void;
 }
 
 function Row({ theme, finding, stale, onSelect }: { theme: PluginTheme; finding: Finding; stale: boolean; onSelect(id: string): void }) {
@@ -34,16 +36,21 @@ function Row({ theme, finding, stale, onSelect }: { theme: PluginTheme; finding:
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${finding.severity} ${finding.id}: ${finding.title}, ${finding.state}${stale ? ", not current" : ""}`}
+      accessibilityLabel={`${finding.severity} ${finding.id}: ${finding.title}, ${finding.state}${finding.location ? `, at ${finding.location}` : ""}${stale ? ", not current" : ""}`}
       onPress={() => onSelect(finding.id)}
       style={{ paddingVertical: 12, paddingHorizontal: 4, gap: 4, borderBottomWidth: 1, borderBottomColor: theme.colors.border, opacity: stale ? 0.5 : 1 }}
     >
       <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{finding.id}</Text>
       <Text numberOfLines={2} style={{ color: theme.colors.foreground, fontSize: 15 }}>{finding.title}</Text>
+      {finding.location ? (
+        <Text numberOfLines={1} style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{finding.location}</Text>
+      ) : null}
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
         <Badge theme={theme} tone={severityTone(finding.severity)} label={finding.severity} />
         <Badge theme={theme} tone={group === "dismissed" || group === "closed" ? "muted" : "warning"} label={finding.state} />
+        {finding.verdict ? <Badge theme={theme} tone="muted" label={`verdict: ${finding.verdict}`} /> : null}
       </View>
+      {isGithubPullUrl(finding.pr) ? <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{finding.pr}</Text> : null}
     </Pressable>
   );
 }
@@ -52,7 +59,8 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
   const call = useRpc(listFindingsRpc);
   const { state, loading, now, refresh } = usePolled(call, {}, INBOX_POLL_MS);
   const stale = freshness(state, now, INBOX_POLL_MS).stale;
-  const filtered = filters.state !== DEFAULT_INBOX_FILTERS.state || filters.severity !== DEFAULT_INBOX_FILTERS.severity;
+  const filtered = filters.state !== DEFAULT_INBOX_FILTERS.state || filters.severity !== DEFAULT_INBOX_FILTERS.severity
+    || filters.text !== DEFAULT_INBOX_FILTERS.text;
   const all = state.data?.findings;
   const remembered = useSyncExternalStore(repoSelection.subscribe, repoSelection.get);
   const repos = useMemo(() => (all ? pickerRepos(all) : []), [all]);
@@ -101,16 +109,25 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
     </View>
   );
 
-  // The banner sits above the list, not in its header, so it does not scroll away.
+  // The banner sits above the list, not in its header, so it does not scroll away. So does the search box, so
+  // that a new list never remounts it and takes the focus.
   return (
     <View style={{ flex: 1 }}>
       <View style={{ paddingHorizontal: compact ? 12 : 20 }}>
         <FreshnessBanner theme={theme} state={state} now={now} baseMs={INBOX_POLL_MS} onFixed={refresh} />
+        <TextInput
+          accessibilityLabel="Search findings" placeholder="Search title, file, repo or report" placeholderTextColor={theme.colors.foregroundMuted}
+          autoCapitalize="none" autoCorrect={false} maxLength={MAX_SEARCH_CHARS} value={filters.text}
+          onChangeText={(text) => onFilters({ ...filters, text })}
+          style={{ color: theme.colors.foreground, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}
+        />
       </View>
       <FlatList
         data={visible}
         keyExtractor={(finding: Finding) => finding.id}
-        renderItem={({ item }: { item: Finding }) => <Row theme={theme} finding={item} stale={stale} onSelect={onSelect} />}
+        renderItem={({ item }: { item: Finding }) => (
+          <Row theme={theme} finding={item} stale={stale} onSelect={(id) => onSelect(id, visible.map((finding) => finding.id))} />
+        )}
         ListHeaderComponent={header}
         ListEmptyComponent={
           <Text style={{ color: theme.colors.foregroundMuted, paddingVertical: 16 }}>
