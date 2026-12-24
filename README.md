@@ -82,9 +82,9 @@ A **Fleet** screen (sidebar item plus screen) with eight sections and a Settings
 | Readiness: per-check status, pending vs ready, fail-closed wording | `meute readiness validate` JSON | 60 s |
 | Roadmap: what Meute is delivering item by item, what waits for you, and the controls (see [Roadmap](#roadmap-controls-off-by-default)) | `meute roadmap status --json` | 10 s |
 | Results: per tier-3 ticket, the stage, the review verdict, the reviewed commit, the branch, the draft PR and the checks snapshot (see [Results](#results-read-only)) | `meute results --json --limit 200` | 30 s |
-| Health & run: healthy/unhealthy, lock holder, recent log lines, queue size and the names (`repo/task`) of the first 20 readable entries in the staged plan queue, in file order, then "and N more". That is what is staged, not what Meute runs next or when. The last 100 log lines are read: "Latest" shows the newest 20, "Not ok" every one of the 100 whose status is not `ok` (skipped runs and a missing or unknown status included), with the stage where Meute gives one. A line above them says how many runs were looked at, and when older ones are not shown | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json` | 60 s / 10 s |
+| Health & run: healthy/unhealthy, lock holder, recent log lines, how many entries of the staged plan queue Meute has not attempted yet and the names (`repo/task`) of the first 20 readable ones, in file order, then "and N more". Attempted entries, whatever came of them, are counted separately: Meute keeps them in the file until all were attempted. When its record of them (`state/plan-complete`) cannot be read, every staged entry is listed and the card says so. It is what is staged, not what Meute runs next or when. The last 100 log lines are read: "Latest" shows the newest 20, "Not ok" every one of the 100 whose status is not `ok` (skipped runs and a missing or unknown status included), with the stage where Meute gives one. A line above them says how many runs were looked at, and when older ones are not shown | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json`, `state/plan-complete` | 60 s / 10 s |
 
-The last chip, **Settings**, embeds the same form and settings store as Settings > Plugins > Meute Fleet. Saving in either updates the same configuration. The action opt-ins default to off. The Command Center item **Meute Fleet: open settings** opens the plugin settings page, verified on Paseo 0.22.1. The Command Center item **Meute Fleet: open** opens the Fleet screen. Paseo does not tell the item whether Fleet is already on top, so choosing it there may stack a second Fleet screen; only the one on top polls, within Known limits 10. Tested in tests only, not in a real Paseo.
+The last chip, **Settings**, embeds the same form and settings store as Settings > Plugins > Meute Fleet. Saving in either updates the same configuration. The action opt-ins default to off. The Command Center item **Meute Fleet: open settings** opens the plugin settings page, verified on Paseo 0.22.1. The Command Center item **Meute Fleet: open** opens the Fleet screen. Paseo does not tell the item whether Fleet is already on top, so choosing it there stacks a second Fleet screen; the covered one stops polling only while the plugin's sidebar item is mounted (not with a phone's drawer closed; Known limits 10). Checked on Paseo 0.22.1 (2026-12-24, in a browser) it opened Fleet from a workspace, Back returned there, and choosing it on Fleet opened Fleet again with a new `open` parameter. Neither item is listed on the New workspace page (`/new`).
 
 Polling runs only while the section is mounted and the app is in the foreground, one loop per source (a Refresh
 during a call queues one re-run), and backs off exponentially (cap 120 s) after failures. Every section shows
@@ -419,7 +419,7 @@ plan/enqueue, pause/policy, install-timers, doctor, image, discover, evidence ex
 unreachable; `tests/runner.test.ts` enumerates them.
 
 `results_list` is read-only and takes no parameters. Files read (`server/safefs.ts`), all under MEUTE_ROOT: `reports/<repo>/<name>.md`, `state/lock-info`, `state/log`
-(last bytes only), `state/plan-queue.json`.
+(last bytes only), `state/plan-queue.json`, `state/plan-complete`.
 
 ## Safety design
 
@@ -477,12 +477,12 @@ unreachable; `tests/runner.test.ts` enumerates them.
   meute (a refused decision's explanation, a finding's location, health lines, readiness `detail`/`scope`, lock-info, log fields, plan queue names) is ANSI/control/bidi-stripped, has
   invisible format characters removed and has
   absolute paths replaced by `<path>` (configured paths are replaced whole, spaces included). Another path written directly
-  after a letter or digit is not recognised, also when an invisible character or a colour code stood between them: that
+  after an unaccented letter, a digit, `_`, `.`, `-` or `<` is not recognised (a location has its own rule, see the Inbox row above), also when an invisible character or a colour code stood between them: that
   cannot be told from a relative path (`src/app.ts`).
 - Reads walk the path one component at a time from a descriptor of the root (`/proc/self/fd/<dir>/<name>`, each
   opened with `O_NOFOLLOW`), so no symlink is followed below the root even if a directory is swapped during the
   walk; the opened file must then resolve to exactly the expected path, and `fstat` must show a regular file with one
-  hard link within the cap (reports 4 MiB, queue 1 MiB, lock-info 4 KiB, log tail 64 KiB default and 256 KiB max).
+  hard link within the cap (reports 4 MiB, queue and its marks 1 MiB each, lock-info 4 KiB, log tail 64 KiB default and 256 KiB max).
   FIFOs and devices are refused without blocking; a dangling link is `unsafe_path`. Reports must be valid UTF-8, like
   meute requires.
 - Finding numbering reproduces meute's Python regex exactly (`^` only after `\n`, Python's `\s`, `.` as `[^\n]`),
@@ -630,7 +630,8 @@ Tried on 2026-12-04, against the fixture data:
   (app Settings, the Command Center's settings and Schedules entries, New workspace) and resumed on return. The Command
   Center has no entry that opens the Fleet screen, and on the New workspace route it listed no plugin entry. Found: the
   sidebar row stacked Fleet screens that kept polling (fixed later that day by #94, next entry).
-  Note, 2026-12-24: the plugin has since gained the entry **Meute Fleet: open**, which was not part of these checks.
+  Note, 2026-12-24: the plugin has since gained the entry **Meute Fleet: open**, which was not part of these checks; it was
+  checked on 0.22.1 (see Settings under the section table).
 - 0.22.3, the fix in #94 (2026-12-22, branch head `940c304`, a throwaway daemon and headless Chromium, as the pull
   request records it; 40 s windows on Health & run): pressing the row again on Fleet no longer mounts another screen
   (one screen mounted instead of four), and after a plugin reload with four mounted only one polled. No phone and no other
@@ -718,13 +719,15 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     does nothing while Fleet is on top (on a phone the drawer then stays open), and it opens each Fleet screen with
     its own `open` parameter, which shows in the URL and tells the one on top from the covered ones. The Command Center
     item **Meute Fleet: open** gives each screen its own `open` parameter too, but is not told whether Fleet is on top,
-    so choosing it there may stack a second screen (accepted: the covered one stops polling). Fleet screens
+    so choosing it there stacks a second screen (accepted: the covered one stops polling while the sidebar item is
+    mounted, and polls on without it). Fleet screens
     opened without it (direct links) cannot be told apart: if two are stacked, both poll while either is on top.
     Failing open: the item's first report counts only if it says "on top" (a first "not on top" may be an item that
     mounted before navigation settled), the report is cleared when the item unmounts (a phone drawer closing), and a
     newly mounted Fleet screen replaces a report of another route on top. With no report there is no signal and polling
     continues as before. Checked only on the 0.22.3 web UI, with fixture data (2026-12-22): the sidebar and direct-link
-    paths; the Command Center item came later and was tested in tests only. Other Paseo versions and phones were not tried, so it is
+    paths. The Command Center item came later: that it opens Fleet was seen on 0.22.1, whether a screen it covers stops
+    polling is tested in tests only. Other Paseo versions and phones were not tried, so it is
     unverified there that `currentScreen` reports the Fleet screen on every entry path. If it does not, a covered report that arrives after the screen mounted could leave
     polling paused until the next route change; the screen only re-reports on mount. While the sidebar is closed on a
     phone nothing reports, so a covered Fleet screen polls as before. `client/screen-cover.ts`. On polled

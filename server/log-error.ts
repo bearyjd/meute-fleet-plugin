@@ -31,6 +31,7 @@ everyText filterRepos fitScope githubName limitText pick projectScope readRepo r
 scopeRequest setScope wanted
 actOnRoadmap cleaned isItemId isItemList isItemRev isSpec isTitle ok parse plain readRoadmap roadmap
 getReport reportBody reportPages
+isBlank parsePlanMarks readPlanMarks
 `.trim().split(/\s+/));
 
 // The daemon runs one bundle, where a repeated name gets a number ("viaFd2"), and a frame may say "Object.fn".

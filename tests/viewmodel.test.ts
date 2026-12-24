@@ -270,7 +270,7 @@ describe("health and run views", () => {
   const run = (over: Partial<RunStatusData>): RunStatusData => ({
     lock: { ok: true, data: { state: "none" } },
     log: { ok: true, data: { size: 10, partial: false, entries: [] } },
-    queue: { ok: true, data: { present: true, size: 3, names: ["a/b"], unreadable: 0 } },
+    queue: { ok: true, data: { present: true, size: 3, names: ["a/b"], unreadable: 0, attempted: 0 } },
     ...over,
   });
 
@@ -291,7 +291,7 @@ describe("health and run views", () => {
       { time: "2026-11-24T03:17:01+00:00", fields: { status: "error", repo: "other", task: "audit", code: "failed", dur: "9s" } },
     ] } } }));
     expect(view.queue.text).toBe("3 queued");
-    const some = runView(run({ queue: { ok: true, data: { present: true, size: 3, names: [], unreadable: 2 } } }));
+    const some = runView(run({ queue: { ok: true, data: { present: true, size: 3, names: [], unreadable: 2, attempted: 0 } } }));
     expect(some.queue).toMatchObject({ text: "3 queued (2 unreadable)", tone: "warning" });
     expect(view.logLines).toHaveLength(2);
     expect(view.logLines[0]).toMatchObject({ tone: "danger" });
@@ -300,7 +300,7 @@ describe("health and run views", () => {
 
   describe("names in the staged plan queue", () => {
     const names = (count: number) => Array.from({ length: count }, (_, n) => `r${n}/audit`);
-    const queued = (over: object) => runView(run({ queue: { ok: true, data: { present: true, size: 0, names: [], unreadable: 0, ...over } } })).queue;
+    const queued = (over: object) => runView(run({ queue: { ok: true, data: { present: true, size: 0, names: [], unreadable: 0, attempted: 0, ...over } } })).queue;
 
     it.each<[string, object, string, string[], string | null]>([
       ["no queue", { present: false }, "No staged plan queue", [], null],
@@ -310,6 +310,11 @@ describe("health and run views", () => {
       ["more than 20 entries", { size: 23, names: names(20) }, "23 queued", names(20), "and 3 more"],
       ["unreadable entries only beside the names", { size: 3, names: ["a/b"], unreadable: 2 }, "3 queued (2 unreadable)", ["a/b"], null],
       ["unreadable entries and more than 20", { size: 27, names: names(20), unreadable: 2 }, "27 queued (2 unreadable)", names(20), "and 5 more"],
+      ["one entry more than the names", { size: 21, names: names(20) }, "21 queued", names(20), "and 1 more"],
+      ["attempted entries, too", { size: 7, names: ["a/b", "c/d"], unreadable: 1, attempted: 3 }, "4 queued (1 unreadable), 3 already attempted", ["a/b", "c/d"], "and 1 more"],
+      ["all attempted", { size: 2, attempted: 2 }, "0 queued, 2 already attempted", [], null],
+      ["no record of what was attempted", { size: 3, names: ["a/b"], unreadable: 1, attempted: null },
+        "3 staged (1 unreadable). Entries already attempted may be included: Meute's record of them could not be read", ["a/b"], "and 1 more"],
       ["nothing readable", { size: 2, unreadable: 2 }, "2 queued (2 unreadable)", [], null],
     ])("%s", (_name, data, text, shown, more) => {
       expect(queued(data)).toMatchObject({ text, names: shown, more });
@@ -318,6 +323,10 @@ describe("health and run views", () => {
     it("keeps the spaces in a name, so two different names do not look the same", () => {
       const spaced = ["a b/audit", "a  b/audit"];
       expect(queued({ size: 2, names: spaced }).names).toEqual(spaced);
+    });
+
+    it("is a plain fact, not a warning, once everything was attempted", () => {
+      expect([queued({ size: 2, attempted: 2 }).tone, queued({ size: 2, attempted: 1 }).tone, queued({ size: 2, attempted: null }).tone]).toEqual(["muted", "warning", "warning"]);
     });
 
     it("has no names when the queue could not be read", () => {

@@ -389,7 +389,7 @@ function lockView(lock: RunStatusData["lock"]): TextTone {
 }
 
 interface QueueView extends TextTone {
-  /** What is staged, in file order. Not a promise of what runs next: that choice is Meute's. */
+  /** What is staged and not attempted yet, in file order. Not a promise of what runs next: that choice is Meute's. */
   readonly names: readonly string[];
   /** How many readable entries the server did not name. Null when it named them all. */
   readonly more: string | null;
@@ -398,12 +398,15 @@ interface QueueView extends TextTone {
 function queueView(queue: RunStatusData["queue"]): QueueView {
   if (!queue.ok) return { text: `Queue unavailable: ${queue.error.message}`, tone: "danger", names: [], more: null };
   if (!queue.data.present) return { text: "No staged plan queue", tone: "muted", names: [], more: null };
-  const { size, unreadable, names } = queue.data;
+  const { size, unreadable, names, attempted } = queue.data;
   const note = unreadable > 0 ? ` (${unreadable} unreadable)` : "";
-  const unnamed = size - unreadable - names.length;
+  const waiting = size - (attempted ?? 0);
+  const unnamed = waiting - unreadable - names.length;
   return {
-    text: `${size} queued${note}`,
-    tone: size > 0 ? "warning" : "muted",
+    text: attempted === null
+      ? `${size} staged${note}. Entries already attempted may be included: Meute's record of them could not be read`
+      : `${waiting} queued${note}${attempted > 0 ? `, ${attempted} already attempted` : ""}`,
+    tone: waiting > 0 ? "warning" : "muted",
     names,
     more: unnamed > 0 ? `and ${unnamed} more` : null,
   };

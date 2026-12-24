@@ -357,7 +357,7 @@ describe("Previous and Next on the finding screen", () => {
     await act(async () => (nodes("TextInput")[0]!.props["onChangeText"] as (value: string) => void)("fixed it"));
     const [review, note] = [handler("Review"), nodes("TextInput")[0]!.props["onChangeText"] as (value: string) => void];
     await act(async () => { review(); note("something else"); });
-    expect(texts()).toEqual(expect.arrayContaining([`title ${SECOND}`, "Note: fixed it"]));
+    expect(texts()).toEqual(expect.arrayContaining(["Confirm: resolve this finding", `title ${SECOND}`, "Note: fixed it"]));
     await press("Confirm resolve");
     expect(h.sent.map(({ input }) => [input["action"], input["note"]])).toEqual([["resolve", "fixed it"]]);
     await reply("retry");
