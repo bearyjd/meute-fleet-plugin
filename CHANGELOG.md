@@ -29,6 +29,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 - An inbox row shows where the finding is in the code, its verdict and its pull request, each only when there is one. An
   absolute path in a location is replaced by `<path>` before it leaves the daemon; relative paths and web addresses are kept, and so is an absolute path written straight after a word or after a character that can end a folder name, such as `]`, `>` or `*`, which looks like a relative one. The pull request is plain text, shown only
   when it is exactly a github.com pull request address. Tested in tests only, not in a real Paseo.
+- "Latest" and "Not ok" on the run status card. The card now asks for the last 100 log lines instead of 20: "Latest" shows the
+  newest 20 as before, "Not ok" every run among the 100 whose status is not `ok`, skipped, missing and unknown ones included. It
+  always says how many runs were looked at, and a run that was not ok shows its stage. Tested in tests only, not in a real Paseo.
 
 ### Changed
 

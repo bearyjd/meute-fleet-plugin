@@ -353,23 +353,47 @@ function logTone(status: string | undefined): Tone {
   return "muted";
 }
 
+/** How many log lines are asked for (the most the RPC accepts), and how many of them "Latest" shows. */
+export const RUN_LOG_LINES = 100;
+const LATEST_RUNS = 20;
+
+/** Anything but "ok", a missing or unknown status included: a new kind of failure must not be hidden. */
+const notOk = (entry: LogEntry): boolean => entry.fields["status"] !== "ok";
+
 function logLine(entry: LogEntry): TextTone {
-  const { status, repo, task, code, dur } = entry.fields;
+  const { status, repo, task, code, dur, stage } = entry.fields;
   const subject = repo ? `${repo}${task ? `/${task}` : ""}` : "-";
-  const text = [formatDateTime(entry.time), status ?? "?", subject, code, dur].filter(Boolean).join(" ");
+  const where = notOk(entry) && stage && stage !== "-" ? `stage: ${stage}` : "";
+  const text = [formatDateTime(entry.time), status || "?", subject, code, dur, where].filter(Boolean).join(" ");
   return { text, tone: logTone(status) };
+}
+
+/** Always names how many lines were looked at: "no failures" alone would claim more than was read. */
+function logSummary(total: number, bad: number, partial: boolean): string {
+  const older = partial || total >= RUN_LOG_LINES ? ", older runs are not shown" : "";
+  if (bad === 0) return `No run that was not ok in the last ${total} log lines${older}`;
+  return `${bad} of the last ${total} runs logged ${bad === 1 ? "was" : "were"} not ok${older}`;
 }
 
 export function runView(data: RunStatusData): {
   lock: TextTone;
   queue: TextTone;
+  /** The newest runs, newest first. */
   logLines: TextTone[];
+  /** Every run received that was not ok, newest first. */
+  notOkLines: TextTone[];
+  /** Null when the log could not be read: nothing was counted. */
+  logSummary: string | null;
   logNote: string | null;
 } {
+  const newest = data.log.ok ? [...data.log.data.entries].reverse() : [];
+  const bad = newest.filter(notOk);
   return {
     lock: lockView(data.lock),
     queue: queueView(data.queue),
-    logLines: data.log.ok ? [...data.log.data.entries].reverse().map(logLine) : [],
+    logLines: newest.slice(0, LATEST_RUNS).map(logLine),
+    notOkLines: bad.map(logLine),
+    logSummary: data.log.ok ? logSummary(newest.length, bad.length, data.log.data.partial) : null,
     logNote: data.log.ok ? null : `Log unavailable: ${data.log.error.message}`,
   };
 }

@@ -81,7 +81,7 @@ A **Fleet** screen (sidebar item plus screen) with six sections and a Settings s
 | Readiness: per-check status, pending vs ready, fail-closed wording | `meute readiness validate` JSON | 60 s |
 | Roadmap: what Meute is delivering item by item, what waits for you, and the controls (see [Roadmap](#roadmap-controls-off-by-default)) | `meute roadmap status --json` | 10 s |
 | Results: per tier-3 ticket, the stage, the review verdict, the reviewed commit, the branch, the draft PR and the checks snapshot (see [Results](#results-read-only)) | `meute results --json --limit 200` | 30 s |
-| Health & run: healthy/unhealthy, lock holder, recent log lines, queue size | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json` | 60 s / 10 s |
+| Health & run: healthy/unhealthy, lock holder, recent log lines, queue size. The last 100 log lines are read: "Latest" shows the newest 20, "Not ok" every one of the 100 whose status is not `ok` (skipped runs and a missing or unknown status included), with the stage where Meute gives one. A line above them says how many runs were looked at, and when older ones are not shown | `meute health`; files `state/lock-info`, `state/log`, `state/plan-queue.json` | 60 s / 10 s |
 
 The last chip, **Settings**, embeds the same form and settings store as Settings > Plugins > Meute Fleet. Saving in either updates the same configuration. The action opt-ins default to off. The Command Center item **Meute Fleet: open settings** opens the plugin settings page, verified on Paseo 0.22.1.
 
