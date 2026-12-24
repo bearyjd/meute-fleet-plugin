@@ -665,6 +665,11 @@ MUTANTS = [
     ("inbox: absolute path in a location shown", "server/parsers.ts", "redactLocation(clean(item.location, 300))", "clean(item.location, 300)"),
     ("inbox: text after an absolute path shown", "server/parsers.ts", "<path>${line}`", "<path>${line}${rest.split(\" \")[1] ?? \"\"}`"),
     ("inbox: any address shown as a pull request", "client/inbox.tsx", "isGithubPullUrl(finding.pr) ?", "finding.pr ?"),
+    ("finding nav: decision hold never released", "client/decide.tsx", "    onPending?.(unanswered(result)); //", "    //"),
+    ("finding nav: promotion hold never released", "client/promote.tsx", "    onPending?.(unanswered(result)); //", "    //"),
+    ("finding nav: Cancel drops a sent decision", "client/decide.tsx", "const close = () => { if (busy.current) return; ", "const close = () => { "),
+    ("finding nav: Cancel drops a sent promotion", "client/promote.tsx", "if (!busy.current) setStep({ at: \"closed\" });", "setStep({ at: \"closed\" });"),
+    ("inbox: web address in a location redacted", "server/parsers.ts", "https?:\\/\\/(?=[^\\s/])|", ""),
 ]
 
 

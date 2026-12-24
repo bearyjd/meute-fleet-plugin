@@ -174,6 +174,47 @@ describe("Previous and Next on the finding screen", () => {
     expectOn(LAST, "3 of 3", ["Previous"]);
   });
 
+  describe.each([
+    ["decision", ["Dismiss…", "other", "Review"], "Confirm dismiss"], ["promotion", ["Promote to ticket…"], "Confirm promote"],
+  ])("two events before one render, for a %s", (_name, steps, confirm) => {
+    const handler = (label: string) =>
+      nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label)!.props["onPress"] as () => void;
+    const ready = async () => { await open(SECOND); for (const label of steps) await press(label); };
+
+    it("Cancel right after Confirm does not cancel what was sent, and the buttons come back with the answer", async () => {
+      await ready();
+      const [send, cancel] = [handler(confirm), handler("Cancel")];
+      await act(async () => { send(); cancel(); });
+      expect([h.sent.length, moves(), texts().includes(WAIT)]).toEqual([1, [], true]);
+      expect(labels()).not.toContain(steps[0]); // still sending, not back to where a new one can be started
+      await reply("recorded");
+      expect(moves()).toEqual(["Previous", "Next"]);
+    });
+
+    it("an answer that comes before the sending state was shown does not hold the buttons", async () => {
+      await ready();
+      const send = handler(confirm);
+      await act(async () => {
+        send();
+        h.sent.at(-1)!.resolve({ ok: true, observedAt: "", data: { outcome: "stale", replayed: false, unpicked: false, message: "answer stale" } });
+      });
+      expect(texts()).toContain("answer stale");
+      expect(moves()).toEqual(["Previous", "Next"]);
+    });
+
+    it("Close and reload right after Try again does not drop the second request", async () => {
+      await ready();
+      await press(confirm);
+      await reply("retry");
+      const [again, closeIt] = [handler("Try again"), handler("Close and reload")];
+      await act(async () => { again(); closeIt(); });
+      expect([h.sent.length, moves()]).toEqual([2, []]);
+      await reply("recorded");
+      expect(texts()).toContain("answer recorded");
+      expect(moves()).toEqual(["Previous", "Next"]);
+    });
+  });
+
   it.each([["decision", sendDismiss], ["promotion", sendPromote]])("wait after an indeterminate %s until it is closed", async (_name, send) => {
     await open(SECOND);
     await send();

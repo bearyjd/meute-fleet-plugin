@@ -27,7 +27,7 @@ file was reconstructed from `git log` and the merged pull requests only.
   any case, together with the other filters. "Clear filters" empties it too. It does not search the report text, and what is typed
   stays on this client, in memory. Tested in tests only, not in a real Paseo.
 - An inbox row shows where the finding is in the code, its verdict and its pull request, each only when there is one. An
-  absolute path in a location is replaced by `<path>` before it leaves the daemon. The pull request is plain text, shown only
+  absolute path in a location is replaced by `<path>` before it leaves the daemon; relative paths and web addresses are kept. The pull request is plain text, shown only
   when it is exactly a github.com pull request address. Tested in tests only, not in a real Paseo.
 
 ### Changed

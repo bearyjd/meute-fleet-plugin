@@ -44,6 +44,8 @@ interface Props {
   onPending?(pending: boolean): void;
 }
 
+const unanswered = (result: DecisionResult) => result.outcome === "retry" || result.outcome === "indeterminate";
+
 export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Props) {
   const list = useRpc(listFindingsRpc);
   const send = useRpc(decideRpc);
@@ -55,7 +57,7 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
   const [step, setStep] = useState<Step>({ at: "closed" });
   const busy = useRef(false);
   const pending = step.at === "sending"
-    || (step.at === "answered" && (step.result.outcome === "retry" || step.result.outcome === "indeterminate"));
+    || (step.at === "answered" && unanswered(step.result));
   useEffect(() => { onPending?.(pending); }, [pending, onPending]);
 
   const finding = state.data?.findings.find((entry) => entry.id === id);
@@ -66,8 +68,8 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
   // The list is current only once this session's own call has answered. A request already made stays
   // on screen whatever happens to the list: its outcome and "Try again" must not disappear.
   const current = !loading && !state.resumed && !state.error;
-  const close = () => { setStep({ at: "closed" }); setDraft(EMPTY); };
-  const reload = () => { close(); refresh(); onDecided(); };
+  const close = () => { if (busy.current) return; setStep({ at: "closed" }); setDraft(EMPTY); };
+  const reload = () => { if (busy.current) return; close(); refresh(); onDecided(); };
 
   const submit = async (request: DecisionRequest) => {
     if (busy.current) return; // a double press must not send twice
@@ -82,6 +84,7 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
       result = { outcome: "retry", replayed: false, message: `${describeThrown(error).message}. It may or may not have been recorded.` };
     }
     busy.current = false;
+    onPending?.(unanswered(result)); // here too: the effect does not run when "sending" was never rendered
     setStep({ at: "answered", request, result });
     if (result.outcome === "recorded") { refresh(); onDecided(); }
   };

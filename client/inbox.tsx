@@ -116,7 +116,7 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
       <View style={{ paddingHorizontal: compact ? 12 : 20 }}>
         <FreshnessBanner theme={theme} state={state} now={now} baseMs={INBOX_POLL_MS} onFixed={refresh} />
         <TextInput
-          accessibilityLabel="Search findings" placeholder="Search title, file, repo or report" placeholderTextColor={theme.colors.foregroundMuted}
+          accessibilityLabel="Search findings" placeholder="Search title, location, id or repo" placeholderTextColor={theme.colors.foregroundMuted}
           autoCapitalize="none" autoCorrect={false} maxLength={MAX_SEARCH_CHARS} value={filters.text}
           onChangeText={(text) => onFilters({ ...filters, text })}
           style={{ color: theme.colors.foreground, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}
