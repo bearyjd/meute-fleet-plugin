@@ -4,7 +4,7 @@ import { createElement, type ReactNode } from "react";
 import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ answers: {} as Record<string, unknown>, calls: [] as string[] }));
+const h = vi.hoisted(() => ({ answers: {} as Record<string, unknown>, calls: [] as string[], open: 0, most: 0 }));
 vi.mock("react-native", () => {
   const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
   return {
@@ -21,7 +21,12 @@ vi.mock("@getpaseo/plugin/client/ui", () => ({
 vi.mock("@getpaseo/plugin/client", () => ({
   useRpc: (contract: { name: string }) => () => {
     h.calls.push(contract.name);
-    return Promise.resolve(h.answers[contract.name] ?? { ok: false, observedAt: "", error: { code: "disabled", message: "off" } });
+    const answer = Promise.resolve(h.answers[contract.name] ?? { ok: false, observedAt: "", error: { code: "disabled", message: "off" } });
+    h.open += 1;
+    h.most = Math.max(h.most, h.open);
+    const settled = () => { h.open -= 1; };
+    answer.then(settled, settled);
+    return answer;
   },
 }));
 
@@ -34,6 +39,7 @@ const theme = { colors: { statusSuccess: "SUCCESS", statusWarning: "WARNING", st
 const FINDINGS = "fleet.findings.list";
 const ROADMAP = "fleet.roadmap.get";
 const HEALTH = "fleet.health.get";
+const RESULTS = "fleet.results.list";
 const NOTHING = "Nothing is waiting for you";
 const HANGS = new Promise(() => undefined);
 const FAILED = { ok: false, observedAt: "", error: { code: "command_failed", message: "meute failed" } };
@@ -54,6 +60,15 @@ const roadmap = (states: string[], over: object = {}, item: object = {}) => ok({
   ...over,
 });
 const health = (state: string, problems: string[] = []) => ok({ state, problems });
+const ago = (days: number) => new Date(Date.now() - days * 24 * 60 * 60_000).toISOString();
+const results = (rows: object[], over: object = {}) => ok({
+  truncated: false, unreadable: 0,
+  results: rows.map((row, i) => ({
+    key: `sample/t-${i + 1}`, repo: "sample", ticket: `t-${i + 1}`, phase: "done", stage: "done", outcome: null, verdict: null,
+    reviewedHead: null, branch: `meute/t-${i + 1}`, prUrl: null, checks: "none", updated: ago(1), ...row,
+  })),
+  ...over,
+});
 
 let root: Renderer | undefined;
 const nodes = (type: string) => root!.root.findAll((n: TestInstance) => n.type === type);
@@ -61,6 +76,14 @@ const shown = () => nodes("Text").map((n) => ({
   text: [n.props["children"]].flat().join(""), color: (n.props["style"] as { color?: string } | undefined)?.color,
 }));
 const texts = () => shown().map(({ text }) => text);
+/** What one card says: the texts from its title to the next card's. */
+const card = (title: string) => {
+  const all = texts();
+  const from = all.lastIndexOf(title) + 1; // the section chips come first and share a name
+  expect(from, title).toBeGreaterThan(0);
+  const end = all.findIndex((text, i) => i >= from && ["Findings", "Roadmap", "Tickets", "Fleet health"].includes(text));
+  return all.slice(from, end === -1 ? undefined : end);
+};
 const button = (label: string) => nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label);
 const press = async (label: string) => {
   expect(button(label), label).toBeDefined();
@@ -77,7 +100,8 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 11, 24, 9, 0));
   h.calls = [];
-  h.answers = { [FINDINGS]: findings([]), [ROADMAP]: roadmap([]), [HEALTH]: health("healthy") };
+  h.open = h.most = 0;
+  h.answers = { [FINDINGS]: findings([]), [ROADMAP]: roadmap([]), [HEALTH]: health("healthy"), [RESULTS]: results([]) };
 });
 afterEach(async () => {
   if (root) await act(async () => root!.unmount());
@@ -93,6 +117,7 @@ describe("Needs you", () => {
       [FINDINGS]: findings([["new", "CRITICAL"], ["new", "HIGH"], ["new", "LOW"], ["dismissed", "HIGH"], ["seen", "CRITICAL"], ["actioned", "HIGH"]]),
       [ROADMAP]: roadmap(["proposed", "proposed", "proposed", "blocked", "blocked", "merge", "ready", "building", "delivered", "skipped"]),
       [HEALTH]: health("unhealthy", ["timer never fired", "log is old"]),
+      [RESULTS]: results([]),
     };
     await mount();
     expect(shown()).toEqual(expect.arrayContaining([
@@ -107,17 +132,17 @@ describe("Needs you", () => {
     expect(texts().join("\n")).not.toMatch(/incomplete|unavailable/i);
   });
 
-  it("asks only the three sources, findings and roadmap every 30 s and health every 60 s", async () => {
+  it("asks only the four sources, findings, roadmap and results every 30 s and health every 60 s", async () => {
     await mount();
-    const count = () => [FINDINGS, ROADMAP, HEALTH].map((name) => h.calls.filter((call) => call === name).length);
-    expect(count()).toEqual([1, 1, 1]);
+    const count = () => [FINDINGS, ROADMAP, RESULTS, HEALTH].map((name) => h.calls.filter((call) => call === name).length);
+    expect(count()).toEqual([1, 1, 1, 1]);
     await wait(29_000);
-    expect(count()).toEqual([1, 1, 1]);
+    expect(count()).toEqual([1, 1, 1, 1]);
     await wait(2_000);
-    expect(count()).toEqual([2, 2, 1]);
+    expect(count()).toEqual([2, 2, 2, 1]);
     await wait(30_000);
-    expect(count()).toEqual([3, 3, 2]);
-    expect(new Set(h.calls).size).toBe(3);
+    expect(count()).toEqual([3, 3, 3, 2]);
+    expect(new Set(h.calls).size).toBe(4);
   });
 
   it("a failed roadmap call reads unavailable while findings and health still show", async () => {
@@ -125,7 +150,7 @@ describe("Needs you", () => {
     h.answers[FINDINGS] = findings([["new", "LOW"]]);
     await mount();
     expect(texts()).toEqual(expect.arrayContaining(["Roadmap unavailable", "1 new finding, 0 of them CRITICAL or HIGH", "Healthy"]));
-    expect(texts().join("\n")).not.toMatch(/approval|blocked|merge/);
+    expect(card("Roadmap").join("\n")).not.toMatch(/approval|blocked|merge/);
   });
 
   it("failed findings and health read unavailable, never 0 or healthy", async () => {
@@ -159,10 +184,10 @@ describe("Needs you", () => {
   });
 
   it("offers no write action, not even Fix permissions on a refusal that can be fixed", async () => {
-    h.answers[ROADMAP] = { ...FAILED, error: { code: "unsafe_config", message: "Unsafe configuration", fixable: true } };
+    h.answers[ROADMAP] = h.answers[RESULTS] = { ...FAILED, error: { code: "unsafe_config", message: "Unsafe configuration", fixable: true } };
     await mount();
     const buttons = nodes("Pressable").map((n) => String(n.props["accessibilityLabel"]));
-    expect(buttons.slice(buttons.indexOf("Settings") + 1)).toEqual(["Open Inbox", "Open Roadmap", "Open Health & run"]);
+    expect(buttons.slice(buttons.indexOf("Settings") + 1)).toEqual(["Open Inbox", "Open Roadmap", "Open Results", "Open Health & run"]);
   });
 
   describe(NOTHING, () => {
@@ -260,17 +285,19 @@ describe("Needs you", () => {
       }
     });
 
-    it.each<[string, string, unknown, number]>([
-      ["findings fail later", FINDINGS, FAILED, 30_001], ["the roadmap fails later", ROADMAP, FAILED, 30_001],
-      ["findings go quiet", FINDINGS, HANGS, 60_002], ["the roadmap goes quiet", ROADMAP, HANGS, 60_002],
-      ["health fails later", HEALTH, FAILED, 60_001], ["health goes quiet", HEALTH, HANGS, 120_002],
-    ])("goes away when %s", async (_name, source, answer, after) => {
+    // The tickets wait for findings, so when findings go quiet neither is current: 1 + 2 lines.
+    it.each<[string, string, unknown, number, number]>([
+      ["findings fail later", FINDINGS, FAILED, 30_001, 1], ["the roadmap fails later", ROADMAP, FAILED, 30_001, 3],
+      ["findings go quiet", FINDINGS, HANGS, 60_002, 3], ["the roadmap goes quiet", ROADMAP, HANGS, 60_002, 3],
+      ["health fails later", HEALTH, FAILED, 60_001, 0], ["health goes quiet", HEALTH, HANGS, 120_002, 0],
+      ["the tickets fail later", RESULTS, FAILED, 30_001, 2], ["the tickets go quiet", RESULTS, HANGS, 60_002, 2],
+    ])("goes away when %s", async (_name, source, answer, after, old) => {
       await mount();
       expect(texts()).toContain(NOTHING);
       h.answers[source] = answer;
       await wait(after);
       expect(texts()).not.toContain(NOTHING);
-      expect(texts().filter((text) => /^Last answer: .*, not current$/.test(text))).toHaveLength(source === FINDINGS ? 1 : source === ROADMAP ? 3 : 0);
+      expect(texts().filter((text) => /^Last answer: .*, not current$/.test(text))).toHaveLength(old);
     });
   });
 
@@ -295,11 +322,151 @@ describe("Needs you", () => {
     expect(shown().filter(({ color }) => color === "SUCCESS")).toEqual([]);
   });
 
-  it.each([["Open Inbox", "Inbox"], ["Open Roadmap", "Roadmap"], ["Open Health & run", "Health & run"]])("%s opens %s", async (label, section) => {
+  it.each([["Open Inbox", "Inbox"], ["Open Roadmap", "Roadmap"], ["Open Results", "Results"], ["Open Health & run", "Health & run"]])("%s opens %s", async (label, section) => {
     await mount();
     await press(label);
     expect([selected(section), selected("Needs you")]).toEqual([true, false]);
     expect(button(label)).toBeUndefined();
+  });
+
+  describe("Tickets", () => {
+    const PR = "https://github.com/o/sample/pull/7";
+    const NOTE = "From Meute's records of the last 7 days: some may already be merged or closed.";
+    const blocked = (over: object = {}) => ({ outcome: "blocked", ...over });
+    const published = (over: object = {}) => ({ outcome: "published", phase: "published", prUrl: PR, ...over });
+    const CLEAR = ["0 blocked", "0 with a draft pull request to review"];
+
+    it("a recent blocked ticket is counted and holds back the all-clear", async () => {
+      h.answers[RESULTS] = results([blocked()]);
+      await mount();
+      expect(shown()).toContainEqual({ text: "1 blocked", color: "DANGER" });
+      expect(card("Tickets")).toEqual(expect.arrayContaining(["1 blocked", "0 with a draft pull request to review"]));
+      expect(texts()).not.toContain(NOTHING);
+      expect(texts()).not.toContain(NOTE);
+    });
+
+    it("a recent draft pull request is counted, with the merged-or-closed note", async () => {
+      h.answers[RESULTS] = results([published()]);
+      await mount();
+      expect(shown()).toEqual(expect.arrayContaining([
+        { text: "1 with a draft pull request to review", color: "WARNING" }, { text: NOTE, color: "MUTED" },
+      ]));
+      expect(card("Tickets")).toContain("0 blocked");
+      expect(texts()).not.toContain(NOTHING);
+    });
+
+    it("counts neither a published ticket without a pull request nor one that is approved or in flight", async () => {
+      h.answers[RESULTS] = results([published({ prUrl: null }), { outcome: "approved", prUrl: PR }, { prUrl: PR }]);
+      await mount();
+      expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
+      expect(texts()).toContain(NOTHING);
+    });
+
+    it("counts the last 7 days, and a ticket whose time is missing, unreadable or in the future", async () => {
+      for (const [updated, counted] of [[ago(8), false], [ago(7), true], [ago(-1), true], [null, true], ["?", true], ["", true]] as const) {
+        h.answers[RESULTS] = results([published({ updated }), blocked({ updated })]);
+        await mount();
+        const n = counted ? 1 : 0;
+        expect(card("Tickets"), String(updated)).toEqual(expect.arrayContaining([`${n} blocked`, `${n} with a draft pull request to review`]));
+        expect([texts().includes(NOTE), texts().includes(NOTHING)], String(updated)).toEqual([counted, !counted]);
+        await act(async () => root!.unmount());
+      }
+      root = undefined;
+    });
+
+    it("a ticket on the Roadmap card by its pull request is counted only there", async () => {
+      h.answers[ROADMAP] = roadmap(["merge"], {}, { pr_url: PR });
+      h.answers[RESULTS] = results([published()]);
+      await mount();
+      expect(card("Roadmap")).toContain("1 ready for you to merge");
+      expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
+      expect(texts()).not.toContain(NOTE);
+    });
+
+    it.each(["skipped", "delivered"])("a blocked ticket on the branch of a %s roadmap item does not hold back the all-clear", async (state) => {
+      h.answers[ROADMAP] = roadmap([state], {}, { branch: "meute/t-1" });
+      h.answers[RESULTS] = results([blocked()]);
+      await mount();
+      expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
+      expect(texts()).toContain(NOTHING);
+    });
+
+    it.each<[string, string, object, object]>([
+      ["is still being worked on", "review", { branch: "meute/t-1" }, {}],
+      ["has the branch in another repo", "delivered", { branch: "meute/t-1", repo: "other" }, {}],
+      ["has no branch, like the ticket", "delivered", { branch: null }, { branch: null }],
+      ["has an empty branch, like the ticket", "delivered", { branch: "" }, { branch: "" }],
+      ["has another pull request and branch", "delivered", { branch: "meute/x", pr_url: `${PR}0` }, { prUrl: PR }],
+    ])("a ticket is still counted when the roadmap item %s", async (_name, state, item, row) => {
+      h.answers[ROADMAP] = roadmap([state], {}, item);
+      h.answers[RESULTS] = results([blocked(row)]);
+      await mount();
+      expect(card("Tickets")).toContain("1 blocked");
+      expect(texts()).not.toContain(NOTHING);
+    });
+
+    it("a failed call reads unavailable, never 0, and keeps the all-clear away", async () => {
+      h.answers[RESULTS] = FAILED;
+      await mount();
+      expect(shown()).toContainEqual({ text: "Tickets unavailable", color: "MUTED" });
+      expect(card("Tickets").join("\n")).not.toMatch(/blocked|pull request/);
+      expect(texts()).not.toContain(NOTHING);
+    });
+
+    it.each<[string, object, string]>([
+      ["a ticket could not be read", { unreadable: 2 }, "2 ticket(s) could not be read: this count may be incomplete."],
+      ["Meute lists only the newest", { truncated: true }, "More tickets exist than Meute lists here: this count may be incomplete."],
+    ])("keeps the all-clear away, and says why, when %s", async (_name, over, text) => {
+      h.answers[RESULTS] = results([], over);
+      await mount();
+      expect(texts()).not.toContain(NOTHING);
+      expect(shown()).toContainEqual({ text, color: "WARNING" });
+    });
+
+    it("an answer that is no longer current says so and takes the all-clear away", async () => {
+      await mount();
+      expect(texts()).toContain(NOTHING);
+      h.answers[RESULTS] = FAILED;
+      await wait(30_001);
+      expect(card("Tickets")).toEqual(expect.arrayContaining(["Tickets unavailable", ...CLEAR.map((text) => `Last answer: ${text}, not current`)]));
+      expect(texts()).not.toContain(NOTHING);
+    });
+
+    const held = () => {
+      let settle!: { resolve(answer: unknown): void; reject(error: Error): void };
+      const promise = new Promise((resolve, reject) => { settle = { resolve, reject }; });
+      return { promise, ...settle };
+    };
+    const calls = (name: string) => h.calls.filter((call) => call === name).length;
+
+    it.each<[string, (call: ReturnType<typeof held>) => void]>([
+      ["succeeds", (call) => call.resolve(findings([]))],
+      ["answers with an error", (call) => call.resolve(FAILED)],
+      ["is rejected", (call) => call.reject(new Error("Daemon client closed"))],
+    ])("asks for the tickets only once the findings call in flight %s", async (_name, settle) => {
+      const call = held();
+      h.answers[FINDINGS] = call.promise;
+      await mount();
+      await wait(5_000);
+      expect([calls(FINDINGS), calls(ROADMAP), calls(HEALTH), calls(RESULTS)]).toEqual([1, 1, 1, 0]);
+      expect(card("Tickets")).toContain("Loading…");
+      await act(async () => settle(call));
+      expect(calls(RESULTS)).toBe(1);
+      expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
+    });
+
+    it("never has more than 3 calls in flight, also when the tickets answer slowly", async () => {
+      const slow = [held(), held(), held(), held()];
+      [h.answers[FINDINGS], h.answers[ROADMAP], h.answers[HEALTH], h.answers[RESULTS]] = slow.map(({ promise }) => promise);
+      await mount();
+      expect(h.most).toBe(3);
+      await act(async () => slow[0]!.resolve(findings([])));
+      expect([calls(RESULTS), h.most]).toEqual([1, 3]);
+      await wait(31_000); // the next findings call is due, and the tickets have not answered yet
+      expect([calls(FINDINGS), h.most]).toEqual([1, 3]);
+      await act(async () => slow[3]!.resolve(results([])));
+      expect([calls(FINDINGS), h.most]).toEqual([2, 3]);
+    });
   });
 
   it("Open Inbox leaves the inbox filters as they were", async () => {

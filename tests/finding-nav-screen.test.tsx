@@ -31,8 +31,8 @@ vi.mock("@getpaseo/plugin/client", () => ({
       if (found) return ok({ ...found, excerpt: `body of ${found.id}`, truncated: false });
       return Promise.resolve({ ok: false, observedAt: "", error: { code: "not_found", message: "No such finding" } });
     }
-    // "Needs you", which the screen opens on, reads these two; they are not something the operator sent.
-    if (contract.name === "fleet.roadmap.get" || contract.name === "fleet.health.get") return new Promise(() => undefined);
+    // "Needs you", which the screen opens on, reads these three; they are not something the operator sent.
+    if (["fleet.roadmap.get", "fleet.health.get", "fleet.results.list"].includes(contract.name)) return new Promise(() => undefined);
     return new Promise((resolve, reject) => h.sent.push({ input, resolve, reject }));
   },
 }));

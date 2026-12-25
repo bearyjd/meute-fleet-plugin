@@ -1,13 +1,17 @@
 // What the "Needs you" section says: pure, no React. Each source is judged on its own answer, and an
 // answer that is missing or not current is never read as "nothing is waiting".
-import type { FindingsData, HealthData } from "../shared/contracts";
+import type { FindingsData, HealthData, ResultRow, ResultsData } from "../shared/contracts";
 import type { RoadmapData, RoadmapItem } from "../shared/roadmap";
 import { findingStatus, freshness, healthDisplay, severityRank, type PollState, type TextTone, type Tone } from "./viewmodel";
 
-export const LIST_POLL_MS = 30_000; // findings and roadmap
+export const LIST_POLL_MS = 30_000; // findings, roadmap and results
 export const HEALTH_POLL_MS = 60_000; // meute health calls systemctl
 /** After this long a failed plan is history, which the Roadmap section still shows. */
 const FAILED_PLAN_MS = 7 * 24 * 60 * 60_000;
+/** Meute keeps finished tickets, and does not say here whether a pull request was merged: older ones are not counted. */
+const TICKET_MS = 7 * 24 * 60 * 60_000;
+/** A ticket of such an item is on the Roadmap card already, or was settled there by a person. */
+const COVERED: ReadonlySet<RoadmapItem["state"]> = new Set(["merge", "blocked", "skipped", "delivered"]);
 /** Approved, and for Meute to work on: a stopped roadmap leaves an item in the step it was at. */
 const APPROVED: ReadonlySet<RoadmapItem["state"]> = new Set(["ready", "building", "review", "resolve", "review-2", "publish"]);
 
@@ -19,10 +23,11 @@ export interface Source<D> {
 }
 
 export interface OverviewView {
-  /** All three answers are current and complete, nothing waits for the operator, and the fleet is healthy. */
+  /** All four answers are current and complete, nothing waits for the operator, and the fleet is healthy. */
   readonly nothingWaiting: boolean;
   readonly findings: TextTone[];
   readonly roadmap: TextTone[];
+  readonly tickets: TextTone[];
   readonly health: TextTone[];
 }
 
@@ -61,10 +66,20 @@ function roadmapNeeds(plan: RoadmapData, now: number): string[] {
   ];
 }
 
-export function overviewView(findings: Source<FindingsData>, roadmap: Source<RoadmapData>, health: Source<HealthData>): OverviewView {
+/** The tickets of the last 7 days (or of an unknown or future time) that the roadmap does not cover already. */
+function openTickets(rows: readonly ResultRow[], items: readonly RoadmapItem[], now: number): ResultRow[] {
+  const covered = items.filter((item) => COVERED.has(item.state));
+  return rows.filter((row) => !(now - Date.parse(row.updated ?? "") > TICKET_MS) && !covered.some((item) =>
+    (item.pr_url && item.pr_url === row.prUrl) || (item.branch && item.branch === row.branch && item.repo === row.repo)));
+}
+
+export function overviewView(
+  findings: Source<FindingsData>, roadmap: Source<RoadmapData>, health: Source<HealthData>, results: Source<ResultsData>,
+): OverviewView {
   const list = findings.state.data;
   const plan = roadmap.state.data;
   const fleet = health.state.data;
+  const tickets = results.state.data;
   const listStale = isStale(findings, LIST_POLL_MS);
   const planStale = isStale(roadmap, LIST_POLL_MS);
 
@@ -76,10 +91,15 @@ export function overviewView(findings: Source<FindingsData>, roadmap: Source<Roa
   const needs = plan === undefined ? [] : roadmapNeeds(plan, roadmap.now);
   const healthStale = isStale(health, HEALTH_POLL_MS);
   const display = fleet && healthDisplay(fleet, healthStale);
+  const ticketsStale = isStale(results, LIST_POLL_MS);
+  const open = openTickets(tickets?.results ?? [], plan?.items ?? [], results.now);
+  const stuck = open.filter((row) => row.outcome === "blocked").length;
+  const drafts = open.filter((row) => row.outcome === "published" && row.prUrl).length;
 
   return {
     nothingWaiting: list !== undefined && !listStale && list.skipped === 0 && fresh.length === 0
       && plan !== undefined && !planStale && proposed + blocked + merge === 0 && needs.length === 0
+      && tickets !== undefined && !ticketsStale && tickets.unreadable === 0 && !tickets.truncated && stuck + drafts === 0
       && fleet?.state === "healthy" && !healthStale,
     findings: [...status(findings, "Findings unavailable"), ...(list === undefined ? [] : [
       line(`${fresh.length} new finding${fresh.length === 1 ? "" : "s"}, ${severe} of them CRITICAL or HIGH`,
@@ -92,6 +112,16 @@ export function overviewView(findings: Source<FindingsData>, roadmap: Source<Roa
       planLine(blocked, "blocked", "danger"),
       planLine(merge, "ready for you to merge", "success"),
       ...needs.map((text) => line(text, "warning", planStale)),
+    ])],
+    tickets: [...status(results, "Tickets unavailable"), ...(tickets === undefined ? [] : [
+      line(`${stuck} blocked`, stuck > 0 ? "danger" : "muted", ticketsStale),
+      line(`${drafts} with a draft pull request to review`, drafts > 0 ? "warning" : "muted", ticketsStale),
+      ...(drafts > 0
+        ? [{ text: "From Meute's records of the last 7 days: some may already be merged or closed.", tone: "muted" as const }] : []),
+      ...(tickets.unreadable > 0
+        ? [{ text: `${tickets.unreadable} ticket(s) could not be read: this count may be incomplete.`, tone: "warning" as const }] : []),
+      ...(tickets.truncated
+        ? [{ text: "More tickets exist than Meute lists here: this count may be incomplete.", tone: "warning" as const }] : []),
     ])],
     health: [...status(health, "Health unavailable: treat as unhealthy"), ...(display === undefined ? [] : [
       { text: display.headline, tone: display.tone },
