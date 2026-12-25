@@ -6,7 +6,8 @@ import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useRef, useState, type ReactNode } from "react";
 import { Text, TextInput, View } from "react-native";
 import { roadmapActRpc, roadmapRpc } from "../shared/contracts";
-import { isSpec, isTitle, NO_STEP, SPEC_MAX, textProblem, TITLE_MAX, type RoadmapAction, type RoadmapData, type RoadmapItem } from "../shared/roadmap";
+import { isItemList, isSpec, isTitle, NO_STEP, SPEC_MAX, textProblem, TITLE_MAX, type RoadmapAction, type RoadmapData, type RoadmapItem } from "../shared/roadmap";
+import { sanitizeText } from "../shared/validate";
 import { ActionButton, Badge, Card, Chip, FreshnessBanner } from "./common";
 import { usePolled } from "./use-polled";
 import { describeThrown, freshness, type Tone } from "./viewmodel";
@@ -195,19 +196,31 @@ function Item({ theme, item, live, act }: { theme: PluginTheme; item: RoadmapIte
   );
 }
 
+const waitSentence = (ids: string[]) =>
+  `Meute starts this item after ${ids.length > 1 ? `${ids.slice(0, -1).join(", ")} and ${ids.at(-1)} are` : `${ids[0]} is`} merged.`;
+
 function AddWork({ theme, data, live, act }: { theme: PluginTheme; data: RoadmapData; live: boolean; act: Act }) {
   const [repo, setRepo] = useState<string | null>(null);
   const [title, setTitle] = useState("");
   const [spec, setSpec] = useState("");
+  const [picked, setPicked] = useState<readonly string[]>([]);
+  const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   const input = { color: theme.colors.foreground, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 8, padding: 10 };
+  const offered = data.items.filter((item) => item.repo === repo && item.state !== "delivered" && item.state !== "skipped");
+  // Read from the current list: list order, and an item that is no longer offered is not sent.
+  const waits = offered.map((item) => item.id).filter((id) => picked.includes(id));
+  const after = waits.join(",");
+  const tooMany = waits.length > 0 && !isItemList(after);
   const add = async () => {
     if (repo === null) return;
-    if (await act({ action: "add", repo, title: title.trim(), spec: spec.trim() })) { setTitle(""); setSpec(""); }
+    const sent = await act({ action: "add", repo, title: title.trim(), spec: spec.trim(), ...(waits.length > 0 ? { after } : {}) });
+    if (sent) { setTitle(""); setSpec(""); setPicked([]); }
   };
   return (
     <Card theme={theme} title="Add work">
       <View style={ROW}>
-        {data.repos.map((name) => <Chip key={name} theme={theme} label={name} selected={repo === name} onPress={() => setRepo(name)} />)}
+        {data.repos.map((name) => <Chip key={name} theme={theme} label={name} selected={repo === name}
+          onPress={() => { setRepo(name); if (name !== repo) setPicked([]); }} />)}
       </View>
       {repo !== null ? (
         <>
@@ -224,7 +237,20 @@ function AddWork({ theme, data, live, act }: { theme: PluginTheme; data: Roadmap
             value={spec} maxLength={SPEC_MAX} multiline onChangeText={setSpec} style={{ ...input, minHeight: 80 }} />
           {[textProblem("title", title), textProblem("details", spec)].map((problem) => problem
             ? <Text key={problem} accessibilityLiveRegion="polite" style={{ color: theme.colors.statusWarning }}>{problem}</Text> : null)}
-          {live && isTitle(title.trim()) && isSpec(spec.trim()) ? <ActionButton theme={theme} label="Add item" onPress={() => void add()} /> : null}
+          {offered.length > 0 ? (
+            <>
+              <Text style={muted}>Wait for (optional)</Text>
+              <View style={ROW}>
+                {offered.map(({ id, title: name }) => (
+                  <Chip key={id} theme={theme} label={`${id} · ${sanitizeText(name, 40)}`} selected={waits.includes(id)}
+                    onPress={() => setPicked((ids) => ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id])} />
+                ))}
+              </View>
+            </>
+          ) : null}
+          {tooMany ? <Text accessibilityLiveRegion="polite" style={{ color: theme.colors.statusWarning }}>Too many items to wait for.</Text>
+            : waits.length > 0 ? <Text accessibilityLiveRegion="polite" style={muted}>{waitSentence(waits)}</Text> : null}
+          {live && !tooMany && isTitle(title.trim()) && isSpec(spec.trim()) ? <ActionButton theme={theme} label="Add item" onPress={() => void add()} /> : null}
         </>
       ) : null}
     </Card>
