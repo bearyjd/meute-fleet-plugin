@@ -13,6 +13,7 @@ import { Results } from "./results";
 import { Roadmap } from "./roadmap";
 import { HealthAndRun } from "./run";
 import { FleetSettings } from "./settings-screen";
+import { newTurns } from "./turns";
 import { DEFAULT_INBOX_FILTERS } from "./viewmodel";
 
 type Section = "overview" | "roadmap" | "inbox" | "finding" | "repos" | "readiness" | "results" | "run" | "settings";
@@ -37,6 +38,8 @@ export function FleetScreen(props: PluginScreenProps) {
   const [order, setOrder] = useState<readonly string[]>([]);
   // Held here, not in Inbox: Inbox unmounts while a finding is open.
   const [filters, setFilters] = useState(DEFAULT_INBOX_FILTERS);
+  // Held here, not in Overview: it unmounts when another section is chosen, while its calls may still be open.
+  const [turns] = useState(newTurns);
   // Tells an open finding that a chip leaves it, before that is rendered: a Confirm pressed after it must send nothing.
   const leaving = useRef<(() => void) | null>(null);
   const goTo = (next: Section) => {
@@ -64,7 +67,7 @@ export function FleetScreen(props: PluginScreenProps) {
         </View>
       </View>
       <View style={{ flex: 1 }}>
-        {section === "overview" ? <Overview theme={theme} compact={compact} onOpen={setSection} /> : null}
+        {section === "overview" ? <Overview theme={theme} compact={compact} turns={turns} onOpen={setSection} /> : null}
         {section === "inbox" ? (
           <Inbox theme={theme} compact={compact} filters={filters} onFilters={setFilters}
             onSelect={(id, shown) => { setSelected(id); setOrder(shown); setSection("finding"); }} />

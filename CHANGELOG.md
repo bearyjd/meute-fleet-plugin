@@ -15,7 +15,12 @@ file was reconstructed from `git log` and the merged pull requests only.
   are new and how many of those are CRITICAL or HIGH, how many roadmap items need your approval, are blocked or are ready to merge, and
   the health headline with its problems, each with a button to its section. It also names what
   else on the roadmap needs you: approved items while it is stopped, set-up problems, no driver installed, a recently failed plan, merged work not pulled. A source that failed reads
-  "unavailable", never 0, and "Nothing is waiting for you" needs a current, complete answer from all three sources and a healthy fleet. Tested in tests only, not in a real Paseo.
+  "unavailable", never 0, and "Nothing is waiting for you" needs a current, complete answer from every source and a healthy fleet. Tested in tests only, not in a real Paseo.
+- A **Tickets** card in Needs you: how many tier-3 tickets of the last 7 days are blocked and how many have a draft pull request to
+  review, with "Open Results". Either holds back "Nothing is waiting for you", and so does a failed or incomplete answer, as from a Meute
+  without `meute results`. A ticket the Roadmap card already counts, or whose roadmap item was skipped or delivered, is left out. Meute does not say here
+  whether a pull request was merged, so a merged one can be counted for up to 7 days. One more `meute results` runs every 30 seconds
+  while the section is open, never together with its findings call. Tested in tests only, not in a real Paseo.
 - A **Roadmap** section: what `meute roadmap` is delivering, what waits for you, and, behind the new setting "Allow roadmap
   controls" (`allowRoadmap`, off by default), buttons to have new features researched, to approve, add, retry or skip items and to start, pause or stop the
   work. Each is one allowlisted `meute roadmap` command. Needs a Meute with `meute roadmap`. Not run in a real Paseo.
@@ -50,6 +55,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 - A Command Center item "Meute Fleet: open" that opens the Fleet screen. Choosing it while Fleet is on top stacks a second Fleet screen; the covered one stops
   polling only while the plugin's sidebar item is mounted, so not with a phone's drawer closed. Checked in a browser on Paseo 0.22.1, where
   the New workspace page lists neither this item nor "open settings".
+- "Wait for (optional)" in the Roadmap's "Add work" form: choose which items of the same repo must be merged before Meute starts the
+  new one. Delivered and skipped items are not offered. Tested in tests only, not in a real Paseo.
 - The finding screen shows the finding's state, location, report age, verdict and pull request above the actions, each only when there
   is one, and with every action setting off too: before, a finding that was already dismissed did not say so by default. The location and the pull request can be
   copied and are not links. They are read again on Reload and after a recorded decision or promotion, and dimmed when they may not be
