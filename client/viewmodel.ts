@@ -61,18 +61,24 @@ export function sortFindings(findings: readonly Finding[]): Finding[] {
 }
 
 /**
- * The last real YYYY-MM-DD date in a report's file name, or null. A naming habit of Meute, not a documented field, that
- * puts the date at the end: an earlier one may be part of the task's name. The repo part is never read: it may hold one too.
+ * The last real YYYY-MM-DD date in a report's file name with what is before it, or null. A naming habit of Meute, not a
+ * documented field, that puts the date at the end: an earlier one may be part of the task's name. The repo part is never
+ * read: it may hold one too.
  */
-export function reportDate(report: string): string | null {
+function lastDate(report: string): { date: string; before: string } | null {
   const name = report.slice(report.lastIndexOf("/") + 1);
-  let last: string | null = null;
-  for (const [, date, year, month, day] of name.matchAll(/(?:^|\D)((\d{4})-(\d{2})-(\d{2}))(?!\d)/g)) {
+  let last: { date: string; before: string } | null = null;
+  for (const match of name.matchAll(/(?:^|\D)((\d{4})-(\d{2})-(\d{2}))(?!\d)/g)) {
+    const [whole, date, year, month, day] = match;
     // This turns 02-31 into 03-03, so only a real date comes back unchanged. Date.UTC would also read the year 0099 as 1999.
     const time = new Date(0).setUTCFullYear(Number(year), Number(month) - 1, Number(day));
-    if (date !== undefined && new Date(time).toISOString().slice(0, 10) === date) last = date;
+    if (date !== undefined && new Date(time).toISOString().slice(0, 10) === date) last = { date, before: name.slice(0, match.index + whole.length - date.length) };
   }
   return last;
+}
+
+export function reportDate(report: string): string | null {
+  return lastDate(report)?.date ?? null;
 }
 
 /** The age of the report, not of the problem: Meute may have reported the same problem earlier. */
@@ -93,6 +99,44 @@ export function sortOldestFirst(findings: readonly Finding[]): Finding[] {
     .map((finding) => ({ finding, date: reportDate(finding.report) ?? "undated" })) // a letter sorts after every digit
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0))
     .map(({ finding }) => finding);
+}
+
+const AUDIT_COUNTS = ["waiting", "promoted", "resolved", "dismissed", "gone"] as const;
+type AuditCount = (typeof AUDIT_COUNTS)[number];
+export type AuditTotal = Readonly<Record<AuditCount | "total", number>> & { readonly audit: string };
+
+/** The part of the report's file name before its date, by the same naming habit as reportDate. */
+function auditName(report: string): string {
+  return lastDate(report)?.before.replace(/[-_.]$/, "") || "other reports";
+}
+
+function auditCount(finding: Finding): AuditCount {
+  const { group } = findingStatus(finding);
+  if (group === "new" || group === "open") return "waiting";
+  if (group === "dismissed") return "dismissed";
+  if (finding.state === "actioned") return "promoted";
+  return finding.state === "resolved" ? "resolved" : "gone";
+}
+
+/** Each finding counted once, by audit over all repos given: the most waiting first, then by name. */
+export function auditTotals(findings: readonly Finding[]): AuditTotal[] {
+  const totals = new Map<string, Record<AuditCount | "total", number>>();
+  for (const finding of findings) {
+    const audit = auditName(finding.report);
+    const counts = totals.get(audit) ?? { total: 0, waiting: 0, promoted: 0, resolved: 0, dismissed: 0, gone: 0 };
+    counts.total += 1;
+    counts[auditCount(finding)] += 1;
+    totals.set(audit, counts);
+  }
+  return [...totals]
+    .map(([audit, counts]) => ({ audit, ...counts }))
+    .sort((a, b) => b.waiting - a.waiting || (a.audit < b.audit ? -1 : a.audit > b.audit ? 1 : 0));
+}
+
+/** Counts only: a share of so few findings would look more certain than it is. */
+export function auditTotalLine(entry: AuditTotal): string {
+  const counts = AUDIT_COUNTS.filter((name) => name === "waiting" || entry[name] > 0).map((name) => `${entry[name]} ${name}`);
+  return `${entry.audit}: ${[`${entry.total} ${entry.total === 1 ? "finding" : "findings"}`, ...counts].join(", ")}`;
 }
 
 /** Lowercasing depends on the neighbours for one letter: a final Σ becomes ς, not σ. Uppercasing would merge i and ı. */

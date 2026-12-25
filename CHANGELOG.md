@@ -61,6 +61,10 @@ file was reconstructed from `git log` and the merged pull requests only.
   is one, and with every action setting off too: before, a finding that was already dismissed did not say so by default. The location and the pull request can be
   copied and are not links. They are read again on Reload and after a recorded decision or promotion, and dimmed when they may not be
   current. The screen makes one more findings request for this. Tested in tests only, not in a real Paseo.
+- "Show totals by audit" in the inbox: for each audit, how many findings wait, were promoted, resolved or dismissed, or are gone, the
+  audit with the most waiting first. The totals follow the repo picker and ignore the other filters. The audit is read from the report's
+  file name, the part before its date; a report without one is under "other reports". Counts only, and a problem is counted once per
+  report that has it. Tested in tests only, not in a real Paseo.
 
 ### Changed
 

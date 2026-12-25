@@ -84,4 +84,8 @@ Worth tracking once it runs on a real fleet:
 - the share promoted against the share dismissed, by task (Meute records the dismissal reason)
 - how long a stopped fleet goes unnoticed
 
+The counts behind the second can now be read in the app: "Show totals by audit" in the inbox says for each audit how many
+findings were promoted and dismissed, and how many still wait. It gives counts, not shares. The dismissal reasons cannot
+be read there, nor how long a finding waited or how long a stopped fleet went unnoticed.
+
 If findings still pile up, a better view was not the fix: produce fewer findings, or add decisions to the plugin.

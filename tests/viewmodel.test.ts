@@ -1,10 +1,14 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  filterFindings, findingStateGroup, findingStatus, healthView, INITIAL_POLL, nextDelayMs, readinessView,
+  auditTotalLine, auditTotals, filterFindings, findingStateGroup, findingStatus, healthView, INITIAL_POLL, nextDelayMs, readinessView,
   reducePoll, reportAge, reportDate, repoOptions, runView, severityRank, sortFindings, sortOldestFirst, STALE_DROP_MS,
   staleLabel, unavailableView, type Filters,
 } from "../client/viewmodel";
+import { parseFindings } from "../server/parsers";
 import { RunStatusDataSchema, type Finding, type ReadinessData, type RunStatusData } from "../shared/contracts";
+import { FIXTURES } from "./helpers";
 
 const f = (over: Partial<Finding>): Finding => ({
   id: "r/a#1", report: "r/a", n: 1, repo: "r", severity: "LOW", title: "t", location: "", state: "new",
@@ -78,6 +82,59 @@ describe("findings view model", () => {
       "a/x-2026-02-31#1", "a-2020-01-01/notes#1",
     ]);
     expect(reports).toEqual(before);
+  });
+
+  describe("totals by audit", () => {
+    const lines = (findings: Finding[]) => auditTotals(findings).map(auditTotalLine);
+    const audit = (over: Partial<Finding>) => f({ report: "r/audit-2026-11-20", ...over });
+
+    it("counts the captured fixture as one audit over both repos", () => {
+      const captured = parseFindings(readFileSync(join(FIXTURES, "captured/findings-all.json"), "utf8"), "");
+      expect(captured.ok).toBe(true);
+      expect(lines(captured.ok ? captured.data.findings : [])).toEqual(["audit: 4 findings, 3 waiting, 1 dismissed"]);
+    });
+
+    it("counts each finding once, so the counts of a line add up to its total", () => {
+      const mixed = ["new", "read", "claimed", "mystery", "actioned", "actioned", "resolved", "dismissed", "gone", "superseded", "closed"]
+        .flatMap((state) => ["audit-2026-11-20", "deps-2026-11-20"].map((name) => f({ report: `r/${name}`, state })));
+      mixed.push(audit({ inherited: "dismissed" }), audit({ verdict: "gone" }), audit({ verdict: "changed" }));
+      expect(lines(mixed)).toEqual([
+        "audit: 14 findings, 5 waiting, 2 promoted, 1 resolved, 2 dismissed, 4 gone",
+        "deps: 11 findings, 4 waiting, 2 promoted, 1 resolved, 1 dismissed, 3 gone",
+      ]);
+      for (const line of lines(mixed)) {
+        const [total, ...counts] = [...line.matchAll(/\d+/g)].map(Number);
+        expect(counts.reduce((sum, count) => sum + count, 0)).toBe(total);
+      }
+      expect(auditTotals(mixed).reduce((sum, entry) => sum + entry.total, 0)).toBe(mixed.length);
+    });
+
+    it.each<[string, Partial<Finding>, string]>([
+      ["a new finding dismissed in an earlier report", { inherited: "dismissed" }, "0 waiting, 1 dismissed"],
+      ["a new finding that was superseded", { verdict: "superseded" }, "0 waiting, 1 gone"],
+      ["an unknown state", { state: "mystery" }, "1 waiting"],
+    ])("counts %s", (_name, over, counts) => {
+      expect(lines([audit(over)])).toEqual([`audit: 1 finding, ${counts}`]);
+    });
+
+    it.each([
+      ["other/audit-2026-11-21", "audit"], ["r/audit_2026-11-21", "audit"], ["r/audit.2026-11-21", "audit"], ["r/audit-2026-11-21.2", "audit"],
+      ["r/test-gaps-2026-11-21", "test-gaps"], ["r/cve-2024-12-10-fix-2026-11-20", "cve-2024-12-10-fix"],
+      ["r/audit-2026-11-20-to-2026-13-01", "audit"], ["r/audit-2026-11-20-12026-11-20", "audit"], // the date itself, not the same digits later on
+      ["r/notes", "other reports"], ["r/audit-2026-02-31", "other reports"], ["r/2026-11-20.2", "other reports"], ["r/-2026-11-20", "other reports"],
+      ["app-2025-01-02/notes", "other reports"],
+    ])("puts %s under %s", (report, name) => {
+      expect(auditTotals([f({ report })]).map((entry) => entry.audit)).toEqual([name]);
+    });
+
+    it("puts the audit with the most waiting first, ties by name", () => {
+      const list = [
+        f({ report: "r/lint-2026-11-20" }), f({ report: "r/docs-2026-11-20" }), f({ report: "r/audit-2026-11-20", state: "resolved" }),
+        f({ report: "r/audit-2026-11-20", state: "resolved" }), f({ report: "r/tests-2026-11-20" }), f({ report: "q/tests-2026-11-21" }),
+      ];
+      expect(auditTotals(list).map((entry) => entry.audit)).toEqual(["tests", "docs", "lint", "audit"]);
+      expect(auditTotals([])).toEqual([]);
+    });
   });
 
   it("groups states: new / open / dismissed / closed, unknown stays visible as open", () => {

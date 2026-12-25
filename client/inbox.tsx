@@ -6,6 +6,7 @@ import { Pressable, Text, TextInput, View } from "react-native";
 import { listFindingsRpc, type Finding } from "../shared/contracts";
 import { isGithubPullUrl } from "../shared/results";
 import { sanitizeText } from "../shared/validate";
+import { AuditSummary } from "./audit-summary";
 import { ActionButton, Badge, Chip, FreshnessBanner } from "./common";
 import { repoSelection } from "./repo-selection";
 import { usePolled } from "./use-polled";
@@ -77,6 +78,7 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
     const sort = filters.order === "oldest" ? sortOldestFirst : sortFindings;
     return all ? sort(filterFindings(all, { ...filters, repo: "", repos: picked })) : [];
   }, [all, filters, picked]);
+  const ofPicked = useMemo(() => (all ? filterFindings(all, { ...DEFAULT_INBOX_FILTERS, repo: "", repos: picked }) : []), [all, picked]);
 
   const header = (
     <View style={{ gap: 10, paddingBottom: 8 }}>
@@ -122,6 +124,7 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
           <ActionButton theme={theme} label="Clear filters" onPress={() => onFilters({ ...DEFAULT_INBOX_FILTERS, order: filters.order })} />
         ) : null}
       </View>
+      <AuditSummary theme={theme} findings={ofPicked} stale={stale} />
     </View>
   );
 
