@@ -772,6 +772,22 @@ MUTANTS = [
     ("decide: Review after Cancel brings a card back", "client/decide.tsx", "if (latest.current === step) go({ at: \"confirm\"", "go({ at: \"confirm\""),
     ("decide: the card names another action than it sends", "client/decide.tsx", "Confirm ${request.action}`", "Confirm dismiss`"),
     ("run queue: names not shown", "client/run.tsx", "view.queue.names.map(", "view.queue.names.slice(0, 0).map("),
+    ("needs you: waiting tickets read as nothing waiting", "client/overview-model.ts", " && stuck + drafts === 0", ""),
+    ("needs you: old tickets answer reads as nothing waiting", "client/overview-model.ts", "tickets !== undefined && !ticketsStale &&", "tickets !== undefined &&"),
+    ("needs you: unreadable tickets read as nothing waiting", "client/overview-model.ts", " && tickets.unreadable === 0", ""),
+    ("needs you: unlisted tickets read as nothing waiting", "client/overview-model.ts", " && !tickets.truncated", ""),
+    ("needs you: finished tickets counted for ever", "client/overview-model.ts", '!(now - Date.parse(row.updated ?? "") > TICKET_MS) && ', ""),
+    ("needs you: a ticket of an unknown time hidden", "client/overview-model.ts", '!(now - Date.parse(row.updated ?? "") > TICKET_MS)', 'now - Date.parse(row.updated ?? "") <= TICKET_MS'),
+    ("needs you: a ticket counted twice by its pull request", "client/overview-model.ts", "(item.pr_url && item.pr_url === row.prUrl) || ", ""),
+    ("needs you: a ticket matched by branch in any repo", "client/overview-model.ts", " && item.repo === row.repo", ""),
+    ("needs you: tickets without a branch matched", "client/overview-model.ts", "(item.branch && item.branch === row.branch", "(item.branch === row.branch"),
+    ("needs you: a ticket still being built left out", "client/overview-model.ts", "items.filter((item) => COVERED.has(item.state))", "items"),
+    ("needs you: findings and results run together", "client/overview.tsx", "inTurn(turns.results, useRpc(resultsRpc))", "useRpc(resultsRpc)"),
+    ("needs you: findings do not wait for results", "client/overview.tsx", "inTurn(turns.findings, useRpc(listFindingsRpc))", "useRpc(listFindingsRpc)"),
+    ("needs you: a resume queues a waiting call again", "client/turns.ts", "    if (turn.queued) return turn.queued;\n", ""),
+    ("needs you: a resume repeats an open roadmap call", "client/overview.tsx", "inTurn(turns.roadmap, useRpc(roadmapRpc))", "useRpc(roadmapRpc)"),
+    ("needs you: a resume repeats an open health call", "client/overview.tsx", "inTurn(turns.health, useRpc(healthRpc))", "useRpc(healthRpc)"),
+    ("needs you: leaving the section forgets its open calls", "client/fleet-screen.tsx", "turns={turns}", "turns={newTurns()}"),
 ]
 
 
