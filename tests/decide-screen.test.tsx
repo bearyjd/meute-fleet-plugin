@@ -58,19 +58,20 @@ describe("decision panel", () => {
     expect(r.toJSON()).toBeNull();
   });
 
-  it.each(["dismissed", "actioned"])("offers nothing for a finding that is %s, and shows its state", async (state) => {
+  it.each(["dismissed", "actioned"])("offers nothing for a finding that is %s, and leaves its state to the facts above", async (state) => {
     await mount({ state });
-    expect(buttons()).toEqual([]);
-    expect(text()).toContain(`State: ${state}`);
+    expect(r.toJSON()).toBeNull();
   });
 
-  it("says how Meute settled a finding that is still new, also when actions are off or Meute is older", async () => {
+  it("still offers both for a finding that is new but settled another way, and leaves saying so to the facts above", async () => {
     await mount({ verdict: "gone" }, false);
-    expect([text().includes("State: gone"), buttons()]).toEqual([true, []]);
+    expect(r.toJSON()).toBeNull();
     await mount({ inherited: "dismissed", revision: "" });
-    expect([text().includes("State: dismissed (seen before)"), text().includes("cannot record decisions")]).toEqual([true, true]);
-    await mount({ verdict: "changed" });
-    expect([text().includes("State:"), buttons()]).toEqual([false, ["Dismiss…", "Resolve…"]]);
+    expect([text().includes("State:"), text().includes("cannot record decisions"), buttons()]).toEqual([false, true, []]);
+    for (const over of [{ inherited: "dismissed" }, { verdict: "gone" }, { verdict: "changed" }]) {
+      await mount(over);
+      expect([text().includes("State:"), buttons()]).toEqual([false, ["Dismiss…", "Resolve…"]]);
+    }
   });
 
   it("explains an older Meute instead of offering actions", async () => {
@@ -204,10 +205,11 @@ describe("decision panel", () => {
   it("the finding screen's Reload button fetches the decision state again", async () => {
     await act(async () => { r = TestRenderer.create(<FindingDetail theme={theme} compact id="a/b#1" onBack={() => undefined} />); });
     await answerList({});
-    await answerList({}); // the promote panel reads the same list
+    await answerList({}); // the facts and the promote panel read the same list
+    await answerList({});
     expect(h.list).toHaveLength(0);
     await press("Reload");
-    expect(h.list).toHaveLength(2);
+    expect(h.list).toHaveLength(3);
   });
 
   it("says nothing about actions when they were never known to be on", async () => {
