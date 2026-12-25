@@ -7,6 +7,7 @@ import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
 import { ActionButton, Badge, Card, FreshnessBanner } from "./common";
 import { Decide } from "./decide";
+import { FindingFacts } from "./finding-facts";
 import { monoFont } from "./mono-font";
 import { Promote } from "./promote";
 import { READ_REPORT, ReportReader } from "./report-reader";
@@ -50,6 +51,8 @@ function Detail({ theme, compact, id, onBack, list, leaving }: Omit<Props, "id">
   // Promote keeps its own copy of the finding: a decision must reach it, or it goes on offering a decided one.
   const [decided, setDecided] = useState(0);
   const onDecided = () => { refresh(); setDecided((count) => count + 1); };
+  const [promoted, setPromoted] = useState(0);
+  const onPromoted = () => { refresh(); setPromoted((count) => count + 1); };
   // Moving on unmounts the panels, and with them the request key of an unanswered decision.
   // The refs are what counts: a press can come before the last one was rendered.
   const pending = useRef({ decide: false, promote: false });
@@ -87,8 +90,9 @@ function Detail({ theme, compact, id, onBack, list, leaving }: Omit<Props, "id">
       {list ? <Neighbours theme={theme} id={id} list={{ order: list.order, onGo: go }} held={held} /> : null}
       <FreshnessBanner theme={theme} state={state} now={now} baseMs={null} maxAgeMs={DETAIL_STALE_MS} onFixed={refresh} />
       <Text selectable style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>{id}</Text>
+      <FindingFacts theme={theme} id={id} reloadToken={reloads + decided + promoted} />
       <Decide theme={theme} id={id} reloadToken={reloads} onDecided={onDecided} onPending={holdDecide} />
-      <Promote theme={theme} id={id} reloadToken={reloads + decided} onPromoted={refresh} onPending={holdPromote} />
+      <Promote theme={theme} id={id} reloadToken={reloads + decided} onPromoted={onPromoted} onPending={holdPromote} />
       {detail ? (
         <Card theme={theme}>
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
