@@ -134,7 +134,8 @@ command (the `roadmap_*` rows of the allowlist below) that records what should h
 - **Try again**, **Skip** and **Bring back** an item; **Add item**; **Propose items** from a repo's own roadmap, or
   **Research new features** for it on the web (one read-only run each; both only propose).
 - **Wait for (optional)**, when you add an item: choose the items of the same repo, not delivered or skipped, that must be merged
-  before Meute starts the new one. An item that is delivered or skipped before you press **Add item** is no longer sent.
+  before Meute starts the new one. The form drops a chosen item once a poll shows it as delivered or skipped; until then it is
+  still sent.
 
 What this allows, and what it does not:
 
