@@ -551,6 +551,79 @@ describe("Inbox filters on the Fleet screen", () => {
     });
   });
 
+  describe("totals by audit", () => {
+    const SHOW = "Show totals by audit";
+    const HIDE = "Hide totals by audit";
+    const SCOPE = "All findings of the repos picked, whatever the other filters say.";
+    const at = (report: string, n: number, severity: string, state: string, over: object = {}) =>
+      ({ ...mk(report.split("/")[0]!, n, severity, state), id: `${report}#${n}`, report, ...over });
+    const reports = [
+      at("alpha/audit-2026-11-20", 1, "HIGH", "new"), at("alpha/audit-2026-11-20", 2, "LOW", "actioned"),
+      at("alpha/audit-2026-11-20", 3, "LOW", "new", { inherited: "dismissed" }),
+      at("beta/audit-2026-11-21", 1, "LOW", "read"), at("beta/notes", 1, "LOW", "resolved"),
+    ];
+    const ALL_REPOS = ["audit: 4 findings, 2 waiting, 1 promoted, 1 dismissed", "other reports: 1 finding, 0 waiting, 1 resolved"];
+    const lines = (r: Renderer) => texts(r).map(({ text }) => text).filter((text) => /^[^:]+: \d+ findings?, /.test(text));
+    const opacity = (r: Renderer, text: string) => r.root.findAll((n: TestInstance) =>
+      n.type === "View" && (n.props["style"] as { opacity?: number } | undefined)?.opacity !== undefined
+      && n.findAll((child: TestInstance) => child.type === "Text" && [child.props["children"]].flat().join("") === text).length > 0)
+      .map((n) => (n.props["style"] as { opacity: number }).opacity);
+
+    it("shows the totals only while asked to, in the list header", async () => {
+      root = await mount(reports);
+      expect(buttons(root).map((n) => n.props["accessibilityLabel"])).toContain(SHOW);
+      expect(lines(root)).toEqual([]);
+      expect(texts(root).map(({ text }) => text)).not.toContain(SCOPE);
+      await press(root, SHOW);
+      expect(button(root, SHOW)).toBeUndefined();
+      expect(lines(root)).toEqual(ALL_REPOS);
+      expect(texts(root).map(({ text }) => text)).toContain(SCOPE);
+      await press(root, HIDE);
+      expect(lines(root)).toEqual([]);
+      expect(button(root, SHOW)).toBeDefined();
+    });
+
+    it("follows the repo picker and ignores the state, severity and search filters", async () => {
+      root = await mount(reports);
+      await press(root, SHOW);
+      await press(root, "HIGH");
+      expect(rows(root)).toHaveLength(1);
+      expect(lines(root)).toEqual(ALL_REPOS);
+      await press(root, "Dismissed");
+      const box = root.root.findAll((n: TestInstance) => n.type === "TextInput")[0]!;
+      await act(async () => (box.props["onChangeText"] as (value: string) => void)("nothing like this"));
+      expect(rows(root)).toEqual([]);
+      expect(lines(root)).toEqual(ALL_REPOS);
+      await press(root, "beta");
+      expect(lines(root)).toEqual(["audit: 1 finding, 1 waiting", "other reports: 1 finding, 0 waiting, 1 resolved"]);
+      await press(root, "All repos");
+      expect(lines(root)).toEqual(ALL_REPOS);
+    });
+
+    it("stays open over a poll, under the warning about unreadable reports, and is dimmed once stale", async () => {
+      root = await mount(reports);
+      await press(root, SHOW);
+      await act(async () => { vi.advanceTimersByTime(30_000); });
+      await answer("fleet.findings.list", ok({ findings: reports.slice(0, 1), skipped: 2 }));
+      const line = "audit: 1 finding, 1 waiting";
+      expect(lines(root)).toEqual([line]);
+      const shown = texts(root).map(({ text }) => text);
+      const warning = shown.indexOf("2 report(s) could not be read: this list may be incomplete.");
+      expect(warning).toBeGreaterThanOrEqual(0);
+      expect(warning).toBeLessThan(shown.indexOf(line));
+      expect(opacity(root, line)).toEqual([1]);
+      await act(async () => { vi.advanceTimersByTime(30_000 * 2 + 1_000); }); // the next poll hangs: the answer ages
+      expect(opacity(root, line)).toEqual([0.5]);
+    });
+
+    it("is not offered without an answer to count", async () => {
+      await act(async () => { root = TestRenderer.create(createElement(Inbox, inboxProps)); });
+      expect(button(root!, SHOW)).toBeUndefined();
+      await answer("fleet.findings.list", { ok: false, observedAt: "", error: { code: "timeout", message: "x" } });
+      expect(button(root!, SHOW)).toBeUndefined();
+    });
+  });
+
   it("a second Fleet screen starts with the defaults and leaves the first one's filters alone", async () => {
     root = await mount();
     await press(root, "New");
