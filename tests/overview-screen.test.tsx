@@ -4,12 +4,18 @@ import { createElement, type ReactNode } from "react";
 import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const h = vi.hoisted(() => ({ answers: {} as Record<string, unknown>, calls: [] as string[], open: 0, most: 0 }));
+const h = vi.hoisted(() => ({ answers: {} as Record<string, unknown>, calls: [] as string[], open: 0, most: 0, listeners: [] as Array<(next: string) => void> }));
 vi.mock("react-native", () => {
   const element = (name: string) => (props: { children?: ReactNode }) => createElement(name, props, props.children);
   return {
     Platform: { OS: "web" },
-    AppState: { currentState: "active", addEventListener: () => ({ remove: () => undefined }) },
+    AppState: {
+      currentState: "active",
+      addEventListener: (_event: string, listener: (next: string) => void) => {
+        h.listeners.push(listener);
+        return { remove: () => { h.listeners = h.listeners.filter((entry) => entry !== listener); } };
+      },
+    },
     Text: element("Text"), TextInput: element("TextInput"), View: element("View"), Pressable: element("Pressable"),
   };
 });
@@ -466,6 +472,31 @@ describe("Needs you", () => {
       expect([calls(FINDINGS), h.most]).toEqual([1, 3]);
       await act(async () => slow[3]!.resolve(results([])));
       expect([calls(FINDINGS), h.most]).toEqual([2, 3]);
+    });
+
+    it("never has more than 3 calls in flight when the app resumes while calls are still open", async () => {
+      const names = [FINDINGS, ROADMAP, HEALTH, RESULTS];
+      const first = [held(), held(), held(), held()];
+      names.forEach((name, i) => { h.answers[name] = first[i]!.promise; });
+      const counts = () => names.map(calls);
+      const appState = (next: string) => act(async () => { for (const listener of [...h.listeners]) listener(next); });
+      await mount();
+      for (let i = 0; i < 2; i += 1) {
+        await appState("background");
+        await appState("active");
+      }
+      expect([counts(), h.open, h.most]).toEqual([[1, 1, 1, 0], 3, 3]);
+      const second = held();
+      h.answers[FINDINGS] = second.promise;
+      await act(async () => first[0]!.resolve(findings([])));
+      expect([counts(), h.open, h.most], "one tickets call, not one per resume").toEqual([[1, 1, 1, 1], 3, 3]);
+      h.answers[ROADMAP] = roadmap([]);
+      h.answers[HEALTH] = health("healthy");
+      await act(async () => { first[1]!.resolve(roadmap([])); first[2]!.resolve(health("healthy")); first[3]!.resolve(results([])); });
+      expect([counts(), h.most], "the others are asked once more for the resume").toEqual([[2, 2, 2, 1], 3]);
+      await act(async () => second.resolve(findings([])));
+      expect([counts(), h.open, h.most]).toEqual([[2, 2, 2, 1], 0, 3]);
+      expect(texts()).toContain(NOTHING);
     });
   });
 

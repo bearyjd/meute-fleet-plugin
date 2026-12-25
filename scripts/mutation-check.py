@@ -778,8 +778,11 @@ MUTANTS = [
     ("needs you: a ticket matched by branch in any repo", "client/overview-model.ts", " && item.repo === row.repo", ""),
     ("needs you: tickets without a branch matched", "client/overview-model.ts", "(item.branch && item.branch === row.branch", "(item.branch === row.branch"),
     ("needs you: a ticket still being built left out", "client/overview-model.ts", "items.filter((item) => COVERED.has(item.state))", "items"),
-    ("needs you: findings and results run together", "client/overview.tsx", "while (inFlight[other]) await inFlight[other];", ""),
-    ("needs you: findings do not wait for results", "client/overview.tsx", "while (inFlight[other])", 'while (self === "results" && inFlight[other])'),
+    ("needs you: findings and results run together", "client/overview.tsx", "useInTurn(lanes.lists, useRpc(resultsRpc))", "useRpc(resultsRpc)"),
+    ("needs you: findings do not wait for results", "client/overview.tsx", "useInTurn(lanes.lists, useRpc(listFindingsRpc))", "useRpc(listFindingsRpc)"),
+    ("needs you: a resume queues a waiting call again", "client/overview.tsx", "    if (queued.current) return queued.current;\n", ""),
+    ("needs you: a resume repeats an open roadmap call", "client/overview.tsx", "useInTurn(lanes.roadmap, useRpc(roadmapRpc))", "useRpc(roadmapRpc)"),
+    ("needs you: a resume repeats an open health call", "client/overview.tsx", "useInTurn(lanes.health, useRpc(healthRpc))", "useRpc(healthRpc)"),
 ]
 
 

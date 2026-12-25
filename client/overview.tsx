@@ -3,7 +3,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { useRef } from "react";
+import { useRef, useState } from "react";
 import { Text } from "react-native";
 import { healthRpc, listFindingsRpc, resultsRpc, roadmapRpc } from "../shared/contracts";
 import { ActionButton, Card, FreshnessBanner, toneColor } from "./common";
@@ -17,18 +17,24 @@ interface Props {
   onOpen(section: "inbox" | "roadmap" | "results" | "run"): void;
 }
 
-/** The findings and the results call in flight, if any. */
-type InFlight = { findings?: Promise<void> | undefined; results?: Promise<void> | undefined };
+/** Runs one call at a time, in the order asked: `last` is the latest call given to it. */
+type Lane = { last: Promise<unknown> };
+const newLane = (): Lane => ({ last: Promise.resolve() });
 
-/** Calls once the other call in flight has settled, well or not: these two never run together, whichever is due first. */
-async function inTurn<Answer>(inFlight: InFlight, self: keyof InFlight, call: () => Promise<Answer>): Promise<Answer> {
-  const other = self === "findings" ? "results" : "findings";
-  while (inFlight[other]) await inFlight[other];
-  const answer = call();
-  const done = () => { if (inFlight[self] === settled) inFlight[self] = undefined; };
-  const settled: Promise<void> = answer.then(done, done);
-  inFlight[self] = settled;
-  return answer;
+/**
+ * Calls once every earlier call in the lane has settled, well or not. On resume usePolled asks again while the call of its
+ * cancelled run may still be open: that one is waited for, and a call that has not started yet is shared, not queued twice.
+ */
+function useInTurn<Answer>(lane: Lane, call: (input: Record<string, never>) => Promise<Answer>): (input: Record<string, never>) => Promise<Answer> {
+  const queued = useRef<Promise<Answer> | undefined>(undefined);
+  return (input) => {
+    if (queued.current) return queued.current;
+    const start = () => { queued.current = undefined; return call(input); };
+    const answer = lane.last.then(start, start);
+    queued.current = answer;
+    lane.last = answer;
+    return answer;
+  };
 }
 
 /** No `onFixed` for the banner: it would offer "Fix permissions", and this section has no write action. */
@@ -45,14 +51,13 @@ function SourceCard({ theme, title, source, baseMs, lines, open, onOpen }: {
 }
 
 export function Overview({ theme, compact, onOpen }: Props) {
-  const inFlight = useRef<InFlight>({}).current;
-  const listFindings = useRpc(listFindingsRpc);
-  const listResults = useRpc(resultsRpc);
-  const findings = usePolled((input: Record<string, never>) => inTurn(inFlight, "findings", () => listFindings(input)), {}, LIST_POLL_MS);
-  const roadmap = usePolled(useRpc(roadmapRpc), {}, LIST_POLL_MS);
-  const health = usePolled(useRpc(healthRpc), {}, HEALTH_POLL_MS);
+  // Three lanes, so at most three calls at once, also after a resume. Findings and results share one.
+  const [lanes] = useState(() => ({ lists: newLane(), roadmap: newLane(), health: newLane() }));
+  const findings = usePolled(useInTurn(lanes.lists, useRpc(listFindingsRpc)), {}, LIST_POLL_MS);
+  const roadmap = usePolled(useInTurn(lanes.roadmap, useRpc(roadmapRpc)), {}, LIST_POLL_MS);
+  const health = usePolled(useInTurn(lanes.health, useRpc(healthRpc)), {}, HEALTH_POLL_MS);
   // After findings: the first call of each starts in this order.
-  const results = usePolled((input: Record<string, never>) => inTurn(inFlight, "results", () => listResults(input)), {}, LIST_POLL_MS);
+  const results = usePolled(useInTurn(lanes.lists, useRpc(resultsRpc)), {}, LIST_POLL_MS);
   const view = overviewView(findings, roadmap, health, results);
   return (
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
