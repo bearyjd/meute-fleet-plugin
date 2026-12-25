@@ -498,6 +498,31 @@ describe("Needs you", () => {
       expect([counts(), h.open, h.most]).toEqual([[2, 2, 2, 1], 0, 3]);
       expect(texts()).toContain(NOTHING);
     });
+
+    it("never has more than 3 calls in flight when the section is left and opened again while calls are still open", async () => {
+      const names = [FINDINGS, ROADMAP, HEALTH, RESULTS];
+      const first = [held(), held(), held(), held()];
+      names.forEach((name, i) => { h.answers[name] = first[i]!.promise; });
+      const counts = () => names.map(calls);
+      await mount();
+      for (let i = 0; i < 2; i += 1) {
+        await press("Finding"); // no finding is chosen, so it asks for nothing
+        expect(texts()).not.toContain("Tickets");
+        await press("Needs you");
+      }
+      expect([counts(), h.open, h.most]).toEqual([[1, 1, 1, 0], 3, 3]);
+      const second = held();
+      h.answers[FINDINGS] = second.promise;
+      await act(async () => first[0]!.resolve(findings([])));
+      expect([counts(), h.open, h.most], "one tickets call, not one per visit").toEqual([[1, 1, 1, 1], 3, 3]);
+      h.answers[ROADMAP] = roadmap([]);
+      h.answers[HEALTH] = health("healthy");
+      await act(async () => { first[1]!.resolve(roadmap([])); first[2]!.resolve(health("healthy")); first[3]!.resolve(results([])); });
+      expect([counts(), h.most], "the others are asked once more for the new visit").toEqual([[2, 2, 2, 1], 3]);
+      await act(async () => second.resolve(findings([])));
+      expect([counts(), h.open, h.most]).toEqual([[2, 2, 2, 1], 0, 3]);
+      expect(texts()).toContain(NOTHING);
+    });
   });
 
   it("Open Inbox leaves the inbox filters as they were", async () => {
