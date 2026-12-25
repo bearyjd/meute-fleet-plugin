@@ -169,3 +169,107 @@ describe("controls", () => {
     expect(all("TextInput")[0]!.props["value"]).toBe("New");
   });
 });
+
+describe("the items a new one waits for", () => {
+  const chip = (id: string) => `${id} · Title ${id}`;
+  const offered = () => buttons().filter((label) => / · /.test(label));
+  const chosen = () => all("Pressable").filter((n) => / · /.test(n.props["accessibilityLabel"] as string)
+    && (n.props["accessibilityState"] as { selected?: boolean }).selected).map((n) => n.props["accessibilityLabel"]);
+  const typed = () => all("TextInput").map((n) => n.props["value"]);
+  const fill = async () => {
+    for (const [label, value] of [["Item title", "New"], ["Item details", "Build it"]] as const) await act(async () => {
+      (all("TextInput").find((n) => n.props["accessibilityLabel"] === label)!.props["onChangeText"] as (v: string) => void)(value);
+    });
+  };
+  const open = async (over: Partial<RoadmapData>) => { await mount(doc(over)); await press("app"); await fill(); };
+  const three = [item("R-1", "ready"), item("R-2", "building"), item("R-3", "blocked")];
+  const added = { action: "add", repo: "app", title: "New", spec: "Build it" };
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("are sent in list order, whatever order they were pressed in, and cleared once added", async () => {
+    await open({ items: three });
+    expect(text()).toContain("Wait for (optional)");
+    await press(chip("R-3"));
+    expect(text()).toContain("Meute starts this item after R-3 is merged.");
+    await press(chip("R-2"));
+    await press(chip("R-1"));
+    expect(text()).toContain("Meute starts this item after R-1, R-2 and R-3 are merged.");
+    await press(chip("R-2"));
+    expect(text()).toContain("Meute starts this item after R-1 and R-3 are merged.");
+    expect(chosen()).toEqual([chip("R-1"), chip("R-3")]);
+    await press("Add item");
+    expect(host.sent).toEqual([{ ...added, after: "R-1,R-3" }]);
+    expect(typed()).toEqual(["", ""]);
+    expect(chosen()).toEqual([]);
+    expect(text()).not.toContain("Meute starts this item");
+  });
+  it("are left out of the action when none is chosen, or the last one is switched off", async () => {
+    await open({ items: three });
+    await press("Add item");
+    await fill();
+    await press(chip("R-1"));
+    await press(chip("R-1"));
+    await press("Add item");
+    expect(host.sent).toEqual([added, added]);
+    for (const sent of host.sent) expect(Object.keys(sent as object)).not.toContain("after");
+  });
+  it("are offered from the same repo only, neither delivered nor skipped, with a long title cut", async () => {
+    await mount(doc({ repos: ["app", "web", "none"], items: [item("R-1", "delivered"), item("R-2", "skipped"), item("R-3", "ready", { repo: "web" }),
+      item("R-5", "proposed", { title: "x".repeat(41) }), item("R-4", "merge", { title: "y".repeat(40) })] }));
+    expect(offered()).toEqual([]);
+    await press("app");
+    expect(offered()).toEqual([`R-5 · ${"x".repeat(40)}…`, `R-4 · ${"y".repeat(40)}`]);
+    await press("none");
+    expect(offered()).toEqual([]);
+    expect(text()).not.toContain("Wait for (optional)");
+  });
+  it("are cleared by choosing another repo, not by pressing the same one", async () => {
+    await open({ repos: ["app", "web"], items: [...three, item("R-4", "ready", { repo: "web" })] });
+    await press(chip("R-1"));
+    await press("app");
+    expect(chosen()).toEqual([chip("R-1")]);
+    await press("web");
+    expect(offered()).toEqual([chip("R-4")]);
+    await press("app");
+    expect(chosen()).toEqual([]);
+    await press("Add item");
+    expect(host.sent).toEqual([added]);
+  });
+  it("are dropped when the next poll shows them delivered", async () => {
+    vi.useFakeTimers();
+    await open({ items: three });
+    await press(chip("R-1"));
+    await press(chip("R-3"));
+    host.doc = doc({ items: [item("R-1", "delivered"), ...three.slice(1)] });
+    await act(async () => { await vi.advanceTimersByTimeAsync(11_000); });
+    expect(offered()).toEqual([chip("R-2"), chip("R-3")]);
+    expect(text()).toContain("Meute starts this item after R-3 is merged.");
+    await press("Add item");
+    expect(host.sent).toEqual([{ ...added, after: "R-3" }]);
+  });
+  it("are kept with the title and details unless Meute added the item", async () => {
+    await open({ items: three });
+    await press(chip("R-1"));
+    for (const outcome of ["refused", "stale", "unknown"] as const) {
+      host.answer = ok({ outcome, message: `Meute said ${outcome}` });
+      await press("Add item");
+      expect(text()).toContain(`Meute said ${outcome}`);
+      expect(typed()).toEqual(["New", "Build it"]);
+      expect(chosen()).toEqual([chip("R-1")]);
+    }
+    expect(host.sent).toEqual(Array(3).fill({ ...added, after: "R-1" }));
+  });
+  it("cannot be more than the action can carry", async () => {
+    // 57 ids of 6 characters and 56 commas are 398 characters; one more id is too many.
+    const many = Array.from({ length: 58 }, (_, n) => item(`R-${1000 + n}`, "ready"));
+    await open({ items: many });
+    for (const one of many.slice(0, 57)) await press(chip(one.id));
+    expect(buttons()).toContain("Add item");
+    await press(chip("R-1057"));
+    expect(text()).toContain("Too many items to wait for.");
+    expect(buttons()).not.toContain("Add item");
+    await press(chip("R-1000"));
+    expect(text()).not.toContain("Too many items to wait for.");
+    expect(buttons()).toContain("Add item");
+  });
+});

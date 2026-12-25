@@ -133,6 +133,8 @@ command (the `roadmap_*` rows of the allowlist below) that records what should h
 - **Approve**, for one item or all: the command carries the revision that was on screen, so Meute refuses it if the text changed since.
 - **Try again**, **Skip** and **Bring back** an item; **Add item**; **Propose items** from a repo's own roadmap, or
   **Research new features** for it on the web (one read-only run each; both only propose).
+- **Wait for (optional)**, when you add an item: choose the items of the same repo, not delivered or skipped, that must be merged
+  before Meute starts the new one. An item that is delivered or skipped before you press **Add item** is no longer sent.
 
 What this allows, and what it does not:
 

@@ -50,6 +50,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 - A Command Center item "Meute Fleet: open" that opens the Fleet screen. Choosing it while Fleet is on top stacks a second Fleet screen; the covered one stops
   polling only while the plugin's sidebar item is mounted, so not with a phone's drawer closed. Checked in a browser on Paseo 0.22.1, where
   the New workspace page lists neither this item nor "open settings".
+- "Wait for (optional)" in the Roadmap's "Add work" form: choose which items of the same repo must be merged before Meute starts the
+  new one. Delivered and skipped items are not offered. Tested in tests only, not in a real Paseo.
 
 ### Changed
 
