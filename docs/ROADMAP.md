@@ -5,13 +5,23 @@ There are no tagged releases and versions are not assigned (see [CHANGELOG.md](.
 
 ## Done
 
-Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a findings inbox
-with state, severity and repo filters; a finding view; readiness; health and run status; a Settings chip on the Fleet screen (the same form as Settings > Plugins > Meute Fleet) and a "Meute Fleet: open settings" Command Center item; and optional, off-by-default
+Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In short, the plugin offers: a "Needs you" section that
+the screen opens on; a findings inbox with state, severity and repo filters, a search box, report ages and an "Oldest first" order; a finding
+view with "Previous" and "Next" and the whole report; readiness; health and run status; a Settings chip on the Fleet screen (the same form as Settings > Plugins > Meute Fleet) and the Command Center items "Meute Fleet: open" and "Meute Fleet: open settings"; and optional, off-by-default
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
 2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.23.0` (0.17.x to 0.22.x; of 0.22.x only 0.22.1 and 0.22.3 were loaded; loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; loaded and RPC-checked on 0.22.1 on 2026-12-20 and browser-checked on 2026-12-21; loaded, RPC-checked and browser-checked on 0.22.3, the SDK dependency's version, on 2026-12-22; 0.17.6 and 0.18.2 loaded and RPC-checked only on 2026-12-22; no phone) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`). INSTALL.md says what of it was run at `ec8a523`; historical restart tests name their Meute revisions in the README.
 
 ## Merged, and how far each was checked
 
+- The plugin's own items on Meute's roadmap, R-1 to R-11. Meute built each on a branch; what was merged is that work after review and
+  changes here. Tests with mutants; in a real Paseo only what is named here:
+  - R-1, the file reader refuses a `MEUTE_ROOT` that goes through a symbolic link (#103).
+  - R-3, the inbox keeps its filters when you come back from a finding (#105).
+  - R-4, "Previous" and "Next" on a finding; R-5, the inbox search; R-6, location, verdict and pull request in an inbox row (#106).
+  - R-9, only the runs that were not ok, from the last 100 log lines (#107).
+  - R-2, the "Needs you" section; R-7, report age and "Oldest first"; R-8, the whole report behind a finding (#108; follow-ups in #109).
+  - R-10, the names in the staged plan queue, without what Meute has already attempted; R-11, the Command Center item "Meute Fleet: open",
+    checked in a browser on Paseo 0.22.1 (README, below the section table; both #112).
 - A Repos section (which repos are in scope, review one now; #95) and a Roadmap section that shows and controls Meute's roadmap,
   off by default (#96), with their Meute pull requests [#141](https://github.com/bearyjd/meute/pull/141) and
   [#142](https://github.com/bearyjd/meute/pull/142). Tests against stand-ins, with mutants; the real `meute roadmap` at `e0cf295`

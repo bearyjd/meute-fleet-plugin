@@ -46,5 +46,15 @@ export default function contribute(client: PluginClientContext) {
     context: "global",
     onSelect: (ctx) => ctx.openSettings("meute-fleet"),
   });
+  client.addCommandCenterItem({
+    id: "open-fleet",
+    title: "Meute Fleet: open",
+    icon: "Activity",
+    keywords: ["meute", "fleet", "inbox", "findings", "health"],
+    context: "global",
+    // The callback does not say whether Fleet is on top, so this can stack a second screen: each has its own `open`
+    // param, and a covered one stops polling while the sidebar item is mounted to say so.
+    onSelect: (ctx) => ctx.openScreen({ screenId: "fleet", params: newOpenParams() }),
+  });
   return () => {};
 }

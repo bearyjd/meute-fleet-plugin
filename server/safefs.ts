@@ -1,6 +1,6 @@
 // Read-only file access. Only these files can be read, all under MEUTE_ROOT:
 //   reports/<repo>/<name>.md, state/lock-info, state/log (tail), state/plan-queue.json,
-//   and state/paseo-managed.json (daemon-owned and private)
+//   state/plan-complete and state/paseo-managed.json (daemon-owned and private)
 // A root that is, or lies below, a symbolic link is refused: its realpath must be the configured path.
 // Every read then walks the path one component at a time from a descriptor of the root,
 // openat-style through /proc/self/fd/<dir>/<name>, each component opened with O_NOFOLLOW (and
@@ -143,6 +143,10 @@ export const readLockInfo = (root: string): Promise<TextRead> =>
 
 export const readPlanQueue = (root: string): Promise<TextRead> =>
   readText(root, ["state", "plan-queue.json"], MAX_QUEUE_BYTES);
+
+/** Which staged entries Meute has attempted. It removes this file when a plan is replaced or archived. */
+export const readPlanMarks = (root: string): Promise<TextRead> =>
+  readText(root, ["state", "plan-complete"], MAX_QUEUE_BYTES, true);
 
 export async function readManagedConnection(root: string): Promise<TextRead> {
   const result = await readRegular(root, ["state", "paseo-managed.json"], 4096, undefined, true);

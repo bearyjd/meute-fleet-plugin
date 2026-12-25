@@ -57,6 +57,10 @@ function RunCard({ theme }: { theme: PluginTheme }) {
         <View style={{ gap: 8, opacity: dim }}>
           <Text style={{ color: toneColor(theme, tone(view.lock.tone)) }}>{view.lock.text}</Text>
           <Text style={{ color: toneColor(theme, tone(view.queue.tone)) }}>{view.queue.text}</Text>
+          {view.queue.names.map((name, index) => (
+            <Text key={index} style={{ color: theme.colors.foregroundMuted }}>{name}</Text>
+          ))}
+          {view.queue.more ? <Text style={{ color: theme.colors.foregroundMuted }}>{view.queue.more}</Text> : null}
           {view.logNote ? <Text style={{ color: theme.colors.statusDanger }}>{view.logNote}</Text> : null}
           {view.logSummary !== null ? (
             <>

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
-  managedSocket, MAX_REPORT_BYTES, readLockInfo, readManagedConnection, readPlanQueue, readReportFile, tailLog,
+  managedSocket, MAX_REPORT_BYTES, readLockInfo, readManagedConnection, readPlanMarks, readPlanQueue, readReportFile, tailLog,
 } from "../server/safefs";
 
 let dir: string;
@@ -144,6 +144,18 @@ describe("state files", () => {
     expect(code(await readPlanQueue(root))).toBe("unsafe_path");
   });
 
+  it("refuses plan marks that are oversize, a symlink or not UTF-8, and says when there are none", async () => {
+    const marks = join(root, "state/plan-complete");
+    expect(code(await readPlanMarks(root))).toBe("not_found");
+    writeFileSync(marks, "x".repeat(2 * 1024 * 1024));
+    expect(code(await readPlanMarks(root))).toBe("too_large");
+    writeFileSync(marks, Buffer.from([0x70, 0xff, 0x09, 0x31]));
+    expect(code(await readPlanMarks(root))).toBe("unavailable");
+    rmSync(marks);
+    symlinkSync(join(outside, "secret.md"), marks);
+    expect(code(await readPlanMarks(root))).toBe("unsafe_path");
+  });
+
   it("refuses a symlinked state directory", async () => {
     rmSync(join(root, "state"), { recursive: true });
     symlinkSync(outside, join(root, "state"));
@@ -222,6 +234,7 @@ describe("a Meute root that goes through a symbolic link", () => {
     writeFileSync(join(root, "reports/sample/audit.md"), "hello");
     writeFileSync(join(root, "state/lock-info"), "pid=1 started=x slot=daily key=-\n");
     writeFileSync(join(root, "state/plan-queue.json"), "[]");
+    writeFileSync(join(root, "state/plan-complete"), "");
     writeFileSync(join(root, "state/log"), "a\n");
     writeFileSync(join(root, "state/paseo-managed.json"), "{}", { mode: 0o600 });
     chmodSync(join(root, "state"), 0o700);
@@ -246,6 +259,7 @@ describe("a Meute root that goes through a symbolic link", () => {
     ["readReportFile", (from) => readReportFile(from, "sample", "audit")],
     ["readLockInfo", readLockInfo],
     ["readPlanQueue", readPlanQueue],
+    ["readPlanMarks", readPlanMarks],
     ["readManagedConnection", readManagedConnection],
     ["tailLog", (from) => tailLog(from, { lines: 5 })],
     ["managedSocket", managedSocket],

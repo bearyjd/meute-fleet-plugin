@@ -1,5 +1,7 @@
 // Screen-level checks with react-test-renderer. react-native and the Paseo UI kit are replaced by
 // plain host elements, so this proves the component logic, not real native rendering.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { createElement, useEffect, type ReactNode } from "react";
 import TestRenderer, { act, type Renderer, type TestInstance } from "react-test-renderer";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -39,6 +41,8 @@ import { repoSelection } from "../client/repo-selection";
 import { Readiness } from "../client/readiness";
 import { HealthAndRun } from "../client/run";
 import { DEFAULT_INBOX_FILTERS } from "../client/viewmodel";
+import { parsePlanQueue } from "../server/parsers";
+import { FIXTURES } from "./helpers";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 const theme = {
@@ -149,7 +153,7 @@ describe("Run card", () => {
     await answer("fleet.run.status", ok({
       lock: { ok: true, data: { state: "none" } },
       log: { ok: true, data: { size: 0, partial: false, entries: [] } },
-      queue: { ok: true, data: { present: false, size: 0, names: [], unreadable: 0 } },
+      queue: { ok: true, data: { present: false, size: 0, names: [], unreadable: 0, attempted: 0 } },
     }));
     expect(texts(root!)).toContainEqual({ text: "No run holds the lock", color: "SUCCESS" });
     await act(async () => { vi.advanceTimersByTime(10_000); }); // next poll hangs
@@ -157,9 +161,50 @@ describe("Run card", () => {
     expect(texts(root!).find((entry) => entry.text === "No run holds the lock")?.color).toBe("MUTED");
   });
 
+  describe("staged plan queue", () => {
+    const fixture = parsePlanQueue(readFileSync(join(FIXTURES, "meute-root/state/plan-queue.json"), "utf8"), new Set());
+    const show = async (queue: object) => {
+      await act(async () => { root = TestRenderer.create(<HealthAndRun theme={theme} compact />); });
+      await answer("fleet.run.status", ok({
+        lock: { ok: true, data: { state: "none" } }, log: { ok: true, data: { size: 0, partial: false, entries: [] } }, queue,
+      }));
+    };
+    const dimmed = (text: string) => root!.root.findAll((n: TestInstance) =>
+      n.type === "View" && (n.props["style"] as { opacity?: number } | undefined)?.opacity === 0.5
+      && n.findAll((child: TestInstance) => child.type === "Text" && [child.props["children"]].flat().join("") === text).length > 0).length > 0;
+
+    it("lists the names under the count, one per line in muted text, and dims them once stale", async () => {
+      await show(fixture);
+      const shown = texts(root!);
+      const at = shown.findIndex(({ text }) => text === "2 queued");
+      expect(shown.slice(at, at + 3)).toEqual([
+        { text: "2 queued", color: "WARNING" }, { text: "sample/audit", color: "MUTED" }, { text: "other/docs", color: "MUTED" },
+      ]);
+      expect(shown.some(({ text }) => /^and \d+ more$/.test(text))).toBe(false);
+      expect(dimmed("sample/audit")).toBe(false);
+      await act(async () => { vi.advanceTimersByTime(10_000); }); // next poll hangs
+      await act(async () => { vi.advanceTimersByTime(10_001); });
+      expect(dimmed("sample/audit")).toBe(true);
+    });
+
+    it("says how many more there are after the names", async () => {
+      await show({ ok: true, data: { present: true, size: 6, names: ["a/b"], unreadable: 2, attempted: 0 } });
+      const shown = texts(root!);
+      const at = shown.findIndex(({ text }) => text === "a/b");
+      expect(shown[at + 1]).toEqual({ text: "and 3 more", color: "MUTED" });
+    });
+
+    it("shows no names when the queue could not be read", async () => {
+      await show({ ok: false, error: { code: "malformed", message: "bad" } });
+      const shown = texts(root!).map(({ text }) => text);
+      expect(shown).toContain("Queue unavailable: bad");
+      expect(shown.filter((text) => /sample\/audit|other\/docs|^and \d+ more$/.test(text))).toEqual([]);
+    });
+  });
+
   describe("Latest and Not ok", () => {
     const status = (log: object) => ok({
-      lock: { ok: true, data: { state: "none" } }, log, queue: { ok: true, data: { present: false, size: 0, names: [], unreadable: 0 } },
+      lock: { ok: true, data: { state: "none" } }, log, queue: { ok: true, data: { present: false, size: 0, names: [], unreadable: 0, attempted: 0 } },
     });
     const entry = (fields: object) => ({ time: "2026-11-25T08:00:00Z", fields });
     // Oldest first, as the server sends them: the failure is older than the newest 20.

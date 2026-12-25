@@ -44,6 +44,12 @@ file was reconstructed from `git log` and the merged pull requests only.
   severe first" stays the default. The choice is kept like the filters, but "Clear filters" does not change it. The date is the
   last one in the report's file name, a naming habit of Meute and not a documented field: a report without one shows no age and is
   listed last. It is the age of the report, not of the problem. Tested in tests only, not in a real Paseo.
+- The run status card names what is in the staged plan queue (`repo/task`), not only how many: the first 20 in file order, then
+  "and N more". Entries Meute has already attempted (`state/plan-complete`, a file the plugin did not read before) are no longer counted
+  as queued but on their own; if that record cannot be read, they are counted and named with the rest and the card says so. Unreadable entries (one with a blank name included) stay in their own count, and a host path in a name is replaced by `<path>`. It is what is staged, not what Meute runs next or when. Tested in tests only, not in a real Paseo.
+- A Command Center item "Meute Fleet: open" that opens the Fleet screen. Choosing it while Fleet is on top stacks a second Fleet screen; the covered one stops
+  polling only while the plugin's sidebar item is mounted, so not with a phone's drawer closed. Checked in a browser on Paseo 0.22.1, where
+  the New workspace page lists neither this item nor "open settings".
 
 ### Changed
 
@@ -51,7 +57,8 @@ file was reconstructed from `git log` and the merged pull requests only.
   ticket…" also goes away as soon as a decision is recorded, not only after Reload.
 - A section button pressed on the finding screen counts as leaving, like "Back to inbox": a Confirm in the same instant sends nothing.
 - An answer to a decision or a promotion can no longer be closed by a Cancel, or sent over by a second Confirm, pressed before the
-  answer was shown.
+  answer was shown. The confirm card takes its action and title from the request it sends, and Review does nothing once the form
+  was cancelled.
 - A vertical tab, form feed or next line character in Meute's text becomes a space. It was dropped, which could join a host path to
   the word before it and so keep it from being hidden.
 - The inbox filters "New" and "Open" leave out a finding that Meute has settled although its state is still new: dismissed in an

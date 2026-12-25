@@ -163,8 +163,11 @@ export const QueueSchema = z.object({
   present: z.boolean(),
   /** Every entry in the file, the unreadable ones included. */
   size: z.number().int(),
+  /** The first entries not attempted yet; when `attempted` is null, the first of all. */
   names: z.array(z.string()),
   unreadable: z.number().int(),
+  /** How many Meute has attempted, whatever came of it. Null when that is not known: its marks could not be read, or the server is older. */
+  attempted: z.number().int().nullable().default(null),
 });
 
 const part = <T extends z.ZodType>(data: T) =>

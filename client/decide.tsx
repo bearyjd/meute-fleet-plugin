@@ -28,9 +28,9 @@ interface Draft {
 type Step =
   | { at: "closed" }
   | { at: "form" }
-  | { at: "confirm"; request: DecisionRequest }
-  | { at: "sending"; request: DecisionRequest }
-  | { at: "answered"; request: DecisionRequest; result: DecisionResult };
+  | { at: "confirm"; request: DecisionRequest; title: string }
+  | { at: "sending"; request: DecisionRequest; title: string }
+  | { at: "answered"; request: DecisionRequest; title: string; result: DecisionResult };
 
 const EMPTY: Draft = { action: "dismiss", reason: "", note: "", pr: "", revision: "", title: "" };
 
@@ -75,11 +75,11 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
   const close = () => { if (unseen()) return; go({ at: "closed" }); setDraft(EMPTY); };
   const reload = () => { if (unseen()) return; close(); refresh(); onDecided(); };
 
-  const submit = async (request: DecisionRequest) => {
+  const submit = async (request: DecisionRequest, title: string) => {
     if (latest.current !== step) return; // a double press must not send twice, nor send over an answer not yet shown
     // Now, not after the next render: a quick press on Next must not drop this request, nor one after it send anything.
     if (onPending?.(true) === false) return;
-    go({ at: "sending", request });
+    go({ at: "sending", request, title });
     let result: DecisionResult;
     try {
       const answer = await send(request);
@@ -88,7 +88,7 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
       result = { outcome: "retry", replayed: false, message: `${describeThrown(error).message}. It may or may not have been recorded.` };
     }
     onPending?.(unanswered(result)); // here too: the effect does not run when "sending" was never rendered
-    go({ at: "answered", request, result });
+    go({ at: "answered", request, title, result });
     if (result.outcome === "recorded") { refresh(); onDecided(); }
   };
 
@@ -121,7 +121,6 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
     );
   }
 
-  const verb = draft.action === "dismiss" ? "Dismiss" : "Resolve";
   if (step.at === "form") {
     // Turned off, or the finding left the list, before anything was sent: nothing to fill in.
     if (state.data && (!state.data.decisions || !finding)) return null;
@@ -131,8 +130,10 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
       expectedRevision: draft.revision, requestKey: newKey(),
     };
     const problem = decisionProblem(request);
+    // Not once the form was cancelled, before that was rendered: it would come back as a card.
+    const review = () => { if (latest.current === step) go({ at: "confirm", request, title: draft.title }); };
     return (
-      <Card theme={theme} title={`${verb} this finding`}>
+      <Card theme={theme} title={`${draft.action === "dismiss" ? "Dismiss" : "Resolve"} this finding`}>
         {draft.action === "dismiss" ? (
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
             {DISMISS_REASONS.map((reason) => (
@@ -151,18 +152,19 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
         ) : null}
         {problem ? <Text style={muted}>{problem}</Text> : null}
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-          {problem ? null : <ActionButton theme={theme} label="Review" onPress={() => go({ at: "confirm", request })} />}
+          {problem ? null : <ActionButton theme={theme} label="Review" onPress={review} />}
           <ActionButton theme={theme} label="Cancel" onPress={close} />
         </View>
       </Card>
     );
   }
 
-  const { request } = step;
+  // Only what will be sent, or was: the draft can have changed since.
+  const { request, title } = step;
   const summary = (
     <>
       <Text selectable style={plain}>{request.id}</Text>
-      <Text style={plain}>{draft.title}</Text>
+      <Text style={plain}>{title}</Text>
       {request.reason ? <Text style={muted}>{`Reason: ${request.reason}`}</Text> : null}
       {request.note ? <Text style={muted}>{`Note: ${request.note}`}</Text> : null}
       {request.pr ? <Text style={muted}>{`Pull request: ${request.pr}`}</Text> : null}
@@ -171,7 +173,7 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
 
   if (step.at === "confirm") {
     return (
-      <Card theme={theme} title={`Confirm: ${verb.toLowerCase()} this finding`}>
+      <Card theme={theme} title={`Confirm: ${request.action} this finding`}>
         {summary}
         <Text style={{ color: theme.colors.statusWarning }}>
           {request.action === "dismiss"
@@ -179,7 +181,7 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
             : "Meute has no undo command."}
         </Text>
         <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-          <ActionButton theme={theme} label={`Confirm ${verb.toLowerCase()}`} onPress={() => void submit(request)} />
+          <ActionButton theme={theme} label={`Confirm ${request.action}`} onPress={() => void submit(request, title)} />
           <ActionButton theme={theme} label="Cancel" onPress={close} />
         </View>
       </Card>
@@ -199,7 +201,7 @@ export function Decide({ theme, id, reloadToken = 0, onDecided, onPending }: Pro
         {result.message}
       </Text>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        {result.outcome === "retry" ? <ActionButton theme={theme} label="Try again" onPress={() => void submit(request)} /> : null}
+        {result.outcome === "retry" ? <ActionButton theme={theme} label="Try again" onPress={() => void submit(request, title)} /> : null}
         <ActionButton theme={theme} label={result.outcome === "recorded" ? "Done" : "Close and reload"} onPress={reload} />
       </View>
     </Card>

@@ -2,12 +2,13 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
-  extractFindingExcerpt, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanQueue,
+  extractFindingExcerpt, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanMarks, parsePlanQueue,
   parseReadiness, pyStrip,
 } from "../server/parsers";
 
 const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
 const ROOT = "/tmp/some/meute root";
+const NONE: ReadonlySet<string> = new Set();
 
 describe("parseFindings (real captured `findings --all --json`)", () => {
   it("parses the real output", () => {
@@ -202,14 +203,47 @@ describe("run status parsers", () => {
 
   it("reads the plan queue entry by entry and counts what it cannot read", () => {
     const raw = JSON.stringify({ entries: [1, null, { task: "x" }, { name: 5 }, { name: "a", task: 2 }, { name: "ok", task: "audit" }] });
-    expect(parsePlanQueue(raw)).toEqual({ ok: true, data: { present: true, size: 6, names: ["ok/audit"], unreadable: 5 } });
+    expect(parsePlanQueue(raw, NONE)).toEqual({ ok: true, data: { present: true, size: 6, names: ["ok/audit"], unreadable: 5, attempted: 0 } });
     const odd = JSON.stringify({ entries: [[], ["a"], "name", true, {}, { name: null }, { name: "a", task: null }, { name: "bare", extra: 1 }] });
-    expect(parsePlanQueue(odd)).toEqual({ ok: true, data: { present: true, size: 8, names: ["bare"], unreadable: 7 } });
+    expect(parsePlanQueue(odd, NONE)).toEqual({ ok: true, data: { present: true, size: 8, names: ["bare"], unreadable: 7, attempted: 0 } });
   });
+
+  it("keeps a queue name on one line, without escape sequences or host paths, and spaces as they are", () => {
+    const names = ["a\nNo run holds\u2028the lock", "a\r\nb", "a\u001b[31mb\u202e", "/home/op/secret", "x\u000b/home/op/secret", "a  b", "x".repeat(500)];
+    const queue = parsePlanQueue(JSON.stringify({ entries: names.map((name) => ({ name, task: "audit" })) }), NONE);
+    expect(queue.ok && queue.data.names).toEqual([
+      "a No run holds the lock/audit", "a b/audit", "ab/audit", "<path>", "x <path>", "a  b/audit", `${"x".repeat(120)}…`,
+    ]);
+  });
+
+  it("does not name a queue entry whose name is blank, or blank once it is cleaned", () => {
+    const blank = ["", " ", "\n", "\u200b", "\u001b[31m\u001b[0m", " \u2060\u000b"].map((name) => ({ name, task: "audit" }));
+    expect(parsePlanQueue(JSON.stringify({ entries: [...blank, { name: "ok", task: "" }, { name: "\u200b.x" }] }), NONE))
+      .toEqual({ ok: true, data: { present: true, size: 8, names: ["ok", ".x"], unreadable: 6, attempted: 0 } });
+  });
+
+  it("hides a configured path in a queue name whole, spaces included", () => {
+    const queue = parsePlanQueue(JSON.stringify({ entries: [{ name: `x${ROOT}/repos`, task: "audit" }] }), NONE, [ROOT]);
+    expect(queue.ok && queue.data.names).toEqual(["x<path>"]);
+  });
+
+  it("counts and names only the queue entries Meute has not attempted, by its own key", () => {
+    const entries = [["a", "audit"], ["a", "docs"], ["b", "audit"], ["c", "audit"], ["d", undefined]].map(([name, task]) => ({ name, task }));
+    const marks = parsePlanMarks("plan/a/audit\t2026-12-24T08:00:00+00:00\nplan/b/audit\tmissing\nplan/c/audit\t\nplan/c/audit\tlater\nplan/gone/x\t1\nplan/A/docs\t1\n");
+    expect(parsePlanQueue(JSON.stringify({ entries: [...entries, 7] }), marks)).toEqual({
+      ok: true, data: { present: true, size: 6, names: ["a/docs", "c/audit", "d"], unreadable: 1, attempted: 2 },
+    });
+    expect(parsePlanQueue(JSON.stringify({ entries }), null)).toMatchObject({ ok: true, data: { size: 5, attempted: null, names: ["a/audit", "a/docs", "b/audit", "c/audit", "d"] } });
+  });
+
+  it.each(["garbage", "plan/a/audit", "plan/a/audit 1", "daily\tx", "plan/a/b\t1\nhalf a li", "\tx"])("does not read plan marks of another shape: %j", (raw) => {
+    expect(parsePlanMarks(raw)).toBeNull();
+  });
+  it("an empty plan marks file marks nothing", () => expect(parsePlanMarks("")).toEqual(NONE));
 
   it("shows the size and a bounded number of names of a very long queue", () => {
     const entries = [...Array.from({ length: 10_001 }, (_, n) => ({ name: `r${n}` })), 7];
-    const queue = parsePlanQueue(JSON.stringify({ entries }));
+    const queue = parsePlanQueue(JSON.stringify({ entries }), NONE);
     expect(queue).toMatchObject({ ok: true, data: { size: 10_002, unreadable: 1 } });
     expect(queue.ok && queue.data.names).toEqual(Array.from({ length: 20 }, (_, n) => `r${n}`));
   });
@@ -240,11 +274,11 @@ describe("run status parsers", () => {
   });
 
   it("parses the plan queue and tolerates unknown fields; hides host paths", () => {
-    const queue = parsePlanQueue(fixture("meute-root/state/plan-queue.json"));
+    const queue = parsePlanQueue(fixture("meute-root/state/plan-queue.json"), NONE);
     expect(queue).toMatchObject({ ok: true, data: { present: true, size: 2, names: ["sample/audit", "other/docs"] } });
     expect(JSON.stringify(queue)).not.toContain("/home/op");
     for (const raw of ["", "nope", "[]", "null", "5", "{}", '{"entries":5}', '{"entries":{"length":1}}']) {
-      expect(parsePlanQueue(raw)).toMatchObject({ ok: false, error: { code: "malformed" } });
+      expect(parsePlanQueue(raw, NONE)).toMatchObject({ ok: false, error: { code: "malformed" } });
     }
   });
 });

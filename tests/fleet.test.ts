@@ -128,8 +128,27 @@ describe("runStatus", () => {
     expect(result.data.lock).toMatchObject({ ok: true, data: { state: "info", slot: "daily", key: "sample/audit" } });
     expect(result.data.log).toMatchObject({ ok: true, data: { partial: false } });
     expect(result.data.log.ok && result.data.log.data.entries).toHaveLength(2);
-    expect(result.data.queue).toMatchObject({ ok: true, data: { present: true, size: 2 } });
+    expect(result.data.queue).toMatchObject({ ok: true, data: { present: true, size: 2, attempted: 0 } });
     expect(box!.calls()).toEqual([]);
+  });
+
+  it.each<[string, string, object]>([
+    ["marks", "plan/sample/audit\t2026-12-24T08:00:00+00:00\n", { size: 2, attempted: 1, names: ["other/docs"] }],
+    ["marks of another shape", "half a li", { size: 2, attempted: null, names: ["sample/audit", "other/docs"] }],
+  ])("reads %s beside the plan queue", async (_name, marks, queue) => {
+    make();
+    writeFileSync(join(box!.root, "state/plan-complete"), marks);
+    const result = await runStatus(box!.config, { lines: 1 });
+    expect(result.ok && result.data.queue).toMatchObject({ ok: true, data: queue });
+  });
+
+  it("does not guess when the marks cannot be read, and hides the Meute root in a queue name", async () => {
+    make();
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(join(box!.root, "state/plan-complete"));
+    writeFileSync(join(box!.root, "state/plan-queue.json"), JSON.stringify({ entries: [{ name: `x${box!.root}`, task: "audit" }] }));
+    const result = await runStatus(box!.config, { lines: 1 });
+    expect(result.ok && result.data.queue).toMatchObject({ ok: true, data: { attempted: null, names: ["x<path>"] } });
   });
 
   it("treats missing files as empty and corrupt ones as per-section errors", async () => {

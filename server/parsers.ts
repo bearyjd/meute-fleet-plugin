@@ -271,28 +271,52 @@ export function parseLogLine(line: string): LogEntryData | null {
 // error for each one blocked the daemon for 0.3 to 0.7 s when measured.
 const MAX_QUEUE_NAMES = 20;
 
+// A name that starts with a letter or digit cannot be cleaned away: only the others need the slower check.
+const isBlank = (name: string): boolean => !/^[A-Za-z0-9]/.test(name) && clean(name).trim() === "";
+
 function isQueueEntry(raw: unknown): raw is { name: string; task?: string } {
   if (typeof raw !== "object" || raw === null) return false;
   const { name, task } = raw as Record<string, unknown>;
-  return typeof name === "string" && (task === undefined || typeof task === "string");
+  return typeof name === "string" && !isBlank(name) && (task === undefined || typeof task === "string");
 }
 
-/** Each entry is read on its own: one that is not readable is counted, never named or guessed at. */
-export function parsePlanQueue(text: string): Result<Queue> {
+/**
+ * The entries state/plan-complete marks as attempted, by Meute's own key (`plan/<name>/<task>`), or null when the file is not
+ * in the form Meute writes: `key<TAB>value` lines. As in its kv_get, the first line of a key counts, and only with a value.
+ */
+export function parsePlanMarks(text: string): ReadonlySet<string> | null {
+  const marks = new Map<string, boolean>();
+  for (const line of text.split("\n")) {
+    if (line === "") continue;
+    const [key, value] = line.split("\t");
+    if (!key?.startsWith("plan/") || value === undefined) return null;
+    if (!marks.has(key)) marks.set(key, value !== "");
+  }
+  return new Set([...marks].filter(([, attempted]) => attempted).map(([key]) => key));
+}
+
+/**
+ * Each entry is read on its own: one that is not readable is counted, never named or guessed at. Entries in `marks` are
+ * counted as attempted and not named. Null marks: it is not known which were, so all are named and `attempted` is null.
+ */
+export function parsePlanQueue(text: string, marks: ReadonlySet<string> | null, knownPaths: readonly string[] = []): Result<Queue> {
   const json = parseJson(text);
   if (!json.ok) return bad("malformed", "plan-queue.json was not valid JSON");
   const entries = typeof json.value === "object" && json.value !== null ? (json.value as Record<string, unknown>)["entries"] : undefined;
   if (!Array.isArray(entries)) return bad("malformed", "plan-queue.json had an unexpected shape");
   const names: string[] = [];
   let unreadable = 0;
+  let attempted = 0;
   for (const entry of entries as unknown[]) {
     if (!isQueueEntry(entry)) unreadable += 1;
+    else if (marks?.has(`plan/${entry.name}/${entry.task ?? ""}`)) attempted += 1;
     else if (names.length < MAX_QUEUE_NAMES) {
       const { name, task } = entry;
-      names.push(clean(task ? `${name}/${task}` : name, 120));
+      // Shown on the run card, one line each: a name must not pass for another line, nor carry a host path.
+      names.push(redactPaths(clean(oneLine(task ? `${name}/${task}` : name), 120), knownPaths));
     }
   }
-  return { ok: true, data: { present: true, size: entries.length, names, unreadable } };
+  return { ok: true, data: { present: true, size: entries.length, names, unreadable, attempted: marks === null ? null : attempted } };
 }
 
 // ----------------------------------------------------------------- reports

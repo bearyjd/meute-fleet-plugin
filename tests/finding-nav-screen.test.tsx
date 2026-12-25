@@ -53,6 +53,8 @@ const LAST = "alpha/r#1";
 let root: Renderer;
 const nodes = (type: string) => root.root.findAll((n: TestInstance) => n.type === type);
 const labels = () => nodes("Pressable").map((n) => String(n.props["accessibilityLabel"]));
+const handler = (label: string) =>
+  nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label)!.props["onPress"] as () => void;
 const texts = () => nodes("Text").map((n) => [n.props["children"]].flat().join(""));
 const press = async (label: string) => {
   const node = nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label);
@@ -164,8 +166,6 @@ describe("Previous and Next on the finding screen", () => {
   ])("a press on Next right after a %s was sent, before the buttons are gone, does not leave it", async (_name, steps, confirm) => {
     await open(SECOND);
     for (const label of steps) await press(label);
-    const handler = (label: string) =>
-      nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label)!.props["onPress"] as () => void;
     const [send, next, previous] = [handler(confirm), handler("Next"), handler("Previous")];
     await act(async () => { send(); next(); previous(); });
     expect(h.sent).toHaveLength(1);
@@ -180,8 +180,6 @@ describe("Previous and Next on the finding screen", () => {
   describe.each([
     ["decision", ["Dismiss…", "other", "Review"], "Confirm dismiss"], ["promotion", ["Promote to ticket…"], "Confirm promote"],
   ])("two events before one render, for a %s", (_name, steps, confirm) => {
-    const handler = (label: string) =>
-      nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label)!.props["onPress"] as () => void;
     const ready = async () => { await open(SECOND); for (const label of steps) await press(label); };
 
     it("Cancel right after Confirm does not cancel what was sent, and the buttons come back with the answer", async () => {
@@ -341,6 +339,29 @@ describe("Previous and Next on the finding screen", () => {
       expect(texts()).toContain("answer recorded");
       expect(moves()).toEqual(["Previous", "Next"]);
     });
+  });
+
+  it("Cancel and then Review before one render closes the form, and nothing comes back", async () => {
+    await open(SECOND);
+    await press("Resolve…");
+    await act(async () => (nodes("TextInput")[0]!.props["onChangeText"] as (value: string) => void)("fixed it"));
+    const [cancel, review] = [handler("Cancel"), handler("Review")];
+    await act(async () => { cancel(); review(); });
+    expect(labels()).toEqual(expect.arrayContaining(["Dismiss…", "Resolve…"]));
+    expect(labels().filter((label) => /^(Confirm|Cancel)/.test(label))).toEqual([]);
+  });
+
+  it("the confirm card shows the request it sends, also when the note changed after Review", async () => {
+    await open(SECOND);
+    await press("Resolve…");
+    await act(async () => (nodes("TextInput")[0]!.props["onChangeText"] as (value: string) => void)("fixed it"));
+    const [review, note] = [handler("Review"), nodes("TextInput")[0]!.props["onChangeText"] as (value: string) => void];
+    await act(async () => { review(); note("something else"); });
+    expect(texts()).toEqual(expect.arrayContaining(["Confirm: resolve this finding", `title ${SECOND}`, "Note: fixed it"]));
+    await press("Confirm resolve");
+    expect(h.sent.map(({ input }) => [input["action"], input["note"]])).toEqual([["resolve", "fixed it"]]);
+    await reply("retry");
+    expect(texts()).toContain(`title ${SECOND}`);
   });
 
   it.each([["decision", sendDismiss], ["promotion", sendPromote]])("wait after an indeterminate %s until it is closed", async (_name, send) => {

@@ -8,11 +8,11 @@ import { decisionProblem, type DecisionRequest } from "../shared/decisions";
 import { parseFindingId } from "../shared/validate";
 import type { FleetConfig } from "./config";
 import {
-  extractFindingExcerpt, parseDecision, unsure, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanQueue,
-  parseReadiness, parseResults, reportPages, type Result,
+  extractFindingExcerpt, parseDecision, unsure, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanMarks,
+  parsePlanQueue, parseReadiness, parseResults, reportPages, type Result,
 } from "./parsers";
 import { runAllowlisted, type RunOutcome } from "./runner";
-import { readLockInfo, readPlanQueue, readReportFile, tailLog, type FsError } from "./safefs";
+import { readLockInfo, readPlanMarks, readPlanQueue, readReportFile, tailLog, type FsError } from "./safefs";
 
 const now = () => new Date().toISOString();
 const success = <T>(data: T): Envelope<T> => ({ ok: true, observedAt: now(), data });
@@ -147,10 +147,13 @@ export async function runStatus(config: FleetConfig, input: { lines: number }): 
       ? { ok: true, data: { size: 0, partial: false, entries: [] } }
       : { ok: false, error: fromFs(logTail) };
 
+  // After the queue: Meute replaces that first and then removes the marks, so old marks are hardly ever read with a new plan.
+  const marksFile = await readPlanMarks(root);
+  const marks = marksFile.ok ? parsePlanMarks(marksFile.text) : marksFile.code === "not_found" ? new Set<string>() : null;
   const queue: RunStatusData["queue"] = queueFile.ok
-    ? parsed(parsePlanQueue(queueFile.text))
+    ? parsed(parsePlanQueue(queueFile.text, marks, knownPaths(config)))
     : queueFile.code === "not_found"
-      ? { ok: true, data: { present: false, size: 0, names: [], unreadable: 0 } }
+      ? { ok: true, data: { present: false, size: 0, names: [], unreadable: 0, attempted: 0 } }
       : { ok: false, error: fromFs(queueFile) };
 
   return success({ lock, log, queue });
