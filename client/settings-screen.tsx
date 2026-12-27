@@ -1,8 +1,9 @@
 import { useSettings, type PluginSurfaceProps } from "@getpaseo/plugin/client";
 import { SettingsAction, SettingsCard, SettingsInput, SettingsSection, SettingsSwitch } from "@getpaseo/plugin/client/ui";
-import { useCallback, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useMemo, useRef, useState } from "react";
 import { Text } from "react-native";
 import { fleetSettings, type FleetSettingsValues } from "../shared/settings";
+import { SectionLiveContext } from "./section-live";
 import { FIELD_LABELS, FIELD_ORDER, validateDraft } from "./settings-form";
 
 const trimmed = (values: FleetSettingsValues): FleetSettingsValues => ({
@@ -22,6 +23,7 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
   save(values: FleetSettingsValues, revision: string): Promise<boolean>;
   onReload(): void;
 }) {
+  const live = useContext(SectionLiveContext);
   // Optimistic concurrency: the draft is saved against the revision it was based on, so the host
   // rejects it if another client saved meanwhile, instead of silently reverting that change.
   const [baseRevision, setBaseRevision] = useState(revision);
@@ -99,7 +101,7 @@ function Form({ values, revision, save, saving, saveError, onReload, warningColo
           disabled={saving}
           onValueChange={(allowRoadmap) => setDraft((current) => ({ ...current, allowRoadmap }))}
         />
-        <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid || conflict} onPress={() => void onSave()} error={saveError} />
+        <SettingsAction label="Settings" actionLabel="Save" disabled={saving || invalid || conflict} onPress={() => { if (live()) void onSave(); }} error={saveError} />
       </SettingsCard>
     </SettingsSection>
   );
@@ -109,6 +111,7 @@ export function FleetSettings({ theme }: PluginSurfaceProps) {
   const settings = useSettings(fleetSettings);
   // Bumping the key remounts the form: a fresh draft and base revision from the current document.
   const [formKey, setFormKey] = useState(0);
+  const live = useContext(SectionLiveContext);
   const muted = useMemo(() => ({ color: theme.colors.foregroundMuted }), [theme]);
   // Reset discards the stored document, so it takes a second press. The confirmation is for the
   // revision that was showing when Reset was pressed: a different revision (another client wrote,
@@ -138,7 +141,7 @@ export function FleetSettings({ theme }: PluginSurfaceProps) {
               <SettingsAction
                 label="This cannot be undone"
                 actionLabel="Discard"
-                onPress={() => { setConfirmingRevision(null); void settings.reset(); }}
+                onPress={() => { if (!live()) return; setConfirmingRevision(null); void settings.reset(); }}
               />
               <SettingsAction label="Keep the stored settings" actionLabel="Cancel" onPress={() => setConfirmingRevision(null)} />
             </>

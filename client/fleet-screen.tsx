@@ -3,6 +3,7 @@ import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { Chip } from "./common";
+import { SectionLiveContext } from "./section-live";
 import { correctFleetOnTop, FleetHostContext, FleetOpenContext, openIdOf } from "./screen-cover";
 import { FindingDetail } from "./finding-detail";
 import { Inbox } from "./inbox";
@@ -31,7 +32,7 @@ const SECTIONS: ReadonlyArray<{ id: Section; label: string }> = [
 
 export function FleetScreen(props: PluginScreenProps) {
   const { theme, layout } = props;
-  const [section, setSection] = useState<Section>("overview");
+  const [section, renderSection] = useState<Section>("overview");
   const [selected, setSelected] = useState<string | null>(null);
   // The inbox list as it was when the finding was opened. Never recomputed: a decided finding leaves the "New"
   // filter, and Previous and Next would then jump.
@@ -40,12 +41,9 @@ export function FleetScreen(props: PluginScreenProps) {
   const [filters, setFilters] = useState(DEFAULT_INBOX_FILTERS);
   // Held here, not in Overview: it unmounts when another section is chosen, while its calls may still be open.
   const [turns] = useState(newTurns);
-  // Tells an open finding that a chip leaves it, before that is rendered: a Confirm pressed after it must send nothing.
-  const leaving = useRef<(() => void) | null>(null);
-  const goTo = (next: Section) => {
-    if (next !== "finding") leaving.current?.();
-    setSection(next);
-  };
+  // The section asked for last. It differs from `section`, the one rendered, between a press that leaves and the render.
+  const wanted = useRef(section);
+  const setSection = (next: Section) => { wanted.current = next; renderSection(next); };
   const compact = layout.compact;
   const hostId = props.host?.id ?? null;
   const openId = openIdOf(props.params);
@@ -62,10 +60,11 @@ export function FleetScreen(props: PluginScreenProps) {
         </Text>
         <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
           {SECTIONS.map((entry) => (
-            <Chip key={entry.id} theme={theme} label={entry.label} selected={section === entry.id} onPress={() => goTo(entry.id)} />
+            <Chip key={entry.id} theme={theme} label={entry.label} selected={section === entry.id} onPress={() => setSection(entry.id)} />
           ))}
         </View>
       </View>
+      <SectionLiveContext.Provider value={() => wanted.current === section}>
       <View style={{ flex: 1 }}>
         {section === "overview" ? <Overview theme={theme} compact={compact} turns={turns} onOpen={setSection} /> : null}
         {section === "inbox" ? (
@@ -74,7 +73,7 @@ export function FleetScreen(props: PluginScreenProps) {
         ) : null}
         {section === "finding" ? (
           <FindingDetail theme={theme} compact={compact} id={selected} onBack={() => setSection("inbox")}
-            list={{ order, onGo: setSelected }} leaving={leaving} />
+            list={{ order, onGo: setSelected }} />
         ) : null}
         {section === "repos" ? <Repos theme={theme} compact={compact} /> : null}
         {section === "readiness" ? <Readiness theme={theme} compact={compact} /> : null}
@@ -90,6 +89,7 @@ export function FleetScreen(props: PluginScreenProps) {
           </ScrollView>
         ) : null}
       </View>
+      </SectionLiveContext.Provider>
     </View>
     </FleetOpenContext.Provider>
     </FleetHostContext.Provider>
