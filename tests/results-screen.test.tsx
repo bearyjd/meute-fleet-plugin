@@ -149,7 +149,10 @@ describe("Results screen", () => {
     expect(nodes("Pressable").filter((n) => n.props["accessibilityRole"] === "link")).toEqual([]);
     const pr = nodes("Text").find((n) => n.props["children"] === "https://github.com/alpha/repo/pull/12");
     expect(pr?.props["selectable"]).toBe(true);
-    expect(nodes("Pressable").map((n) => n.props["accessibilityLabel"])).toEqual(["Refresh results"]);
+    expect(nodes("Pressable").map((n) => n.props["accessibilityLabel"])).toEqual([
+      "All 7", "In progress 4", "Blocked 1", "Draft PR 1", "Approved, no PR 1",
+      "All repos", "alpha", "beta", "delta", "gamma", "Refresh results",
+    ]);
   });
 
   it("a hostile PR URL in an answer is never rendered (defence in depth: the view model refuses it)", async () => {
@@ -206,6 +209,117 @@ describe("Results screen", () => {
     const button = nodes("Pressable").find((n) => n.props["accessibilityLabel"] === "Refresh results")!;
     await act(async () => (button.props["onPress"] as () => void)());
     expect(host.pending).toHaveLength(1);
+  });
+});
+
+describe("filters", () => {
+  const chip = (label: string) => nodes("Pressable").find((n) => n.props["accessibilityLabel"] === label);
+  const labels = () => nodes("Pressable").map((n) => n.props["accessibilityLabel"] as string);
+  const press = async (label: string) => { await act(async () => (chip(label)!.props["onPress"] as () => void)()); };
+  const selected = (label: string) => (chip(label)!.props["accessibilityState"] as { selected: boolean }).selected;
+  const titles = () => nodes("Text").filter((n) => n.props["accessibilityRole"] === "header").map((n) => (n.props["children"] as string).replace(/ .*/, ""));
+  const lines = () => nodes("Text").map((n) => [n.props["children"]].flat().join(""));
+  const poll = async (value: unknown) => {
+    await act(async () => { vi.advanceTimersByTime(30_000); });
+    await answer(value);
+  };
+  const ALL = ["alpha/t-published", "delta/t-moved", "beta/t-blocked", "beta/t-approved", "alpha/t-inflight", "gamma/t-legacy", "delta/t-odd"];
+  const STATES: Array<[string, string[]]> = [
+    ["All 7", ALL],
+    ["In progress 4", ["delta/t-moved", "alpha/t-inflight", "gamma/t-legacy", "delta/t-odd"]],
+    ["Blocked 1", ["beta/t-blocked"]],
+    ["Draft PR 1", ["alpha/t-published"]],
+    ["Approved, no PR 1", ["beta/t-approved"]],
+  ];
+  const shown = async (value: unknown = data()) => { await mount(); await answer(value); };
+
+  it.each(STATES)("%s gives exactly its tickets, in Meute's order", async (label, expected) => {
+    await shown();
+    await press(label);
+    expect(titles()).toEqual(expected);
+    expect(lines()).toContain(`${expected.length} of 7 tickets`);
+    expect(STATES.map(([other]) => selected(other))).toEqual(STATES.map(([other]) => other === label));
+  });
+
+  it("a repo chip and a state chip combine, and the state counts follow the repo", async () => {
+    await shown();
+    expect(selected("All repos")).toBe(true);
+    await press("beta");
+    expect(labels().slice(0, 5)).toEqual(["All 2", "In progress 0", "Blocked 1", "Draft PR 0", "Approved, no PR 1"]);
+    expect(titles()).toEqual(["beta/t-blocked", "beta/t-approved"]);
+    await press("Approved, no PR 1");
+    expect(titles()).toEqual(["beta/t-approved"]);
+    expect(lines()).toContain("1 of 7 tickets");
+    expect([selected("beta"), selected("All repos")]).toEqual([true, false]);
+    await press("All repos");
+    expect(titles()).toEqual(["beta/t-approved"]);
+  });
+
+  it("a repo that disappears on the next poll falls back to all repos", async () => {
+    await shown();
+    await press("beta");
+    await poll(data({ results: FIXTURE.results.filter((row) => row.repo !== "beta") }));
+    expect(chip("beta")).toBeUndefined();
+    expect(selected("All repos")).toBe(true);
+    expect(titles()).toEqual(ALL.filter((title) => !title.startsWith("beta/")));
+    expect(labels()).toContain("All 5");
+  });
+
+  it("with fewer than two repos there is no repo row, and a chosen repo that is left alone reads as all", async () => {
+    await shown();
+    await press("beta");
+    const [real] = FIXTURE.results;
+    await poll(data({ results: [...FIXTURE.results.filter((row) => row.repo === "beta"), { ...real, repo: null, key: "none/t" }] }));
+    expect(chip("All repos")).toBeUndefined();
+    expect(chip("beta")).toBeUndefined();
+    expect(titles()).toEqual(["beta/t-blocked", "beta/t-approved", "none/t"]);
+  });
+
+  it("a ticket with no repo is listed under All repos only", async () => {
+    const [real] = FIXTURE.results;
+    await shown(data({ results: [...FIXTURE.results, { ...real, repo: null, key: "none/t" }] }));
+    expect(titles()).toContain("none/t");
+    for (const repo of ["alpha", "beta", "delta", "gamma"]) {
+      await press(repo);
+      expect(titles()).not.toContain("none/t");
+    }
+  });
+
+  it("an approved ticket with a draft PR is not 'Approved, no PR', and a ticket may match two chips", async () => {
+    const [real] = FIXTURE.results;
+    await shown(data({ results: [{ ...real, key: "alpha/t-both", phase: "in-flight", outcome: "approved" }] }));
+    expect(labels().slice(0, 5)).toEqual(["All 1", "In progress 1", "Blocked 0", "Draft PR 1", "Approved, no PR 0"]);
+  });
+
+  it("no match and no tickets say different things", async () => {
+    await shown();
+    await press("alpha");
+    await press("Blocked 0");
+    expect(titles()).toEqual([]);
+    expect(lines()).toContain("0 of 7 tickets");
+    expect(lines()).toContain("No ticket matches these filters.");
+    expect(lines()).not.toContain(EMPTY_RESULTS);
+    await poll(data({ results: [] }));
+    expect(lines()).toContain(EMPTY_RESULTS);
+    expect(lines()).not.toContain("No ticket matches these filters.");
+    expect(lines().filter((line) => / tickets$/.test(line))).toEqual([]);
+    expect(labels()).toEqual(["Refresh results"]);
+  });
+
+  it.each([
+    ["truncated", { truncated: true }, ["More tickets exist than Meute lists here; these are the newest."]],
+    ["unreadable", { unreadable: 2 }, ["2 ticket(s) could not be read: this list is incomplete."]],
+  ])("a %s answer keeps its warning and counts listed tickets under every filter", async (_name, over, warnings) => {
+    await shown(data(over));
+    for (const [label, expected] of STATES) {
+      await press(label);
+      expect(lines()).toEqual(expect.arrayContaining(warnings));
+      expect(lines()).toContain(`${expected.length} of 7 listed tickets`);
+    }
+    await press("alpha");
+    await press("Blocked 0");
+    expect(lines()).toEqual(expect.arrayContaining(warnings));
+    expect(lines()).toContain("0 of 7 listed tickets");
   });
 });
 
