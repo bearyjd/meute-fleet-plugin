@@ -9,6 +9,13 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
 
+### Fixed
+
+- A button pressed right after a section chip, before the new section was shown, still acted on the section just left (for
+  example "Start building" on the roadmap, or Save in Settings). It now does nothing, as a Confirm on a finding already did.
+- A finding's location could show an absolute host path written straight after some opening brackets, quotes, separators
+  or arrows (for example `〈`, `、`, `⇒` or `=>`). It now reads `<path>`.
+
 ### Added
 
 - A read-only **Needs you** section, first in the row and the one the Fleet screen now opens on (it was the inbox): how many findings
