@@ -46,6 +46,11 @@ export function FleetScreen(props: PluginScreenProps) {
     if (next !== "finding") leaving.current?.();
     setSection(next);
   };
+  // The repo picker is left as it is: it is a remembered choice, and the inbox says what it hides.
+  const showNew = () => {
+    setFilters((current) => ({ ...DEFAULT_INBOX_FILTERS, order: current.order, state: "new" }));
+    setSection("inbox");
+  };
   const compact = layout.compact;
   const hostId = props.host?.id ?? null;
   const openId = openIdOf(props.params);
@@ -67,7 +72,7 @@ export function FleetScreen(props: PluginScreenProps) {
         </View>
       </View>
       <View style={{ flex: 1 }}>
-        {section === "overview" ? <Overview theme={theme} compact={compact} turns={turns} onOpen={setSection} /> : null}
+        {section === "overview" ? <Overview theme={theme} compact={compact} turns={turns} onOpen={setSection} onShowNew={showNew} /> : null}
         {section === "inbox" ? (
           <Inbox theme={theme} compact={compact} filters={filters} onFilters={setFilters}
             onSelect={(id, shown) => { setSelected(id); setOrder(shown); setSection("finding"); }} />

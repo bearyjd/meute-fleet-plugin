@@ -26,6 +26,8 @@ export interface OverviewView {
   /** All four answers are current and complete, nothing waits for the operator, and the fleet is healthy. */
   readonly nothingWaiting: boolean;
   readonly findings: TextTone[];
+  /** How many findings the Findings card calls new; 0 without an answer. */
+  readonly newCount: number;
   readonly roadmap: TextTone[];
   readonly tickets: TextTone[];
   readonly health: TextTone[];
@@ -101,6 +103,7 @@ export function overviewView(
       && plan !== undefined && !planStale && proposed + blocked + merge === 0 && needs.length === 0
       && tickets !== undefined && !ticketsStale && tickets.unreadable === 0 && !tickets.truncated && stuck + drafts === 0
       && fleet?.state === "healthy" && !healthStale,
+    newCount: fresh.length,
     findings: [...status(findings, "Findings unavailable"), ...(list === undefined ? [] : [
       line(`${fresh.length} new finding${fresh.length === 1 ? "" : "s"}, ${severe} of them CRITICAL or HIGH`,
         severe > 0 ? "danger" : fresh.length > 0 ? "warning" : "muted", listStale),
