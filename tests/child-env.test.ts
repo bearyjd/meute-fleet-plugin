@@ -59,7 +59,7 @@ describe("the child gets a private, empty HOME", () => {
     const savedHome = process.env["HOME"];
     process.env["HOME"] = evil; // the daemon's own HOME is not inherited either
     try {
-      const settings = { meutePath: box.config.meutePath, meuteRoot: box.config.meuteRoot, readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", homeDir: evil };
+      const settings = { meutePath: box.config.meutePath, meuteRoot: box.config.meuteRoot, readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", ghConfigDir: "", homeDir: evil };
       const config = await resolveConfig(settings as never);
       expect(config.ok).toBe(true);
       const result = await runAllowlisted({ ...(config.ok ? config.data : box.config), homeDir: evil } as RunnerConfig, "findings_list");

@@ -34,7 +34,7 @@ import contribute from "../index.client";
 import { clearFleetOnTop, FleetHostContext, publishFleetOnTop, useScreenVisible } from "../client/screen-cover";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
-const values = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false };
+const values = { meutePath: "/a/bin/meute", meuteRoot: "/a", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", ghConfigDir: "", allowDecisions: false, allowManagedRuns: false };
 const ready = {
   status: "ready", values, revision: "rev1", saving: false, saveError: null,
   save: async (v: Record<string, string>, revision: string) => { h.saves.push({ values: v, revision }); return true; },

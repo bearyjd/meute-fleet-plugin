@@ -67,6 +67,34 @@ export async function checkRunnerPath(runnerPath: string | undefined, uid: numbe
 }
 
 /**
+ * The gh config directory holds a GitHub login, and its files say where gh sends it: the directory and gh's two
+ * files must be real, owned by the daemon user (or root) and not writable by group or others, under a safe chain.
+ */
+export async function checkGhConfigDir(dir: string, uid: number = daemonUid()): Promise<SafetyCheck> {
+  const bad = unsafe(
+    "the gh config directory must be a real directory owned by the daemon user, and it, its config.yml and hosts.yml " +
+    "and the directories above it must not be writable by group or others (remove those write bits)",
+  );
+  if (!isSafeAbsolutePath(dir)) return bad;
+  const owned = (info: { uid: number; mode: number }) => (info.uid === uid || info.uid === 0) && (info.mode & WRITABLE_BY_OTHERS) === 0;
+  try {
+    if ((await realpath(dir)) !== dir) return bad;
+    const info = await lstat(dir);
+    if (!info.isDirectory() || !owned(info) || !(await checkAncestors(dirname(dir), uid)).ok) return bad;
+    for (const name of ["config.yml", "hosts.yml"]) {
+      const file = await lstat(join(dir, name)).catch((error: NodeJS.ErrnoException) => {
+        if (error.code === "ENOENT") return null;
+        throw error;
+      });
+      if (file !== null && (!file.isFile() || !owned(file))) return bad;
+    }
+  } catch {
+    return bad;
+  }
+  return { ok: true };
+}
+
+/**
  * The allowlist pins argv; this pins the executable. Run before EVERY spawn (settings are written
  * by any client with daemon.manage, so they are input, not trusted configuration):
  *  - meutePath is exactly <meuteRoot>/bin/meute and no component of it is a symlink;
@@ -135,7 +163,7 @@ export async function resolveUnchecked(values: FleetSettingsValues): Promise<Res
   if (values.meutePath !== join(values.meuteRoot, "bin", "meute")) {
     return refuse("invalid_config", "The Meute binary must be <MEUTE_ROOT>/bin/meute");
   }
-  for (const optional of [values.xdgRuntimeDir, values.readinessRecordPath, values.readinessPolicyPath]) {
+  for (const optional of [values.xdgRuntimeDir, values.ghConfigDir, values.readinessRecordPath, values.readinessPolicyPath]) {
     if (optional !== "" && !isSafeAbsolutePath(optional)) return refuse("invalid_config", "A configured path is not valid");
   }
   if (values.runnerPath !== "" && !isSafePathList(values.runnerPath)) {
@@ -158,6 +186,7 @@ export async function resolveUnchecked(values: FleetSettingsValues): Promise<Res
       meuteRoot: values.meuteRoot,
       ...(values.runnerPath !== "" ? { runnerPath: values.runnerPath } : {}),
       ...(values.xdgRuntimeDir !== "" ? { xdgRuntimeDir: values.xdgRuntimeDir } : {}),
+      ...(values.ghConfigDir !== "" ? { ghConfigDir: values.ghConfigDir } : {}),
       ...(values.readinessRecordPath !== "" ? { readinessRecordPath: values.readinessRecordPath } : {}),
       ...(values.readinessPolicyPath !== "" ? { readinessPolicyPath: values.readinessPolicyPath } : {}),
       ...(values.allowDecisions === true ? { allowDecisions: true } : {}),

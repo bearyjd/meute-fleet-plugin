@@ -16,7 +16,7 @@ import { spawn } from "node:child_process";
 import { userInfo } from "node:os";
 import { join } from "node:path";
 import type { ErrorCode } from "../shared/contracts";
-import { checkExecutable, type SafetyCheck } from "./config";
+import { checkExecutable, checkGhConfigDir, type SafetyCheck } from "./config";
 import { checkRuntimeDir, PRIVATE_HOME_UNAVAILABLE, releaseHome, takeHome } from "./session";
 import {
   isDismissReason, isFindingNumber, isNote, isPrUrl, isReportId, isRequestKey, isRevision,
@@ -29,6 +29,8 @@ export interface RunnerConfig {
   readonly meuteRoot: string;
   readonly runnerPath?: string;
   readonly xdgRuntimeDir?: string;
+  /** Passed as GH_CONFIG_DIR to the commands marked `gh`, and to no other. */
+  readonly ghConfigDir?: string;
   readonly timeoutMs?: number;
   readonly graceMs?: number;
   readonly maxOutputBytes?: number;
@@ -42,6 +44,8 @@ interface CommandSpec {
   readonly optional?: ReadonlyArray<readonly [string, string]>;
   /** Exit codes that carry data (readiness 1/2, health 1). Anything else is an error. */
   readonly okExitCodes: readonly number[];
+  /** The command has Meute ask GitHub, so it gets the configured gh login. */
+  readonly gh?: true;
 }
 
 export type CommandId = "findings_list" | "results_list" | "health" | "readiness_validate" | "decide_dismiss" | "decide_resolve" | "promote_ticket"
@@ -120,7 +124,7 @@ export const ALLOWLIST: Readonly<Record<CommandId, CommandSpec>> = Object.freeze
   roadmap_retry: roadmap(["retry", "{id}"], { id: isItemId }),
   roadmap_skip: roadmap(["skip", "{id}"], { id: isItemId }),
   roadmap_restore: roadmap(["restore", "{id}"], { id: isItemId }),
-  roadmap_deliver: roadmap(["deliver", "{id}", "--pr", "{pr}"], { id: isItemId, pr: isPrRef }),
+  roadmap_deliver: Object.freeze({ ...roadmap(["deliver", "{id}", "--pr", "{pr}"], { id: isItemId, pr: isPrRef }), gh: true }),
   roadmap_plan: roadmap(["plan", "{repo}"], { repo: isSafeName }),
   roadmap_discover: roadmap(["discover", "{repo}"], { repo: isSafeName }),
   roadmap_add: roadmap(["add", "{repo}", "--title", "{title}", "--spec", "{spec}"],
@@ -175,9 +179,10 @@ function currentUser(): string {
 
 /**
  * The complete child environment. Nothing else is inherited from the daemon. `home` is the
- * private HOME from session.ts; `runtimeDir` is XDG_RUNTIME_DIR only if it passed checkRuntimeDir.
+ * private HOME from session.ts; `runtimeDir` is XDG_RUNTIME_DIR only if it passed checkRuntimeDir;
+ * `ghConfigDir` is given only for a command that asks GitHub, after checkGhConfigDir.
  */
-export function buildEnv(config: RunnerConfig, home: string, runtimeDir?: string): Record<string, string> {
+export function buildEnv(config: RunnerConfig, home: string, runtimeDir?: string, ghConfigDir?: string): Record<string, string> {
   const env: Record<string, string> = {
     PATH: config.runnerPath && isSafePathList(config.runnerPath) ? config.runnerPath : DEFAULT_PATH,
     HOME: home,
@@ -197,6 +202,7 @@ export function buildEnv(config: RunnerConfig, home: string, runtimeDir?: string
     GIT_CONFIG_NOSYSTEM: "1",
   };
   if (runtimeDir !== undefined && isSafeAbsolutePath(runtimeDir)) env["XDG_RUNTIME_DIR"] = runtimeDir;
+  if (ghConfigDir !== undefined) env["GH_CONFIG_DIR"] = ghConfigDir;
   return env;
 }
 
@@ -204,9 +210,11 @@ export function buildEnv(config: RunnerConfig, home: string, runtimeDir?: string
  * Made right before a spawn: the environment with, if safe now, XDG_RUNTIME_DIR. `runtime`
  * says whether the child gets XDG_RUNTIME_DIR, and why not; health relies on it, not on a probe of its own.
  */
-async function prepareEnv(config: RunnerConfig, home: string): Promise<{ env: Record<string, string>; runtime: SafetyCheck }> {
+async function prepareEnv(
+  config: RunnerConfig, home: string, ghConfigDir: string | undefined,
+): Promise<{ env: Record<string, string>; runtime: SafetyCheck }> {
   const probe = await checkRuntimeDir(config.xdgRuntimeDir);
-  const env = buildEnv(config, home, probe.ok ? config.xdgRuntimeDir : undefined);
+  const env = buildEnv(config, home, probe.ok ? config.xdgRuntimeDir : undefined, ghConfigDir);
   const passed = env["XDG_RUNTIME_DIR"] !== undefined;
   const runtime: SafetyCheck = passed ? { ok: true }
     : probe.ok ? { ok: false, message: "Health cannot be verified: XDG_RUNTIME_DIR is not a valid path" } : probe;
@@ -279,7 +287,7 @@ export function runAllowlisted(
   // The configured environment and limits are part of the key: a call after a settings change must
   // not get an answer computed with the old PATH/XDG_RUNTIME_DIR.
   const key = JSON.stringify([
-    config.meutePath, argv, config.runnerPath ?? "", config.xdgRuntimeDir ?? "", effectiveTimeoutMs(config), effectiveGraceMs(config), effectiveMaxOutputBytes(config),
+    config.meutePath, argv, config.runnerPath ?? "", config.xdgRuntimeDir ?? "", config.ghConfigDir ?? "", effectiveTimeoutMs(config), effectiveGraceMs(config), effectiveMaxOutputBytes(config),
   ]);
   const existing = inflight.get(key);
   if (existing) return existing;
@@ -287,12 +295,17 @@ export function runAllowlisted(
     // Re-validated right before every spawn, not only when the settings were saved.
     const safety = await checkExecutable(config);
     if (!safety.ok) return fail("invalid_config", safety.message);
+    const ghConfigDir = ALLOWLIST[id as CommandId].gh ? config.ghConfigDir : undefined;
+    if (ghConfigDir !== undefined) {
+      const login = await checkGhConfigDir(ghConfigDir);
+      if (!login.ok) return fail("invalid_config", login.message);
+    }
     const home = await takeHome();
     if (home === null) return fail("unavailable", PRIVATE_HOME_UNAVAILABLE);
     // The call may settle before the child is gone, so the HOME is held until both have happened.
     let childGone: Promise<void> = Promise.resolve();
     try {
-      const { env, runtime } = await prepareEnv(config, home);
+      const { env, runtime } = await prepareEnv(config, home, ghConfigDir);
       return await execute(config, id, argv, env, runtime, (gone) => { childGone = gone; });
     } finally {
       void childGone.then(() => releaseHome(home));

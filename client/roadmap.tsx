@@ -237,7 +237,7 @@ function Deliver({ theme, id, live, act }: { theme: PluginTheme; id: string; liv
         ? <Text accessibilityLiveRegion="polite" style={warning}>Type a pull request number, or its https://github.com/owner/name/pull/1 address.</Text>
         : null}
       <Text selectable style={muted}>
-        {`The plugin gives Meute no GitHub login. If Meute answers that GitHub gave no answer, run this on the Meute host: meute roadmap deliver ${id} --pr <number>`}
+        {`Meute gets a GitHub login only if the gh config directory is set in Settings. If it answers that GitHub gave no answer, set that, or run this on the Meute host: meute roadmap deliver ${id} --pr <number>`}
       </Text>
       <View style={ROW}>
         {isPrRef(pr) ? <ActionButton theme={theme} label="Continue…" onPress={() => setStep("confirming")} /> : null}

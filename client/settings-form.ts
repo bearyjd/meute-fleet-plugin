@@ -11,10 +11,14 @@ export const FIELD_LABELS: Readonly<Record<SettingsField, { label: string; hint:
   readinessPolicyPath: { label: "Owner policy (JSON)", hint: "Optional. Absolute path" },
   runnerPath: { label: "PATH for meute (optional)", hint: "Colon-separated absolute directories; default /usr/local/bin:/usr/bin:/bin" },
   xdgRuntimeDir: { label: "XDG_RUNTIME_DIR (optional)", hint: "Needed for the health check: the daemon user's own runtime dir with a live user bus (for example /run/user/1000)" },
+  ghConfigDir: {
+    label: "gh config directory (optional)",
+    hint: "Empty: Meute gets no GitHub login. Set (the daemon user's .config/gh, as an absolute path): \"delivered by a PR\" in the Roadmap, and no other command, can use that gh login with all of its scopes. Anyone who can manage this daemon can press it.",
+  },
 };
 
 export const FIELD_ORDER: readonly SettingsField[] = [
-  "meuteRoot", "meutePath", "readinessRecordPath", "readinessPolicyPath", "runnerPath", "xdgRuntimeDir",
+  "meuteRoot", "meutePath", "readinessRecordPath", "readinessPolicyPath", "runnerPath", "xdgRuntimeDir", "ghConfigDir",
 ];
 
 /** Field-level errors for a draft. Empty means every non-empty value is well formed. */

@@ -20,7 +20,7 @@ beforeEach(() => {
   handlers = new Map();
   const values = {
     meutePath: box.meute, meuteRoot: box.root, readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "",
-    xdgRuntimeDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false, allowRoadmap: false,
+    xdgRuntimeDir: "", ghConfigDir: "", allowDecisions: false, allowManagedRuns: false, allowPromote: false, allowRoadmap: false,
   };
   contribute({
     registerSettings: () => ({ read: async () => ({ status: "ready", revision: "1", values }), subscribe: () => () => {} }),

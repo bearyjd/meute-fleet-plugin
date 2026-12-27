@@ -186,7 +186,7 @@ describe("delivered by a pull request", () => {
   it("sends only after a confirmation that says it cannot be undone", async () => {
     await mount(doc({ items: [stuck] }));
     await press(OPEN);
-    expect(text()).toContain("no GitHub login");
+    expect(text()).toContain("only if the gh config directory is set in Settings");
     expect(buttons()).not.toContain("Continue…");
     await type("7/files");
     expect(text()).toContain("Type a pull request number");

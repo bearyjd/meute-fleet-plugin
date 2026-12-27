@@ -92,7 +92,7 @@ describe("text safety", () => {
 describe("settings", () => {
   it("has no defaults that point anywhere", () => {
     expect(fleetSettings.schema.parse({})).toEqual({
-      meutePath: "", meuteRoot: "", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "",
+      meutePath: "", meuteRoot: "", readinessRecordPath: "", readinessPolicyPath: "", runnerPath: "", xdgRuntimeDir: "", ghConfigDir: "",
       allowDecisions: false, allowManagedRuns: false, allowPromote: false, allowRoadmap: false,
     });
   });
