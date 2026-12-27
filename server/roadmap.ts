@@ -70,6 +70,6 @@ export async function actOnRoadmap(config: FleetConfig, input: RoadmapAction): P
   if (typeof said !== "string" || answer?.["ok"] !== (outcome.exitCode === 0)) {
     return ok({ outcome: "unknown", message: "Meute's answer could not be read. Check the roadmap before you try again." });
   }
-  const message = redactPaths(sanitizeText(said, 400), [config.meuteRoot]);
+  const message = redactPaths(sanitizeText(said, 600), [config.meuteRoot]);
   return ok({ outcome: outcome.exitCode === 0 ? "done" : outcome.exitCode === 3 ? "stale" : "refused", message });
 }

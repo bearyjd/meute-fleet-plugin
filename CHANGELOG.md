@@ -11,6 +11,10 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Added
 
+- In the Roadmap, "delivered by a PR" on an item Meute lists as deliverable: a pull request number or address, then a confirmation
+  that says it cannot be undone, sent as `meute roadmap deliver <item> --pr <pr>` behind `allowRoadmap`. Meute's answer or refusal
+  is shown. The plugin gives Meute no GitHub login, so where `gh` needs one, Meute refuses and nothing changes; run the command on
+  the Meute host then. Tested with stand-ins and the real `meute roadmap` with a stand-in `gh`, not in a real Paseo.
 - A read-only **Needs you** section, first in the row and the one the Fleet screen now opens on (it was the inbox): how many findings
   are new and how many of those are CRITICAL or HIGH, how many roadmap items need your approval, are blocked or are ready to merge, and
   the health headline with its problems, each with a button to its section. It also names what

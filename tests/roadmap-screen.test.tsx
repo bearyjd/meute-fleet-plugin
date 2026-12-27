@@ -170,6 +170,62 @@ describe("controls", () => {
   });
 });
 
+describe("delivered by a pull request", () => {
+  const stuck = item("R-4", "blocked", { actions: ["retry", "skip", "deliver"] });
+  const OPEN = "R-4 was delivered by a PR…";
+  const field = () => all("TextInput").find((n) => n.props["accessibilityLabel"] === "Pull request that delivered R-4");
+  const type = async (value: string) => act(async () => { (field()!.props["onChangeText"] as (v: string) => void)(value); });
+
+  it("is offered only when Meute lists it and controls are on", async () => {
+    await mount(doc({ items: [item("R-1", "blocked")] }));
+    expect(buttons()).not.toContain("R-1 was delivered by a PR…");
+    await act(async () => root!.unmount());
+    await mount(doc({ allowed: false, items: [stuck] }));
+    expect(buttons()).not.toContain(OPEN);
+  });
+  it("sends only after a confirmation that says it cannot be undone", async () => {
+    await mount(doc({ items: [stuck] }));
+    await press(OPEN);
+    expect(text()).toContain("no GitHub login");
+    expect(buttons()).not.toContain("Continue…");
+    await type("7/files");
+    expect(text()).toContain("Type a pull request number");
+    expect(buttons()).not.toContain("Continue…");
+    await type(" https://github.com/o/n/pull/7 ");
+    await press("Continue…");
+    expect(text()).toContain("This cannot be undone");
+    expect(host.sent).toEqual([]);
+    await press("Back");
+    expect(field()!.props["value"]).toBe(" https://github.com/o/n/pull/7 ");
+    await press("Continue…");
+    await press("Mark R-4 delivered");
+    expect(host.sent).toEqual([{ action: "deliver", id: "R-4", pr: "https://github.com/o/n/pull/7" }]);
+    expect(text()).toContain("Meute did it");
+    expect(field()).toBeUndefined();
+    expect(buttons()).toContain(OPEN);
+  });
+  it("shows Meute's refusal and keeps the typed number", async () => {
+    host.answer = ok({ outcome: "refused", message: "o/n#7 is not merged" });
+    await mount(doc({ items: [stuck] }));
+    await press(OPEN);
+    await type("7");
+    await press("Continue…");
+    await press("Mark R-4 delivered");
+    expect(text()).toContain("o/n#7 is not merged");
+    expect(field()!.props["value"]).toBe("7");
+  });
+  it("forgets what was typed on Cancel", async () => {
+    await mount(doc({ items: [stuck] }));
+    await press(OPEN);
+    await type("7");
+    await press("Cancel");
+    expect(field()).toBeUndefined();
+    await press(OPEN);
+    expect(field()!.props["value"]).toBe("");
+    expect(host.sent).toEqual([]);
+  });
+});
+
 describe("the items a new one waits for", () => {
   const chip = (id: string) => `${id} · Title ${id}`;
   const offered = () => buttons().filter((label) => / · /.test(label));

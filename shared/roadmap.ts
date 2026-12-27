@@ -21,6 +21,10 @@ export const isItemRev = (value: unknown): value is string => typeof value === "
 export const isItemList = (value: unknown): value is string =>
   typeof value === "string" && value.length <= 400 && value.split(",").every(isItemId);
 
+/** What `meute roadmap deliver --pr` takes: a pull request number, or its https://github.com/... address. */
+export const isPrRef = (value: unknown): value is string =>
+  typeof value === "string" && (/^#?[1-9][0-9]{0,9}$/.test(value) || isGithubPullUrl(value));
+
 // A value that starts with "-" would be read as a flag by the command it is passed to.
 const plain = (value: unknown, max: number, controls: RegExp): value is string =>
   typeof value === "string" && value.trim() !== "" && value.length <= max && !value.startsWith("-") && !controls.test(value);
@@ -52,6 +56,8 @@ export const RoadmapActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("retry"), id: itemId }).strict(),
   z.object({ action: z.literal("skip"), id: itemId }).strict(),
   z.object({ action: z.literal("restore"), id: itemId }).strict(),
+  // Cannot be undone. Meute asks GitHub that the pull request is merged before it records anything.
+  z.object({ action: z.literal("deliver"), id: itemId, pr: z.string().refine(isPrRef) }).strict(),
   z.object({ action: z.literal("plan"), repo }).strict(),
   z.object({ action: z.literal("discover"), repo }).strict(),
   z.object({

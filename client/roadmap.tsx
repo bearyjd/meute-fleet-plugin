@@ -6,7 +6,7 @@ import { ScrollView } from "@getpaseo/plugin/client/ui";
 import { useRef, useState, type ReactNode } from "react";
 import { Text, TextInput, View } from "react-native";
 import { roadmapActRpc, roadmapRpc } from "../shared/contracts";
-import { isItemList, isSpec, isTitle, NO_STEP, SPEC_MAX, textProblem, TITLE_MAX, type RoadmapAction, type RoadmapData, type RoadmapItem } from "../shared/roadmap";
+import { isItemList, isPrRef, isSpec, isTitle, NO_STEP, SPEC_MAX, textProblem, TITLE_MAX, type RoadmapAction, type RoadmapData, type RoadmapItem } from "../shared/roadmap";
 import { sanitizeText } from "../shared/validate";
 import { ActionButton, Badge, Card, Chip, FreshnessBanner } from "./common";
 import { usePolled } from "./use-polled";
@@ -192,7 +192,58 @@ function Item({ theme, item, live, act }: { theme: PluginTheme; item: RoadmapIte
         {can("restore") ? <ActionButton theme={theme} label={`Bring back ${item.id}`} onPress={() => void act({ action: "restore", id: item.id })} /> : null}
         <ActionButton theme={theme} label={open ? "Hide details" : `Details of ${item.id}`} onPress={() => setOpen(!open)} />
       </View>
+      {/* Stays mounted while an action is sent, so that a refused pull request is still typed. */}
+      {item.actions.includes("deliver") ? <Deliver theme={theme} id={item.id} live={live} act={act} /> : null}
     </Card>
+  );
+}
+
+/** Record that a merged pull request has an item's work: typed, then confirmed, since Meute cannot undo it. */
+function Deliver({ theme, id, live, act }: { theme: PluginTheme; id: string; live: boolean; act: Act }) {
+  const [step, setStep] = useState<"closed" | "typing" | "confirming">("closed");
+  const [typed, setTyped] = useState("");
+  const pr = typed.trim();
+  const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
+  const warning = { color: theme.colors.statusWarning };
+  const send = async () => {
+    setStep("typing");
+    if (await act({ action: "deliver", id, pr })) { setStep("closed"); setTyped(""); }
+  };
+  if (!live) return null;
+  if (step === "closed") {
+    return <View style={ROW}><ActionButton theme={theme} label={`${id} was delivered by a PR…`} onPress={() => setStep("typing")} /></View>;
+  }
+  if (step === "confirming") {
+    return (
+      <View style={{ gap: 8 }}>
+        <Text style={warning}>
+          {`Mark ${id} delivered by pull request ${pr}? This cannot be undone. Meute records it only if GitHub says the pull request `
+            + "is merged into the base branch; it cannot tell whether it has this item's work. It then deletes the item's local "
+            + "draft branch, if that is still at the reviewed commit."}
+        </Text>
+        <View style={ROW}>
+          <ActionButton theme={theme} label={`Mark ${id} delivered`} onPress={() => void send()} />
+          <ActionButton theme={theme} label="Back" onPress={() => setStep("typing")} />
+        </View>
+      </View>
+    );
+  }
+  return (
+    <View style={{ gap: 8 }}>
+      <TextInput accessibilityLabel={`Pull request that delivered ${id}`} placeholder="Number or https://github.com/… address"
+        placeholderTextColor={theme.colors.foregroundMuted} value={typed} maxLength={200} onChangeText={setTyped}
+        style={{ color: theme.colors.foreground, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 8, padding: 10 }} />
+      {pr !== "" && !isPrRef(pr)
+        ? <Text accessibilityLiveRegion="polite" style={warning}>Type a pull request number, or its https://github.com/owner/name/pull/1 address.</Text>
+        : null}
+      <Text selectable style={muted}>
+        {`The plugin gives Meute no GitHub login. If Meute answers that GitHub gave no answer, run this on the Meute host: meute roadmap deliver ${id} --pr <number>`}
+      </Text>
+      <View style={ROW}>
+        {isPrRef(pr) ? <ActionButton theme={theme} label="Continue…" onPress={() => setStep("confirming")} /> : null}
+        <ActionButton theme={theme} label="Cancel" onPress={() => { setStep("closed"); setTyped(""); }} />
+      </View>
+    </View>
   );
 }
 

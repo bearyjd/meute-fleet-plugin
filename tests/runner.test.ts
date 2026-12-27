@@ -38,6 +38,7 @@ describe("allowlist table", () => {
       roadmap_retry: ["roadmap", "retry", "{id}", "--json"],
       roadmap_skip: ["roadmap", "skip", "{id}", "--json"],
       roadmap_restore: ["roadmap", "restore", "{id}", "--json"],
+      roadmap_deliver: ["roadmap", "deliver", "{id}", "--pr", "{pr}", "--json"],
       roadmap_plan: ["roadmap", "plan", "{repo}", "--json"],
       roadmap_discover: ["roadmap", "discover", "{repo}", "--json"],
       roadmap_add: ["roadmap", "add", "{repo}", "--title", "{title}", "--spec", "{spec}", "--json"],
@@ -324,7 +325,7 @@ describe("timeout, size cap, exit mapping", () => {
 
   it("ids come from a fixed table", () => {
     expect(ALLOWED_IDS.sort()).toEqual(["decide_dismiss", "decide_resolve", "findings_list", "health", "promote_ticket", "readiness_validate", "results_list",
-      "roadmap_add", "roadmap_approve", "roadmap_approve_all", "roadmap_discover", "roadmap_pause", "roadmap_plan", "roadmap_restore", "roadmap_retry", "roadmap_skip",
+      "roadmap_add", "roadmap_approve", "roadmap_approve_all", "roadmap_deliver", "roadmap_discover", "roadmap_pause", "roadmap_plan", "roadmap_restore", "roadmap_retry", "roadmap_skip",
       "roadmap_start", "roadmap_status", "roadmap_stop"]);
   });
 });
