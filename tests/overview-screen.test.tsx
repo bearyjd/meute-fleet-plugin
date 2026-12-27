@@ -337,7 +337,7 @@ describe("Needs you", () => {
 
   describe("Tickets", () => {
     const PR = "https://github.com/o/sample/pull/7";
-    const NOTE = "From Meute's records of the last 7 days: some may already be merged or closed.";
+    const NOTE = "From Meute's records of the last 7 days, or of an unknown time: some may already be merged or closed.";
     const blocked = (over: object = {}) => ({ outcome: "blocked", ...over });
     const published = (over: object = {}) => ({ outcome: "published", phase: "published", prUrl: PR, ...over });
     const CLEAR = ["0 blocked", "0 with a draft pull request to review"];
@@ -392,6 +392,45 @@ describe("Needs you", () => {
     it.each(["skipped", "delivered"])("a blocked ticket on the branch of a %s roadmap item does not hold back the all-clear", async (state) => {
       h.answers[ROADMAP] = roadmap([state], {}, { branch: "meute/t-1" });
       h.answers[RESULTS] = results([blocked()]);
+      await mount();
+      expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
+      expect(texts()).toContain(NOTHING);
+    });
+
+    it.each<[string, string, object, string]>([
+      ["was retried and is ready", "ready", { branch: null }, "RM-1"],
+      ["was retried and is building", "building", { branch: null }, "RM-1"],
+      ["was brought back", "proposed", { branch: null }, "RM-1-2"],
+      ["was delivered on a later attempt", "delivered", { branch: "meute/rm-1-2" }, "RM-1"],
+    ])("the blocked ticket of an earlier attempt is left out when the item %s", async (_name, state, item, ticket) => {
+      h.answers[ROADMAP] = roadmap([state], {}, item);
+      h.answers[RESULTS] = results([blocked({ ticket, branch: "meute/rm-1" })]);
+      await mount();
+      expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
+    });
+
+    it.each<[string, object, object]>([
+      ["of another item", {}, { ticket: "RM-2" }],
+      ["of the same item number in another repo", { repo: "other" }, {}],
+      ["only named like one", {}, { ticket: "XRM-1" }],
+      ["of the attempt the item still has", { branch: "meute/rm-1" }, {}],
+    ])("a ticket %s is still counted", async (_name, item, row) => {
+      h.answers[ROADMAP] = roadmap(["ready"], {}, { branch: null, ...item });
+      h.answers[RESULTS] = results([blocked({ ticket: "RM-1", branch: "meute/rm-1", ...row })]);
+      await mount();
+      expect(card("Tickets")).toContain("1 blocked");
+      expect(texts()).not.toContain(NOTHING);
+    });
+
+    it("a cut-off list is complete for the last 7 days once it reaches an older ticket", async () => {
+      h.answers[RESULTS] = results([blocked(), blocked({ updated: ago(8) })], { truncated: true });
+      await mount();
+      expect(card("Tickets")).toContain("1 blocked");
+      expect(texts().filter((text) => text.startsWith("More tickets exist"))).toEqual([]);
+    });
+
+    it("a cut-off list with only an old ticket and nothing open leaves the all-clear", async () => {
+      h.answers[RESULTS] = results([blocked({ updated: ago(8) })], { truncated: true });
       await mount();
       expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
       expect(texts()).toContain(NOTHING);

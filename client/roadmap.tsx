@@ -206,7 +206,9 @@ function AddWork({ theme, data, live, act }: { theme: PluginTheme; data: Roadmap
   const [picked, setPicked] = useState<readonly string[]>([]);
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   const input = { color: theme.colors.foreground, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 8, padding: 10 };
-  const offered = data.items.filter((item) => item.repo === repo && item.state !== "delivered" && item.state !== "skipped");
+  // Meute also waits for merged work until the Meute host has pulled it.
+  const offered = data.items.filter((item) => item.repo === repo && item.state !== "skipped"
+    && (item.state !== "delivered" || item.needs_pull));
   // Read from the current list: list order, and an item that is no longer offered is not sent.
   const waits = offered.map((item) => item.id).filter((id) => picked.includes(id));
   const after = waits.join(",");

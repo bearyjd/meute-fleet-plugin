@@ -66,6 +66,9 @@ describe("parseFindings (real captured `findings --all --json`)", () => {
     ...[..." \t\u00a0([{<\"'`,;:=|→–—“”„‘’‚«»‹›•·（［｛【「『，；：｜＝", "->"].map((before): [string, string] => [`a${before}/x/b.py:3`, `a${before}<path>:3`]),
     ...["-", "+", "%", "~", "@"].flatMap((before): Array<[string, string]> => [[`${before}/x/b.py`, `${before}<path>`], [`a${before}/x/b.py`, `a${before}/x/b.py`]]),
     ["docs/“x”/a.md", "docs/“x”<path>"],
+    // Other opening brackets and quotes, separators and arrows: a host path after one is hidden too.
+    ...[..."〈《〔〖〘〚⟨⟦｢⌈﹙༺‛‟＂＇｀、。､｡︰！？‒―‣◦▪・‖¦⇐⇒⇿➔➜➾⟰⟶⟿", "=>"]
+      .map((before): [string, string] => [`a${before}/x/b.py:3`, `a${before}<path>:3`]),
     // Cleaned first, then redacted.
     ...["\u000b", "\f", "\u0085"].map((end): [string, string] => [`a${end}/x/b.py:3`, "a <path>:3"]),
     ["\u200b/home/op/a", "<path>"], ["a\u200b /home/op/a", "a <path>"],
