@@ -36,8 +36,7 @@ Paseo was loaded and used on 0.19.1, 0.19.3, 0.20.2, 0.21.1, 0.22.1 and 0.22.3 (
 - **A paired device is the operator.** Paseo gives plugins no caller identity: every client with
   `daemon.manage` can call these RPCs and can already install plugins (arbitrary code as the daemon user).
 - **Settings are writable by any client with `daemon.manage`**, so the binary path, MEUTE_ROOT, PATH and
-  XDG_RUNTIME_DIR (and the optional gh config directory, which hands that gh login to "delivered by a PR") are a trust
-  decision. They are re-checked on every call (see "Enforced before every spawn"),
+  XDG_RUNTIME_DIR are a trust decision. They are re-checked on every call (see "Enforced before every spawn"),
   but a writer of the settings chooses which Meute tree runs.
 - **Three independent opt-ins, all off by default.** With all three off the plugin only reads. "Allow dismiss and resolve"
   lets a paired device record finding decisions in Meute. "Allow managed run controls" lets it start, stop and
@@ -139,12 +138,9 @@ command (the `roadmap_*` rows of the allowlist below) that records what should h
   confirm: it cannot be undone. Meute asks GitHub (`gh pr view`) and records it only if that pull request is in the item's
   repo and merged into its base branch; it cannot tell whether it holds the item's work. It then deletes the item's local
   draft branch if that is still at the reviewed commit. Meute's answer or refusal is shown as is (with paths redacted).
-  **GitHub login:** by default the plugin gives its child none (a private, empty HOME and no token), so where `gh` needs
-  one, Meute refuses with "GitHub gave no answer" and nothing changes. Either run
-  `meute roadmap deliver <item> --pr <number>` on the Meute host, or enter **gh config directory** (`ghConfigDir`) in the
-  settings, the daemon user's own (`~/.config/gh` written out in full). This command alone then gets it as `GH_CONFIG_DIR`;
-  see [Configure](#configure). It needs the login stored in `hosts.yml` (`gh auth login --insecure-storage`); a login kept
-  in the system keyring is not tested and may still be refused. Needs a Meute with `meute roadmap deliver`.
+  **Limit:** the plugin gives its child no GitHub login (a private, empty HOME and no token), so where `gh` needs one from
+  HOME or the environment, Meute refuses with "GitHub gave no answer" and nothing changes. Run
+  `meute roadmap deliver <item> --pr <number>` on the Meute host instead. Needs a Meute with `meute roadmap deliver`.
 - **Wait for (optional)**, when you add an item: choose the items of the same repo, not delivered or skipped, that must be merged
   before Meute starts the new one. The form drops a chosen item once a poll shows it as delivered or skipped; until then it is
   still sent.
@@ -483,10 +479,6 @@ unreachable; `tests/runner.test.ts` enumerates them.
   - `XDG_RUNTIME_DIR` only while, at that call, it is a directory owned by the daemon user with no group/other
     bits, holding a `bus` socket owned by the daemon user that accepts a connection within 1 s. Otherwise it is
     left out.
-  - `GH_CONFIG_DIR` only for `roadmap deliver`, only when `ghConfigDir` is set, and only while that directory and its
-    `config.yml` and `hosts.yml` are real, owned by the daemon user or root and not writable by group or others (`gh`
-    can create its directory group-writable under umask 002; `chmod go-w` on it clears that; the
-    directories above it as for the Meute binary); otherwise the call is refused without running Meute.
   - No daemon variable reaches the child (canary test with 18 variables).
 - cwd is MEUTE_ROOT. Timeout 15 s (clamped to 20 s): SIGTERM to the process group, SIGKILL after 2 s, and the call
   settles at timeout + grace + 0.5 s at the latest even if a descendant that left the group holds the pipes (which are
@@ -532,10 +524,6 @@ Settings, Meute Fleet (host scope). Nothing is searched for, and every path is e
   user's own runtime dir (for example `/run/user/<uid>`, with `loginctl enable-linger` for a user without a login
   session). Without it health reads `unknown`. There is no HOME setting (see above); a stored `homeDir` from an
   older version is ignored.
-- Optional gh config directory (`ghConfigDir`), empty by default, for **delivered by a PR** only. It widens what the plugin
-  can reach: that one command, and the `gh` and `git` Meute runs in it, can use the gh login stored there, with all of
-  its scopes (and `gh` may update its own files there). Anyone who can manage this daemon can set the path and press the
-  button. No other command gets it.
 
 ## Develop and test
 

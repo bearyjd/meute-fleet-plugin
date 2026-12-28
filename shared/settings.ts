@@ -28,8 +28,6 @@ export const fleetSettings = defineSettings({
       .default("")
       .refine((value) => value === "" || isSafePathList(value), "Enter absolute directories"),
     xdgRuntimeDir: optionalPath("Enter an absolute directory"),
-    // Empty unless the operator enters it: it hands a GitHub login to the one command that asks GitHub (roadmap deliver).
-    ghConfigDir: optionalPath("Enter an absolute directory"),
     // Off unless the operator turns it on: the plugin is read-only until then.
     allowDecisions: z.boolean().default(false),
     // Off unless the operator turns it on: no managed-run socket or token file is touched until then.

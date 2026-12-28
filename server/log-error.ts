@@ -12,14 +12,14 @@ const FRAME_RE = /^ {4}at (?:async )?(?:new )?([A-Za-z_$<][A-Za-z0-9_$.<>]{0,79}
 const MAX_FRAMES = 8;
 // Every function declared in index.server.ts, server/ and shared/; tests/log-error.test.ts keeps it that way.
 export const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(`
-api bad buildArgv buildEnv ceiling change checkAncestors checkCodeTree checkExecutable checkGhConfigDir checkRunnerPath
+api bad buildArgv buildEnv ceiling change checkAncestors checkCodeTree checkExecutable checkRunnerPath
 checkRuntimeDir clean collect connection connects consider contribute currentUser daemonUid decide decisionProblem
 describeError disabled discard done effectiveGraceMs effectiveMaxOutputBytes effectiveTimeoutMs envelope
 escapeRegExp execute extractFindingExcerpt fail failed failure finish fixPermissions fixableByOwner frameLines
 fromFs fromResult fromRun fsFail getFinding guarded health isDismissReason isFindingNumber isGithubPullUrl isHeadSha
 isLive isNote isPrRef isPrUrl isPrivateEmptyDir isQueueEntry isReportId isRequestKey isRevision isSafeAbsolutePath isSafeName
 isSafePathList isTicketId killGroup knownList knownName knownPaths late later list listFindings listManaged listResults look
-managedSocket named now octal oneLine openContained openEntry openError optionalPath outside owned parseDecision
+managedSocket named now octal oneLine openContained openEntry openError optionalPath outside parseDecision
 parseFindingId parseFindings parseHealth parseJson parseLockInfo parseLogLine parsePlanQueue parseReadiness
 parseResults parsed part positive prepareEnv privateHome probePid probeProc procProbe procUsable procWorks promote
 promoteProblem pyStrip readBudget readLockInfo readManagedConnection readPlanQueue readRegular readReportFile

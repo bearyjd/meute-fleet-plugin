@@ -1,10 +1,10 @@
 // The roadmap: read without a setting, acted on only with one, each action one exact argv, and the answer
 // never guessed. With MEUTE_ROADMAP_DIR set to a Meute checkout, the same calls run against the real CLI.
 import { execFileSync } from "node:child_process";
-import { chmodSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveConfig, type FleetConfig } from "../server/config";
+import type { FleetConfig } from "../server/config";
 import { actOnRoadmap, readRoadmap } from "../server/roadmap";
 import { runAllowlisted } from "../server/runner";
 import { roadmapActRpc } from "../shared/contracts";
@@ -115,51 +115,6 @@ describe("acting", () => {
     box = makeSandbox(answering({ ok: true, message: "Fine" }));
     expect(await actOnRoadmap(on(), action)).toMatchObject({ ok: true, data: { outcome: "done", message: "Fine" } });
     expect(calls()).toEqual([["roadmap", ...argv, "--json"]]);
-  });
-  describe("the gh login", () => {
-    const SHOW = answering({ ok: true, message: "Fine" }).replace(/^/, 'printf "%s\\n" "${GH_CONFIG_DIR-none}" >> "$0.gh"\n');
-    const seen = () => readFileSync(`${box!.config.meutePath}.gh`, "utf8").trim().split("\n");
-    const ghDir = () => {
-      const dir = join(box!.dir, "gh-login"); // outside MEUTE_ROOT, whose own check would refuse it first
-      mkdirSync(dir, { mode: 0o700 });
-      writeFileSync(join(dir, "hosts.yml"), "github.com: {}\n", { mode: 0o600 });
-      return dir;
-    };
-    const deliver = { action: "deliver", id: "R-1", pr: "7" } as const;
-
-    it("goes to delivery and to no other command, and only when it is set", async () => {
-      box = makeSandbox(SHOW);
-      const dir = ghDir();
-      await actOnRoadmap(on(), deliver);
-      await actOnRoadmap({ ...on(), ghConfigDir: dir }, deliver);
-      await actOnRoadmap({ ...on(), ghConfigDir: dir }, { action: "start" });
-      await runAllowlisted({ ...on(), ghConfigDir: dir }, "health");
-      expect(seen()).toEqual(["none", dir, "none", "none"]);
-    });
-    it.each([
-      ["a directory others can write to", (dir: string) => chmodSync(dir, 0o770)],
-      ["a login file others can write to", (dir: string) => chmodSync(join(dir, "hosts.yml"), 0o620)],
-      ["a settings file that is a link", (dir: string) => symlinkSync(join(dir, "hosts.yml"), join(dir, "config.yml"))],
-      ["a directory that is not there", (dir: string) => rmSync(dir, { recursive: true })],
-    ])("refuses %s without running Meute", async (_name, spoil) => {
-      box = makeSandbox(SHOW);
-      const dir = ghDir();
-      spoil(dir);
-      const answer = await actOnRoadmap({ ...on(), ghConfigDir: dir }, deliver);
-      expect(answer).toMatchObject({ ok: false, error: { code: "invalid_config", message: expect.stringContaining("gh config directory") } });
-      expect(JSON.stringify(answer)).not.toContain(box.dir);
-      expect(() => seen()).toThrow();
-    });
-    it("comes from the saved settings", async () => {
-      box = makeSandbox("exit 0");
-      const values = {
-        meutePath: box.config.meutePath, meuteRoot: box.config.meuteRoot, readinessRecordPath: "", readinessPolicyPath: "",
-        runnerPath: "", xdgRuntimeDir: "", ghConfigDir: "/a/gh", allowDecisions: false, allowManagedRuns: false,
-        allowPromote: false, allowRoadmap: true,
-      };
-      expect(await resolveConfig(values)).toMatchObject({ ok: true, data: { ghConfigDir: "/a/gh" } });
-      expect(await resolveConfig({ ...values, ghConfigDir: "../gh" })).toMatchObject({ ok: false, error: { code: "invalid_config" } });
-    });
   });
   it("shows the whole of a long delivery answer", async () => {
     const message = `R-1 is delivered by o/n#7 (${"t".repeat(120)}). ${"x".repeat(300)}`;
