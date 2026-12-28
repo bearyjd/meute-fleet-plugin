@@ -45,7 +45,7 @@ function HealthCard({ theme }: { theme: PluginTheme }) {
 function RunCard({ theme }: { theme: PluginTheme }) {
   const call = useRpc(runStatusRpc);
   const { state, loading, now, refresh } = usePolled(call, { lines: RUN_LOG_LINES }, RUN_POLL_MS);
-  const [onlyNotOk, setOnlyNotOk] = useState(false);
+  const [list, setList] = useState<"logLines" | "notOkLines" | "taskLines">("logLines");
   const view = state.data ? runView(state.data) : null;
   const stale = freshness(state, now, RUN_POLL_MS).stale;
   const dim = stale ? 0.5 : 1;
@@ -65,14 +65,15 @@ function RunCard({ theme }: { theme: PluginTheme }) {
           {view.logSummary !== null ? (
             <>
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
-                <Chip theme={theme} label="Latest" selected={!onlyNotOk} onPress={() => setOnlyNotOk(false)} />
-                <Chip theme={theme} label="Not ok" selected={onlyNotOk} onPress={() => setOnlyNotOk(true)} />
+                <Chip theme={theme} label="Latest" selected={list === "logLines"} onPress={() => setList("logLines")} />
+                <Chip theme={theme} label="Not ok" selected={list === "notOkLines"} onPress={() => setList("notOkLines")} />
+                <Chip theme={theme} label="By task" selected={list === "taskLines"} onPress={() => setList("taskLines")} />
               </View>
               <Text style={{ color: theme.colors.foregroundMuted }}>{view.logSummary}</Text>
             </>
           ) : null}
           {view.logEmpty ? <Text style={{ color: theme.colors.foregroundMuted }}>No runs logged</Text> : null}
-          {(onlyNotOk ? view.notOkLines : view.logLines).map((line, index) => (
+          {view[list].map((line, index) => (
             <Text key={index} style={{ color: toneColor(theme, tone(line.tone)), fontFamily: monoFont(), fontSize: 12 }}>{line.text}</Text>
           ))}
         </View>

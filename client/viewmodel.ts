@@ -490,6 +490,56 @@ function logSummary(total: number, bad: number, partial: boolean): string {
   return `${bad} of the last ${total} runs logged ${bad === 1 ? "was" : "were"} not ok${older}`;
 }
 
+/** Meute leaves a field out, or writes "-", when a line names no repo or task. */
+const named = (value: string | undefined): string => (value === "-" ? "" : value ?? "");
+const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+const at = (entry: LogEntry): number => Date.parse(entry.time) || 0;
+
+/**
+ * One line per repo and task among the entries received (`newest` is newest first). A skipped run is neither ok nor a
+ * failure: it is only counted as skipped, and the status, time and colour are those of the newest run that was not skipped.
+ * Failing tasks first, the longest row of failures first; then the others, newest first; ties by name. Entries with no
+ * repo are only counted, last. Nothing here calls a task healthy or late: the log does not say what was scheduled.
+ */
+function taskLines(newest: readonly LogEntry[]): TextTone[] {
+  const groups = new Map<string, LogEntry[]>();
+  let unnamed = 0;
+  for (const entry of newest) {
+    const repo = named(entry.fields["repo"]);
+    const task = named(entry.fields["task"]);
+    if (repo === "") {
+      unnamed += 1;
+      continue;
+    }
+    const name = task === "" ? repo : `${repo}/${task}`;
+    const group = groups.get(name);
+    if (group) group.push(entry);
+    else groups.set(name, [entry]);
+  }
+  const rows = [...groups].map(([name, runs]) => {
+    const ran = runs.filter((entry) => entry.fields["status"] !== "skipped");
+    const last = ran[0];
+    const skipped = runs.length - ran.length;
+    const firstOk = ran.findIndex((entry) => !notOk(entry));
+    const failures = firstOk === -1 ? ran.length : firstOk;
+    let text = `${name}: only skipped runs`;
+    if (last) {
+      text = [
+        `${name}: last ${last.fields["status"] || "?"} ${formatDateTime(last.time)}`,
+        `${ran.filter((entry) => !notOk(entry)).length} of ${ran.length} ok`,
+        ...(failures >= 2 ? [`not ok ${failures} times in a row`] : []),
+        ...(skipped > 0 ? [`${skipped} skipped`] : []),
+      ].join(", ");
+    }
+    return { name, failures, time: at(last ?? runs[0]!), line: { text, tone: logTone(last?.fields["status"]) } };
+  });
+  // A task that is not failing has no failures, so the first comparison also puts every failing one ahead of it.
+  rows.sort((a, b) => b.failures - a.failures || (a.failures > 0 ? 0 : b.time - a.time) || byName(a.name, b.name));
+  const lines = rows.map(({ line }) => line);
+  if (unnamed > 0) lines.push({ text: `No repo named: ${unnamed} ${unnamed === 1 ? "run" : "runs"}`, tone: "muted" });
+  return lines;
+}
+
 export function runView(data: RunStatusData): {
   lock: TextTone;
   queue: QueueView;
@@ -497,6 +547,8 @@ export function runView(data: RunStatusData): {
   logLines: TextTone[];
   /** Every run received that was not ok, newest first. */
   notOkLines: TextTone[];
+  /** The same runs grouped by repo and task, the failing ones first. */
+  taskLines: TextTone[];
   /** Null when the log could not be read: nothing was counted. */
   logSummary: string | null;
   /** The whole log was read and holds no runs. A partial read without a whole line cannot say that. */
@@ -510,6 +562,7 @@ export function runView(data: RunStatusData): {
     queue: queueView(data.queue),
     logLines: newest.slice(0, LATEST_RUNS).map(logLine),
     notOkLines: bad.map(logLine),
+    taskLines: taskLines(newest),
     logSummary: data.log.ok ? logSummary(newest.length, bad.length, data.log.data.partial) : null,
     logEmpty: data.log.ok && !data.log.data.partial && newest.length === 0,
     logNote: data.log.ok ? null : `Log unavailable: ${data.log.error.message}`,

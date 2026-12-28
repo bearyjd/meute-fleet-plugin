@@ -48,3 +48,31 @@ export function resultView(row: ResultRow, stale: boolean): ResultView {
     updated: orMissing(row.updated),
   };
 }
+
+/** A ticket may match more than one chip. */
+export const RESULT_FILTERS = [
+  { id: "all", label: "All", matches: (_row: ResultRow) => true },
+  { id: "inFlight", label: "In progress", matches: (row: ResultRow) => row.phase === "in-flight" },
+  { id: "blocked", label: "Blocked", matches: (row: ResultRow) => row.outcome === "blocked" },
+  { id: "draftPr", label: "Draft PR", matches: (row: ResultRow) => isGithubPullUrl(row.prUrl) },
+  { id: "approvedNoPr", label: "Approved, no PR", matches: (row: ResultRow) => row.outcome === "approved" && row.prUrl === null },
+] as const;
+export type ResultFilter = (typeof RESULT_FILTERS)[number]["id"];
+export const NO_MATCH = "No ticket matches these filters.";
+
+/**
+ * What the two chip rows hold and what they leave on screen, in Meute's order. `repos` is empty with fewer than two, and a
+ * chosen repo that is not among them reads as all repos. The counts are of the chosen repo's tickets.
+ */
+export function filterResults(rows: readonly ResultRow[], filter: ResultFilter, chosenRepo: string | null) {
+  const named = [...new Set(rows.flatMap((row) => (row.repo === null ? [] : [row.repo])))].sort();
+  const repos = named.length < 2 ? [] : named;
+  const repo = chosenRepo !== null && repos.includes(chosenRepo) ? chosenRepo : null;
+  const inRepo = repo === null ? rows : rows.filter((row) => row.repo === repo);
+  return {
+    repos,
+    repo,
+    chips: RESULT_FILTERS.map(({ id, label, matches }) => ({ id, label: `${label} ${inRepo.filter(matches).length}` })),
+    shown: inRepo.filter(RESULT_FILTERS.find(({ id }) => id === filter)!.matches),
+  };
+}
