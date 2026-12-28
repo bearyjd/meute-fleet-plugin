@@ -9,8 +9,18 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
 
+### Fixed
+
+- A button pressed right after a section chip, before the new section was shown, still acted on the section just left (for
+  example "Start building" on the roadmap, or Save in Settings). It now does nothing, as a Confirm on a finding already did.
+- A finding's location could show an absolute host path written straight after some opening brackets, quotes, separators
+  or arrows (for example `〈`, `、`, `⇒` or `=>`). It now reads `<path>`.
+
 ### Added
 
+- A **Show the new findings** button on the Needs you Findings card: it opens the inbox with state New, any severity and no search, so the
+  list is the findings the card counted (fewer while repos are picked). The inbox now says how many findings in repos that are not picked
+  match the other filters. Tested in tests only, not in a real Paseo.
 - **Results** has filter chips with counts (all, in progress, blocked, draft PR, approved with no PR) and, with two or more
   repos, a repo row, plus an "N of M tickets" line. It filters the answer the screen already has. Tested in tests only, not in a real Paseo.
 - **Health & run** has a "By task" chip next to "Latest" and "Not ok": one line per repo and task among the last 100 log lines,
@@ -22,7 +32,7 @@ file was reconstructed from `git log` and the merged pull requests only.
   "unavailable", never 0, and "Nothing is waiting for you" needs a current, complete answer from every source and a healthy fleet. Tested in tests only, not in a real Paseo.
 - A **Tickets** card in Needs you: how many tier-3 tickets of the last 7 days are blocked and how many have a draft pull request to
   review, with "Open Results". Either holds back "Nothing is waiting for you", and so does a failed or incomplete answer, as from a Meute
-  without `meute results`. A ticket the Roadmap card already counts, or whose roadmap item was skipped or delivered, is left out. Meute does not say here
+  without `meute results`. A ticket the Roadmap card already counts, or whose roadmap item was skipped or delivered, or that is an earlier attempt of an item that was tried again or brought back, is left out. Meute does not say here
   whether a pull request was merged, so a merged one can be counted for up to 7 days. One more `meute results` runs every 30 seconds
   while the section is open, never together with its findings call. Tested in tests only, not in a real Paseo.
 - A **Roadmap** section: what `meute roadmap` is delivering, what waits for you, and, behind the new setting "Allow roadmap
@@ -60,7 +70,7 @@ file was reconstructed from `git log` and the merged pull requests only.
   polling only while the plugin's sidebar item is mounted, so not with a phone's drawer closed. Checked in a browser on Paseo 0.22.1, where
   the New workspace page lists neither this item nor "open settings".
 - "Wait for (optional)" in the Roadmap's "Add work" form: choose which items of the same repo must be merged before Meute starts the
-  new one. Delivered and skipped items are not offered. Tested in tests only, not in a real Paseo.
+  new one. Skipped items are not offered, and delivered ones only while the Meute host has not pulled them. Tested in tests only, not in a real Paseo.
 - The finding screen shows the finding's state, location, report age, verdict and pull request above the actions, each only when there
   is one, and with every action setting off too: before, a finding that was already dismissed did not say so by default. The location and the pull request can be
   copied and are not links. They are read again on Reload and after a recorded decision or promotion, and dimmed when they may not be

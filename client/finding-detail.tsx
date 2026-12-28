@@ -1,7 +1,7 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
-import { useCallback, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { getFindingRpc } from "../shared/contracts";
 import { sanitizeText } from "../shared/validate";
@@ -21,8 +21,6 @@ interface Props {
   onBack(): void;
   /** The inbox list this finding was opened from, for Previous and Next. */
   list?: { order: readonly string[]; onGo(id: string): void };
-  /** Set while a finding is open: to be called before the screen goes to another section. */
-  leaving?: RefObject<(() => void) | null>;
 }
 
 function Neighbours({ theme, id, list, held }: { theme: PluginTheme; id: string; list: NonNullable<Props["list"]>; held: boolean }) {
@@ -42,7 +40,7 @@ function Neighbours({ theme, id, list, held }: { theme: PluginTheme; id: string;
   );
 }
 
-function Detail({ theme, compact, id, onBack, list, leaving }: Omit<Props, "id"> & { id: string }) {
+function Detail({ theme, compact, id, onBack, list }: Omit<Props, "id"> & { id: string }) {
   const call = useRpc(getFindingRpc);
   const { state, loading, now, refresh } = usePolled(call, { id }, null, DETAIL_STALE_MS);
   const detail = state.data;
@@ -59,32 +57,22 @@ function Detail({ theme, compact, id, onBack, list, leaving }: Omit<Props, "id">
   const left = useRef(false);
   const [held, setHeld] = useState(false);
   const hold = useCallback((part: "decide" | "promote", on: boolean) => {
-    if (on && left.current) return false; // a release always gets through
+    if (left.current) return false; // replaced by another finding: nothing more is sent from this one
     pending.current[part] = on;
     setHeld(pending.current.decide || pending.current.promote);
     return true;
   }, []);
   const holdDecide = useCallback((on: boolean) => hold("decide", on), [hold]);
   const holdPromote = useCallback((on: boolean) => hold("promote", on), [hold]);
-  // Leaving can be undone before it is rendered (Back, then the Finding section): this screen is then still here.
-  const [leaves, setLeaves] = useState(0);
-  useLayoutEffect(() => { left.current = false; }, [leaves]);
-  const leave = useCallback(() => { left.current = true; setLeaves((count) => count + 1); }, []);
-  useLayoutEffect(() => {
-    if (!leaving) return undefined;
-    leaving.current = leave;
-    return () => { leaving.current = null; };
-  }, [leaving, leave]);
   const go = (next: string) => {
     if (pending.current.decide || pending.current.promote) return;
-    leave();
+    left.current = true; // this finding is replaced: a Confirm pressed before that is rendered must send nothing
     list?.onGo(next);
   };
-  const back = () => { leave(); onBack(); };
   return (
     <ScrollView contentContainerStyle={{ padding: compact ? 12 : 20, gap: 12 }}>
       <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-        <ActionButton theme={theme} label="Back to inbox" onPress={back} />
+        <ActionButton theme={theme} label="Back to inbox" onPress={onBack} />
         <ActionButton theme={theme} label="Reload" onPress={reload} />
       </View>
       {list ? <Neighbours theme={theme} id={id} list={{ order: list.order, onGo: go }} held={held} /> : null}
@@ -115,7 +103,7 @@ function Detail({ theme, compact, id, onBack, list, leaving }: Omit<Props, "id">
   );
 }
 
-export function FindingDetail({ theme, compact, id, onBack, list, leaving }: Props) {
+export function FindingDetail({ theme, compact, id, onBack, list }: Props) {
   if (id === null) {
     return (
       <View style={{ padding: 20 }}>
@@ -124,5 +112,5 @@ export function FindingDetail({ theme, compact, id, onBack, list, leaving }: Pro
     );
   }
   // Keyed by id so a different finding never shows the previous one's text.
-  return <Detail key={id} theme={theme} compact={compact} id={id} onBack={onBack} list={list} leaving={leaving} />;
+  return <Detail key={id} theme={theme} compact={compact} id={id} onBack={onBack} list={list} />;
 }

@@ -223,6 +223,11 @@ describe("the items a new one waits for", () => {
     expect(offered()).toEqual([]);
     expect(text()).not.toContain("Wait for (optional)");
   });
+  it("include delivered items the Meute host has not pulled, which Meute still waits for", async () => {
+    await mount(doc({ repos: ["app"], items: [item("R-1", "delivered", { needs_pull: true }), item("R-2", "delivered")] }));
+    await press("app");
+    expect(offered()).toEqual([chip("R-1")]);
+  });
   it("are cleared by choosing another repo, not by pressing the same one", async () => {
     await open({ repos: ["app", "web"], items: [...three, item("R-4", "ready", { repo: "web" })] });
     await press(chip("R-1"));

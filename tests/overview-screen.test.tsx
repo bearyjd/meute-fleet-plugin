@@ -337,7 +337,7 @@ describe("Needs you", () => {
 
   describe("Tickets", () => {
     const PR = "https://github.com/o/sample/pull/7";
-    const NOTE = "From Meute's records of the last 7 days: some may already be merged or closed.";
+    const NOTE = "From Meute's records of the last 7 days, or of an unknown time: some may already be merged or closed.";
     const blocked = (over: object = {}) => ({ outcome: "blocked", ...over });
     const published = (over: object = {}) => ({ outcome: "published", phase: "published", prUrl: PR, ...over });
     const CLEAR = ["0 blocked", "0 with a draft pull request to review"];
@@ -392,6 +392,45 @@ describe("Needs you", () => {
     it.each(["skipped", "delivered"])("a blocked ticket on the branch of a %s roadmap item does not hold back the all-clear", async (state) => {
       h.answers[ROADMAP] = roadmap([state], {}, { branch: "meute/t-1" });
       h.answers[RESULTS] = results([blocked()]);
+      await mount();
+      expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
+      expect(texts()).toContain(NOTHING);
+    });
+
+    it.each<[string, string, object, string]>([
+      ["was retried and is ready", "ready", { branch: null }, "RM-1"],
+      ["was retried and is building", "building", { branch: null }, "RM-1"],
+      ["was brought back", "proposed", { branch: null }, "RM-1-2"],
+      ["was delivered on a later attempt", "delivered", { branch: "meute/rm-1-2" }, "RM-1"],
+    ])("the blocked ticket of an earlier attempt is left out when the item %s", async (_name, state, item, ticket) => {
+      h.answers[ROADMAP] = roadmap([state], {}, item);
+      h.answers[RESULTS] = results([blocked({ ticket, branch: "meute/rm-1" })]);
+      await mount();
+      expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
+    });
+
+    it.each<[string, object, object]>([
+      ["of another item", {}, { ticket: "RM-2" }],
+      ["of the same item number in another repo", { repo: "other" }, {}],
+      ["only named like one", {}, { ticket: "XRM-1" }],
+      ["of the attempt the item still has", { branch: "meute/rm-1" }, {}],
+    ])("a ticket %s is still counted", async (_name, item, row) => {
+      h.answers[ROADMAP] = roadmap(["ready"], {}, { branch: null, ...item });
+      h.answers[RESULTS] = results([blocked({ ticket: "RM-1", branch: "meute/rm-1", ...row })]);
+      await mount();
+      expect(card("Tickets")).toContain("1 blocked");
+      expect(texts()).not.toContain(NOTHING);
+    });
+
+    it("a cut-off list is complete for the last 7 days once it reaches an older ticket", async () => {
+      h.answers[RESULTS] = results([blocked(), blocked({ updated: ago(8) })], { truncated: true });
+      await mount();
+      expect(card("Tickets")).toContain("1 blocked");
+      expect(texts().filter((text) => text.startsWith("More tickets exist"))).toEqual([]);
+    });
+
+    it("a cut-off list with only an old ticket and nothing open leaves the all-clear", async () => {
+      h.answers[RESULTS] = results([blocked({ updated: ago(8) })], { truncated: true });
       await mount();
       expect(card("Tickets")).toEqual(expect.arrayContaining(CLEAR));
       expect(texts()).toContain(NOTHING);
@@ -532,5 +571,68 @@ describe("Needs you", () => {
     await press("Needs you");
     await press("Open Inbox");
     expect([selected("Dismissed"), selected("All")]).toEqual([true, false]);
+  });
+
+  describe("Show the new findings", () => {
+    const SHOW = "Show the new findings";
+    const ids = () => texts().filter((text) => /^repo\d\/r#1$/.test(text));
+    const hidden = () => texts().filter((text) => text.endsWith("in repos that are not picked"));
+    const search = () => nodes("TextInput")[0]!;
+    const type = (value: string) => act(async () => (search().props["onChangeText"] as (next: string) => void)(value));
+    // Dated so that oldest first differs from most severe first. The settled one is not counted as new.
+    const rows: Array<[string, string, object?]> = [
+      ["new", "LOW", { report: "repo0/r-2026-11-01.md" }], ["new", "CRITICAL", { report: "repo1/r-2026-12-20.md" }],
+      ["dismissed", "LOW"], ["seen", "HIGH"], ["new", "HIGH", { inherited: "dismissed" }],
+    ];
+
+    it("lists exactly what Needs you counted, whatever filters were left on, and keeps the order", async () => {
+      h.answers[FINDINGS] = findings(rows);
+      await mount();
+      await press("Inbox");
+      await press("Dismissed");
+      await press("LOW");
+      await press("Oldest first");
+      await type("T2");
+      expect(ids()).toEqual(["repo2/r#1"]);
+      await press("Needs you");
+      expect(texts()).toContain("2 new findings, 1 of them CRITICAL or HIGH");
+      await press(SHOW);
+      expect([selected("Inbox"), selected("New"), selected("Any severity"), selected("Oldest first")]).toEqual([true, true, true, true]);
+      expect(search().props["value"]).toBe("");
+      expect(ids()).toEqual(["repo0/r#1", "repo1/r#1"]);
+      expect(texts()).toContain("2 of 5 findings");
+      expect(hidden()).toEqual([]);
+    });
+
+    it("says how many match in repos not picked, until All repos shows them", async () => {
+      h.answers[FINDINGS] = findings([["new", "LOW"], ["new", "HIGH"], ["new", "LOW", { repo: "repo1" }], ["dismissed", "HIGH", { repo: "repo1" }]]);
+      repoSelection.set(["repo0"]);
+      await mount();
+      await press(SHOW);
+      expect(ids()).toEqual(["repo0/r#1"]);
+      expect(repoSelection.get()).toEqual(["repo0"]);
+      expect(hidden()).toEqual(["2 more match in repos that are not picked"]);
+      await press("All repos");
+      expect(ids().sort()).toEqual(["repo0/r#1", "repo1/r#1", "repo2/r#1"]);
+      expect(texts()).toContain("3 of 4 findings");
+      expect(hidden()).toEqual([]);
+    });
+
+    it("says it however the inbox was opened, by the other filters, and not when nothing else matches", async () => {
+      h.answers[FINDINGS] = findings([["new", "LOW"], ["dismissed", "HIGH"]]);
+      repoSelection.set(["repo0"]);
+      await mount();
+      await press("Inbox");
+      expect(hidden()).toEqual(["1 more matches in repos that are not picked"]);
+      await press("New");
+      expect(hidden()).toEqual([]);
+    });
+
+    it("is not offered when no finding is new", async () => {
+      h.answers[FINDINGS] = findings([["dismissed", "HIGH"], ["new", "LOW", { verdict: "gone" }]]);
+      await mount();
+      expect(button("Open Inbox")).toBeDefined();
+      expect(button(SHOW)).toBeUndefined();
+    });
   });
 });
