@@ -44,6 +44,11 @@ export function FleetScreen(props: PluginScreenProps) {
   // The section asked for last. It differs from `section`, the one rendered, between a press that leaves and the render.
   const wanted = useRef(section);
   const setSection = (next: Section) => { wanted.current = next; renderSection(next); };
+  // The repo picker is left as it is: it is a remembered choice, and the inbox says what it hides.
+  const showNew = () => {
+    setFilters((current) => ({ ...DEFAULT_INBOX_FILTERS, order: current.order, state: "new" }));
+    setSection("inbox");
+  };
   const compact = layout.compact;
   const hostId = props.host?.id ?? null;
   const openId = openIdOf(props.params);
@@ -66,7 +71,7 @@ export function FleetScreen(props: PluginScreenProps) {
       </View>
       <SectionLiveContext.Provider value={() => wanted.current === section}>
       <View style={{ flex: 1 }}>
-        {section === "overview" ? <Overview theme={theme} compact={compact} turns={turns} onOpen={setSection} /> : null}
+        {section === "overview" ? <Overview theme={theme} compact={compact} turns={turns} onOpen={setSection} onShowNew={showNew} /> : null}
         {section === "inbox" ? (
           <Inbox theme={theme} compact={compact} filters={filters} onFilters={setFilters}
             onSelect={(id, shown) => { setSelected(id); setOrder(shown); setSection("finding"); }} />

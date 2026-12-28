@@ -11,7 +11,7 @@ import { ActionButton, Badge, Chip, FreshnessBanner } from "./common";
 import { repoSelection } from "./repo-selection";
 import { usePolled } from "./use-polled";
 import {
-  DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStatus, freshness, MAX_SEARCH_CHARS, pickerRepos, reportAge,
+  countInOtherRepos, DEFAULT_INBOX_FILTERS, effectiveRepos, filterFindings, findingStatus, freshness, MAX_SEARCH_CHARS, pickerRepos, reportAge,
   SEVERITY_FILTERS, severityTone, sortFindings, sortOldestFirst, toggleRepo, type InboxFilters,
 } from "./viewmodel";
 
@@ -78,6 +78,7 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
     const sort = filters.order === "oldest" ? sortOldestFirst : sortFindings;
     return all ? sort(filterFindings(all, { ...filters, repo: "", repos: picked })) : [];
   }, [all, filters, picked]);
+  const elsewhere = useMemo(() => (all ? countInOtherRepos(all, filters, picked) : 0), [all, filters, picked]);
   const ofPicked = useMemo(() => (all ? filterFindings(all, { ...DEFAULT_INBOX_FILTERS, repo: "", repos: picked }) : []), [all, picked]);
 
   const header = (
@@ -124,6 +125,11 @@ export function Inbox({ theme, compact, filters, onFilters, onSelect }: Props) {
           <ActionButton theme={theme} label="Clear filters" onPress={() => onFilters({ ...DEFAULT_INBOX_FILTERS, order: filters.order })} />
         ) : null}
       </View>
+      {elsewhere > 0 ? (
+        <Text style={{ color: theme.colors.foregroundMuted }}>
+          {`${elsewhere} more ${elsewhere === 1 ? "matches" : "match"} in repos that are not picked`}
+        </Text>
+      ) : null}
       <AuditSummary theme={theme} findings={ofPicked} stale={stale} />
     </View>
   );

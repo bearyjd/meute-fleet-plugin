@@ -163,6 +163,12 @@ export function filterFindings(findings: readonly Finding[], filters: Filters): 
   });
 }
 
+/** How many findings match the other filters but are in repos not picked. 0 when no repo is picked (all are shown). */
+export function countInOtherRepos(findings: readonly Finding[], filters: InboxFilters, picked: readonly string[]): number {
+  if (picked.length === 0) return 0;
+  return filterFindings(findings, { ...filters, repo: "", repos: [] }).filter((finding) => !picked.includes(finding.repo)).length;
+}
+
 export function repoOptions(findings: readonly Finding[]): string[] {
   return [...new Set(findings.map((finding) => finding.repo))].sort();
 }

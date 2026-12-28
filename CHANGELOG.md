@@ -18,6 +18,9 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Added
 
+- A **Show the new findings** button on the Needs you Findings card: it opens the inbox with state New, any severity and no search, so the
+  list is the findings the card counted (fewer while repos are picked). The inbox now says how many findings in repos that are not picked
+  match the other filters. Tested in tests only, not in a real Paseo.
 - A read-only **Needs you** section, first in the row and the one the Fleet screen now opens on (it was the inbox): how many findings
   are new and how many of those are CRITICAL or HIGH, how many roadmap items need your approval, are blocked or are ready to merge, and
   the health headline with its problems, each with a button to its section. It also names what
