@@ -3,6 +3,7 @@ import { useContext, useId, type ReactNode } from "react";
 import { Pressable, Text, View } from "react-native";
 import { FixNotice, FixPermissions } from "./fix-permissions";
 import { FleetHostContext } from "./screen-cover";
+import { SectionLiveContext } from "./section-live";
 import { freshness, type PollState, type Tone } from "./viewmodel";
 
 export function toneColor(theme: PluginTheme, tone: Tone): string {
@@ -107,11 +108,12 @@ export function FreshnessBanner({ theme, state, now, baseMs, maxAgeMs, onFixed }
 }
 
 export function ActionButton({ theme, label, onPress }: Props & { label: string; onPress(): void }) {
+  const live = useContext(SectionLiveContext);
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      onPress={onPress}
+      onPress={() => { if (live()) onPress(); }}
       style={{ alignSelf: "flex-start", paddingHorizontal: 14, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: theme.colors.border }}
     >
       <Text style={{ color: theme.colors.foreground }}>{label}</Text>

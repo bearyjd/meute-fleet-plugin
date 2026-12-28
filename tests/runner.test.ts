@@ -38,7 +38,7 @@ describe("allowlist table", () => {
       roadmap_retry: ["roadmap", "retry", "{id}", "--json"],
       roadmap_skip: ["roadmap", "skip", "{id}", "--json"],
       roadmap_restore: ["roadmap", "restore", "{id}", "--json"],
-      roadmap_deliver: ["roadmap", "deliver", "{id}", "--pr", "{pr}", "--json"],
+      roadmap_deliver: ["roadmap", "deliver", "{id}", "--pr", "{pr}", "--later", "--json"],
       roadmap_plan: ["roadmap", "plan", "{repo}", "--json"],
       roadmap_discover: ["roadmap", "discover", "{repo}", "--json"],
       roadmap_add: ["roadmap", "add", "{repo}", "--title", "{title}", "--spec", "{spec}", "--json"],

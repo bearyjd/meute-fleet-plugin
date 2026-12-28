@@ -40,7 +40,7 @@ jobs:
       # `meute roadmap` is newer than the pin above, so its one real-CLI test runs this commit's code.
       - name: Fetch the Meute that has the roadmap
         env:
-          MEUTE_ROADMAP_SHA: 8f561e45dcba2f89c233c7ec1c9888d980036285
+          MEUTE_ROADMAP_SHA: 5b29d802e3e9790e43324df5b383ad72125da16a
         run: |
           git init -q "$RUNNER_TEMP/meute-roadmap"
           git -C "$RUNNER_TEMP/meute-roadmap" fetch -q --depth 1 https://github.com/bearyjd/meute "$MEUTE_ROADMAP_SHA"

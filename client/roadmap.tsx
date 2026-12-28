@@ -193,6 +193,13 @@ function Item({ theme, item, live, act }: { theme: PluginTheme; item: RoadmapIte
         <ActionButton theme={theme} label={open ? "Hide details" : `Details of ${item.id}`} onPress={() => setOpen(!open)} />
       </View>
       {/* Stays mounted while an action is sent, so that a refused pull request is still typed. */}
+      {item.delivery ? (
+        <Text selectable style={item.delivery.state === "refused" ? { color: theme.colors.statusWarning } : muted}>
+          {item.delivery.state === "refused"
+            ? `Not marked delivered by ${item.delivery.pr}: ${item.delivery.message}`
+            : `Waiting for Meute to check ${item.delivery.pr}${item.delivery.message ? `. ${item.delivery.message}` : ""}`}
+        </Text>
+      ) : null}
       {item.actions.includes("deliver") ? <Deliver theme={theme} id={item.id} live={live} act={act} /> : null}
     </Card>
   );
@@ -203,7 +210,6 @@ function Deliver({ theme, id, live, act }: { theme: PluginTheme; id: string; liv
   const [step, setStep] = useState<"closed" | "typing" | "confirming">("closed");
   const [typed, setTyped] = useState("");
   const pr = typed.trim();
-  const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   const warning = { color: theme.colors.statusWarning };
   const send = async () => {
     setStep("typing");
@@ -236,9 +242,6 @@ function Deliver({ theme, id, live, act }: { theme: PluginTheme; id: string; liv
       {pr !== "" && !isPrRef(pr)
         ? <Text accessibilityLiveRegion="polite" style={warning}>Type a pull request number, or its https://github.com/owner/name/pull/1 address.</Text>
         : null}
-      <Text selectable style={muted}>
-        {`The plugin gives Meute no GitHub login. If Meute answers that GitHub gave no answer, run this on the Meute host: meute roadmap deliver ${id} --pr <number>`}
-      </Text>
       <View style={ROW}>
         {isPrRef(pr) ? <ActionButton theme={theme} label="Continue…" onPress={() => setStep("confirming")} /> : null}
         <ActionButton theme={theme} label="Cancel" onPress={() => { setStep("closed"); setTyped(""); }} />
@@ -257,7 +260,9 @@ function AddWork({ theme, data, live, act }: { theme: PluginTheme; data: Roadmap
   const [picked, setPicked] = useState<readonly string[]>([]);
   const muted = { color: theme.colors.foregroundMuted, fontSize: 13 };
   const input = { color: theme.colors.foreground, borderColor: theme.colors.border, borderWidth: 1, borderRadius: 8, padding: 10 };
-  const offered = data.items.filter((item) => item.repo === repo && item.state !== "delivered" && item.state !== "skipped");
+  // Meute also waits for merged work until the Meute host has pulled it.
+  const offered = data.items.filter((item) => item.repo === repo && item.state !== "skipped"
+    && (item.state !== "delivered" || item.needs_pull));
   // Read from the current list: list order, and an item that is no longer offered is not sent.
   const waits = offered.map((item) => item.id).filter((id) => picked.includes(id));
   const after = waits.join(",");

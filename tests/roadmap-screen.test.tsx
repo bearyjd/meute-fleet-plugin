@@ -28,7 +28,7 @@ import type { RoadmapData, RoadmapItem } from "../shared/roadmap";
 const theme = { colors: new Proxy({}, { get: (_t, name) => String(name) }) } as never;
 const item = (id: string, state: RoadmapItem["state"], over: Partial<RoadmapItem> = {}): RoadmapItem => ({
   id, repo: "app", title: `Title ${id}`, spec: `Spec ${id}`, after: [], waits_for: [], state, reason: null, branch: null, pr_url: null,
-  checks: null, needs_pull: false, rev: id.slice(2).padStart(16, "0"), updated: "",
+  checks: null, needs_pull: false, delivery: null, rev: id.slice(2).padStart(16, "0"), updated: "",
   actions: { proposed: ["approve", "skip"], ready: ["skip"], blocked: ["retry", "skip"], merge: ["skip"], skipped: ["restore"] }[state as string] ?? [], ...over,
 });
 const ok = (data: unknown) => ({ ok: true, observedAt: new Date().toISOString(), data });
@@ -183,10 +183,18 @@ describe("delivered by a pull request", () => {
     await mount(doc({ allowed: false, items: [stuck] }));
     expect(buttons()).not.toContain(OPEN);
   });
+  it("says whether Meute still has to check a delivery, or why it refused", async () => {
+    const pr = "https://github.com/o/n/pull/7";
+    const asked = (state: "waiting" | "refused", message: string | null) => item("R-4", "blocked", { actions: ["deliver"], delivery: { pr, state, message } });
+    await mount(doc({ items: [asked("waiting", null)] }));
+    expect(text()).toContain(`Waiting for Meute to check ${pr}`);
+    await act(async () => root!.unmount());
+    await mount(doc({ items: [asked("refused", "o/n#7 is not merged")] }));
+    expect(text()).toContain(`Not marked delivered by ${pr}: o/n#7 is not merged`);
+  });
   it("sends only after a confirmation that says it cannot be undone", async () => {
     await mount(doc({ items: [stuck] }));
     await press(OPEN);
-    expect(text()).toContain("no GitHub login");
     expect(buttons()).not.toContain("Continue…");
     await type("7/files");
     expect(text()).toContain("Type a pull request number");
@@ -278,6 +286,11 @@ describe("the items a new one waits for", () => {
     await press("none");
     expect(offered()).toEqual([]);
     expect(text()).not.toContain("Wait for (optional)");
+  });
+  it("include delivered items the Meute host has not pulled, which Meute still waits for", async () => {
+    await mount(doc({ repos: ["app"], items: [item("R-1", "delivered", { needs_pull: true }), item("R-2", "delivered")] }));
+    await press("app");
+    expect(offered()).toEqual([chip("R-1")]);
   });
   it("are cleared by choosing another repo, not by pressing the same one", async () => {
     await open({ repos: ["app", "web"], items: [...three, item("R-4", "ready", { repo: "web" })] });

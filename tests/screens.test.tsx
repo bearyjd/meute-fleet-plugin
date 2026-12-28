@@ -210,7 +210,7 @@ describe("Run card", () => {
     // Oldest first, as the server sends them: the failure is older than the newest 20.
     const entries = [entry({ status: "error", repo: "broken", stage: "preflight" }), ...Array.from({ length: 24 }, () => entry({ status: "ok", repo: "fine" }))];
     const chip = (label: string) => root!.root.findAll((n: TestInstance) => n.type === "Pressable" && n.props["accessibilityLabel"] === label)[0];
-    const selected = () => ["Latest", "Not ok"].map((label) => (chip(label)?.props["accessibilityState"] as { selected?: boolean } | undefined)?.selected);
+    const selected = () => ["Latest", "Not ok", "By task"].map((label) => (chip(label)?.props["accessibilityState"] as { selected?: boolean } | undefined)?.selected);
     const lines = () => texts(root!).filter(({ text }) => /(ok fine|error broken)/.test(text));
     const mount = async () => { await act(async () => { root = TestRenderer.create(<HealthAndRun theme={theme} compact />); }); };
 
@@ -219,19 +219,37 @@ describe("Run card", () => {
       expect(host.pending.find(({ name }) => name === "fleet.run.status")?.input).toEqual({ lines: 100 });
       await answer("fleet.run.status", status({ ok: true, data: { size: 1, partial: false, entries } }));
       const count = "1 of the last 25 runs logged was not ok";
-      expect(selected()).toEqual([true, false]);
+      expect(selected()).toEqual([true, false, false]);
       expect(lines()).toHaveLength(20);
       expect(lines().some(({ text }) => text.includes("broken"))).toBe(false);
       expect(texts(root!).map(({ text }) => text)).toContain(count);
 
       await act(async () => (chip("Not ok")!.props["onPress"] as () => void)());
-      expect(selected()).toEqual([false, true]);
+      expect(selected()).toEqual([false, true, false]);
       expect(lines()).toEqual([{ text: expect.stringMatching(/error broken stage: preflight$/), color: "DANGER" }]);
       expect(texts(root!).map(({ text }) => text)).toContain(count);
 
       await act(async () => { vi.advanceTimersByTime(10_000); }); // next poll hangs
       await act(async () => { vi.advanceTimersByTime(10_001); });
       expect(lines().map(({ color }) => color)).toEqual(["MUTED"]);
+    });
+
+    it("By task shows one line per task with its colour, and a stale answer has none", async () => {
+      await mount();
+      await answer("fleet.run.status", status({ ok: true, data: { size: 1, partial: false, entries } }));
+      await act(async () => (chip("By task")!.props["onPress"] as () => void)());
+      expect(selected()).toEqual([false, false, true]);
+      const grouped = () => texts(root!).filter(({ text }) => /^(broken|fine): /.test(text));
+      expect(grouped()).toEqual([
+        { text: expect.stringMatching(/^broken: last error .*, 0 of 1 ok$/), color: "DANGER" },
+        { text: expect.stringMatching(/^fine: last ok .*, 24 of 24 ok$/), color: "SUCCESS" },
+      ]);
+      expect(lines()).toEqual([]);
+      expect(texts(root!).map(({ text }) => text)).toContain("1 of the last 25 runs logged was not ok");
+
+      await act(async () => { vi.advanceTimersByTime(10_000); }); // next poll hangs
+      await act(async () => { vi.advanceTimersByTime(10_001); });
+      expect(grouped().map(({ color }) => color)).toEqual(["MUTED", "MUTED"]);
     });
 
     it.each([
@@ -250,6 +268,8 @@ describe("Run card", () => {
       await answer("fleet.run.status", status({ ok: false, error: { code: "unsafe_path", message: "bad" } }));
       const shown = texts(root!).map(({ text }) => text);
       expect(shown).toContain("Log unavailable: bad");
+      expect(chip("By task")).toBeUndefined();
+      expect(shown.filter((text) => /: last |only skipped runs|No repo named/.test(text))).toEqual([]);
       expect(shown.filter((text) => /not ok in|runs? logged/i.test(text))).toEqual([]);
     });
   });

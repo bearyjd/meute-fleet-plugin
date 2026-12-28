@@ -454,6 +454,71 @@ describe("health and run views", () => {
     });
   });
 
+  describe("by task", () => {
+    type Fields = Record<string, string>;
+    // Given oldest first, a minute apart, as the server sends them.
+    const view = (all: Fields[]) => runView(run({ log: { ok: true, data: { size: 9, partial: false,
+      entries: all.map((fields, n) => ({ time: `2026-11-23T03:${String(10 + n).padStart(2, "0")}:00`, fields })) } } }));
+    const runs = (repo: string, ...statuses: string[]): Fields[] => statuses.map((status) => ({ repo, task: "audit", status }));
+    const lines = (all: Fields[]) => view(all).taskLines.map(({ text }) => text);
+
+    it("gives five runs of one task one line with the right counts", () => {
+      expect(view(runs("sample", "ok", "ok", "error", "ok", "ok")).taskLines)
+        .toEqual([{ text: "sample/audit: last ok 11-23 03:14, 4 of 5 ok", tone: "success" }]);
+    });
+
+    it("counts the newest failures in a row from two", () => {
+      expect(view(runs("sample", "ok", "error", "error", "error")).taskLines)
+        .toEqual([{ text: "sample/audit: last error 11-23 03:13, 1 of 4 ok, not ok 3 times in a row", tone: "danger" }]);
+      expect(lines(runs("sample", "error", "ok", "error"))).toEqual(["sample/audit: last error 11-23 03:12, 1 of 3 ok"]);
+    });
+
+    it("does not let a skipped run break a row of failures, and counts it apart", () => {
+      expect(view(runs("sample", "error", "skipped", "error", "skipped")).taskLines)
+        .toEqual([{ text: "sample/audit: last error 11-23 03:12, 0 of 2 ok, not ok 2 times in a row, 2 skipped", tone: "danger" }]);
+      expect(view(runs("sample", "skipped", "skipped")).taskLines).toEqual([{ text: "sample/audit: only skipped runs", tone: "muted" }]);
+    });
+
+    it("gives entries without a repo only the last line", () => {
+      expect(view([{ status: "skipped", code: "lock" }, { status: "error", repo: "-" }, { status: "ok", repo: "" }]).taskLines)
+        .toEqual([{ text: "No repo named: 3 runs", tone: "muted" }]);
+      expect(lines([{ status: "skipped" }, ...runs("sample", "error")]))
+        .toEqual(["sample/audit: last error 11-23 03:11, 0 of 1 ok", "No repo named: 1 run"]);
+    });
+
+    it("groups an entry with a repo and no task under the repo alone", () => {
+      expect(lines([{ repo: "sample", status: "ok" }, { repo: "sample", task: "-", status: "ok" }, ...runs("sample", "ok")]))
+        .toEqual(["sample/audit: last ok 11-23 03:12, 1 of 1 ok", "sample: last ok 11-23 03:11, 2 of 2 ok"]);
+    });
+
+    it("counts an unknown or missing status as not ok, muted", () => {
+      expect(view(runs("sample", "exploded", "exploded")).taskLines)
+        .toEqual([{ text: "sample/audit: last exploded 11-23 03:11, 0 of 2 ok, not ok 2 times in a row", tone: "muted" }]);
+      expect(lines([{ repo: "sample", task: "audit" }])).toEqual(["sample/audit: last ? 11-23 03:10, 0 of 1 ok"]);
+    });
+
+    it("puts failing tasks first, the longest row first, then the newest, ties by name, the same on every poll", () => {
+      const all = [
+        ...runs("old-ok", "ok"), ...runs("long", "error", "error"), ...runs("only-skipped", "skipped"), ...runs("new-ok", "ok"),
+        ...runs("a-short", "error"), ...runs("b-short", "error"),
+      ];
+      const order = ["long", "a-short", "b-short", "new-ok", "only-skipped", "old-ok"].map((name) => `${name}/audit`);
+      const names = () => lines(all).map((text) => text.split(":")[0]);
+      expect(names()).toEqual(order);
+      expect(names()).toEqual(order);
+    });
+
+    it("breaks a tie in time between tasks that are not failing by name", () => {
+      const entries = ["a", "b"].map((repo) => ({ time: "2026-11-23T03:10:00", fields: { repo, status: "ok" } }));
+      const tied = runView(run({ log: { ok: true, data: { size: 9, partial: false, entries } } }));
+      expect(tied.taskLines.map(({ text }) => text.split(":")[0])).toEqual(["a", "b"]);
+    });
+
+    it("has no lines when the log could not be read", () => {
+      expect(runView(run({ log: { ok: false, error: { code: "unsafe_path", message: "bad" } } })).taskLines).toEqual([]);
+    });
+  });
+
   it("shows section errors instead of values", () => {
     const view = runView(run({ queue: { ok: false, error: { code: "malformed", message: "bad" } } }));
     expect(view.queue).toMatchObject({ text: "Queue unavailable: bad", tone: "danger" });

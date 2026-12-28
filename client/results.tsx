@@ -1,10 +1,13 @@
 import type { PluginTheme } from "@getpaseo/plugin";
 import { useRpc } from "@getpaseo/plugin/client";
 import { ScrollView } from "@getpaseo/plugin/client/ui";
+import { useState } from "react";
 import { Text, View } from "react-native";
 import { resultsRpc } from "../shared/contracts";
-import { ActionButton, Badge, Card, FreshnessBanner } from "./common";
-import { CHECKS_SNAPSHOT_NOTE, EMPTY_RESULTS, NOT_REPORTED, resultView } from "./results-model";
+import { ActionButton, Badge, Card, Chip, FreshnessBanner } from "./common";
+import {
+  CHECKS_SNAPSHOT_NOTE, EMPTY_RESULTS, filterResults, NO_MATCH, NOT_REPORTED, resultView, type ResultFilter,
+} from "./results-model";
 import { usePolled } from "./use-polled";
 import { freshness } from "./viewmodel";
 
@@ -31,6 +34,12 @@ export function Results({ theme, compact }: Props) {
   const { state, loading, now, refresh } = usePolled(call, {}, RESULTS_POLL_MS);
   const stale = freshness(state, now, RESULTS_POLL_MS).stale;
   const data = state.data;
+  // The choice lives here only: nothing is stored or sent.
+  const [filter, setFilter] = useState<ResultFilter>("all");
+  const [chosenRepo, setChosenRepo] = useState<string | null>(null);
+  const view = filterResults(data?.results ?? [], filter, chosenRepo);
+  // With unreadable or cut answers, the counts are not of every ticket.
+  const listed = data && (data.unreadable > 0 || data.truncated) ? "listed " : "";
   const muted = { color: theme.colors.foregroundMuted };
 
   return (
@@ -50,37 +59,56 @@ export function Results({ theme, compact }: Props) {
       ) : data.results.length === 0 ? (
         <Text style={muted}>{data.unreadable > 0 ? "No ticket could be read." : EMPTY_RESULTS}</Text>
       ) : null}
-      {(data?.results ?? []).map((row, index) => {
-        const view = resultView(row, stale);
+      {data && data.results.length > 0 ? (
+        <>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {view.chips.map(({ id, label }) => (
+              <Chip key={id} theme={theme} label={label} selected={filter === id} onPress={() => setFilter(id)} />
+            ))}
+          </View>
+          {view.repos.length > 0 ? (
+            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+              <Chip theme={theme} label="All repos" selected={view.repo === null} onPress={() => setChosenRepo(null)} />
+              {view.repos.map((name) => (
+                <Chip key={name} theme={theme} label={name} selected={view.repo === name} onPress={() => setChosenRepo(name)} />
+              ))}
+            </View>
+          ) : null}
+          <Text style={muted}>{`${view.shown.length} of ${data.results.length} ${listed}tickets`}</Text>
+          {view.shown.length === 0 ? <Text style={muted}>{NO_MATCH}</Text> : null}
+        </>
+      ) : null}
+      {view.shown.map((row, index) => {
+        const card = resultView(row, stale);
         return (
           <Card key={`${row.key ?? "unnamed"}-${index}`} theme={theme}>
             <Text accessibilityRole="header" numberOfLines={2} style={{ color: theme.colors.foreground, fontSize: 15, opacity: stale ? 0.5 : 1 }}>
-              {view.title}
+              {card.title}
             </Text>
             <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
-              <Badge theme={theme} tone={view.stage.tone} label={`stage: ${view.stage.label}`} />
-              {view.outcome ? <Badge theme={theme} tone={view.outcome.tone} label={view.outcome.label} /> : null}
+              <Badge theme={theme} tone={card.stage.tone} label={`stage: ${card.stage.label}`} />
+              {card.outcome ? <Badge theme={theme} tone={card.outcome.tone} label={card.outcome.label} /> : null}
             </View>
             <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
               <Text style={muted}>Review verdict:</Text>
-              <Badge theme={theme} tone={view.verdict.tone} label={view.verdict.text} />
+              <Badge theme={theme} tone={card.verdict.tone} label={card.verdict.text} />
             </View>
-            <Line theme={theme} label="Reviewed commit">{view.reviewedHead}</Line>
-            <Line theme={theme} label="Branch">{view.branch}</Line>
+            <Line theme={theme} label="Reviewed commit">{card.reviewedHead}</Line>
+            <Line theme={theme} label="Branch">{card.branch}</Line>
             <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
               <Text style={muted}>Draft PR:</Text>
-              {view.prUrl !== null ? (
+              {card.prUrl !== null ? (
                 // Selectable text, never a tappable link: this client opens nothing a Meute file named.
-                <Text selectable style={{ color: theme.colors.foreground }}>{view.prUrl}</Text>
+                <Text selectable style={{ color: theme.colors.foreground }}>{card.prUrl}</Text>
               ) : (
                 <Text style={{ color: theme.colors.foreground }}>{NOT_REPORTED}</Text>
               )}
             </View>
             <View style={{ flexDirection: "row", gap: 6, alignItems: "center", flexWrap: "wrap" }}>
               <Text style={muted}>Checks:</Text>
-              <Badge theme={theme} tone={view.checks.tone} label={view.checks.text} />
+              <Badge theme={theme} tone={card.checks.tone} label={card.checks.text} />
             </View>
-            <Line theme={theme} label="Last log line for this ticket">{view.updated}</Line>
+            <Line theme={theme} label="Last log line for this ticket">{card.updated}</Line>
           </Card>
         );
       })}

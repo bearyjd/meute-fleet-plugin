@@ -106,9 +106,9 @@ describe("acting", () => {
     [{ action: "approve_all", rev: REV }, ["approve", "--all", "--expect", REV]],
     [{ action: "retry", id: "R-1" }, ["retry", "R-1"]], [{ action: "skip", id: "R-1" }, ["skip", "R-1"]],
     [{ action: "restore", id: "R-1" }, ["restore", "R-1"]], [{ action: "plan", repo: "app" }, ["plan", "app"]],
-    [{ action: "deliver", id: "R-1", pr: "7" }, ["deliver", "R-1", "--pr", "7"]],
-    [{ action: "deliver", id: "R-1", pr: "#7" }, ["deliver", "R-1", "--pr", "#7"]],
-    [{ action: "deliver", id: "R-1", pr: "https://github.com/o/n/pull/7" }, ["deliver", "R-1", "--pr", "https://github.com/o/n/pull/7"]],
+    [{ action: "deliver", id: "R-1", pr: "7" }, ["deliver", "R-1", "--pr", "7", "--later"]],
+    [{ action: "deliver", id: "R-1", pr: "#7" }, ["deliver", "R-1", "--pr", "#7", "--later"]],
+    [{ action: "deliver", id: "R-1", pr: "https://github.com/o/n/pull/7" }, ["deliver", "R-1", "--pr", "https://github.com/o/n/pull/7", "--later"]],
     [{ action: "discover", repo: "app" }, ["discover", "app"]],
   ];
   it.each(ACTIONS)("%j is one command", async (action, argv) => {
@@ -196,7 +196,7 @@ describe.skipIf(!REAL)("against the real meute roadmap", () => {
     expect(await act({ action: "stop" })).toEqual({ outcome: "done", message: NO_STEP }); // the app tells a cancelled request by it
     expect(await read()).toMatchObject({ desired: "stopped", plan: null });
   }, 60_000);
-  // The gh here is a stand-in: the plugin's child has no GitHub login, and tests do not ask GitHub.
+  // The gh here is a stand-in: tests do not ask GitHub. The plugin only asks; the driver (run here by hand) checks.
   it("marks a skipped item delivered only by a pull request GitHub calls merged", async () => {
     box = makeSandbox("exit 0");
     const root = box.config.meuteRoot;
@@ -224,10 +224,16 @@ describe.skipIf(!REAL)("against the real meute roadmap", () => {
     await act({ action: "skip", id: "R-1" });
     expect(await readRoadmap(config)).toMatchObject({ ok: true, data: { items: [{ actions: ["restore", "deliver"] }] } });
     expect(await act({ action: "deliver", id: "R-1", pr: "https://github.com/x/y/pull/7" })).toMatchObject({ outcome: "refused" });
-    expect(await act({ action: "deliver", id: "R-1", pr: "7" })).toEqual({ outcome: "refused", message: "o/n#7 is not merged" });
+    const drive = () => execFileSync(join(root, "bin", "meute"), ["roadmap", "run"], { env: { ...process.env, PATH: `${tools}:/usr/bin`, MEUTE_SYSTEMCTL: "false" } });
+    const item = async () => { const got = await readRoadmap(config); return got.ok ? got.data.items[0] : undefined; };
+    const ask = () => act({ action: "deliver", id: "R-1", pr: "#7" });
+    expect(await ask()).toMatchObject({ outcome: "done", message: expect.stringContaining("Meute will ask GitHub about o/n#7") });
+    expect(await item()).toMatchObject({ state: "skipped", delivery: { state: "waiting" } });
+    drive();
+    expect(await item()).toMatchObject({ state: "skipped", delivery: { state: "refused", message: "o/n#7 is not merged" } });
     gh("MERGED");
-    expect(await act({ action: "deliver", id: "R-1", pr: "#7" }))
-      .toMatchObject({ outcome: "done", message: expect.stringMatching(/^R-1 is delivered by o\/n#7 \(The work\)/) });
-    expect(await readRoadmap(config)).toMatchObject({ ok: true, data: { items: [{ state: "delivered", actions: [] }] } });
+    await ask();
+    drive();
+    expect(await item()).toMatchObject({ state: "delivered", actions: [], delivery: null });
   }, 60_000);
 });

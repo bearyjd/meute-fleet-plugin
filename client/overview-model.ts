@@ -26,6 +26,8 @@ export interface OverviewView {
   /** All four answers are current and complete, nothing waits for the operator, and the fleet is healthy. */
   readonly nothingWaiting: boolean;
   readonly findings: TextTone[];
+  /** How many findings the Findings card calls new; 0 without an answer. */
+  readonly newCount: number;
   readonly roadmap: TextTone[];
   readonly tickets: TextTone[];
   readonly health: TextTone[];
@@ -66,10 +68,19 @@ function roadmapNeeds(plan: RoadmapData, now: number): string[] {
   ];
 }
 
+/** More than 7 days old; a time that is missing or unreadable is not. */
+const isOld = (row: ResultRow, now: number) => now - Date.parse(row.updated ?? "") > TICKET_MS;
+
+/** A ticket of an earlier attempt of this item: Meute names it RM-1, RM-1-2 for item R-1, and a retried item drops the branch. */
+const retired = (row: ResultRow, item: RoadmapItem) => {
+  const number = /^RM-([1-9]\d*)(?:-[1-9]\d*)?$/.exec(row.ticket ?? "")?.[1];
+  return item.repo === row.repo && item.id === `R-${number}` && item.branch !== row.branch;
+};
+
 /** The tickets of the last 7 days (or of an unknown or future time) that the roadmap does not cover already. */
 function openTickets(rows: readonly ResultRow[], items: readonly RoadmapItem[], now: number): ResultRow[] {
   const covered = items.filter((item) => COVERED.has(item.state));
-  return rows.filter((row) => !(now - Date.parse(row.updated ?? "") > TICKET_MS) && !covered.some((item) =>
+  return rows.filter((row) => !isOld(row, now) && !items.some((item) => retired(row, item)) && !covered.some((item) =>
     (item.pr_url && item.pr_url === row.prUrl) || (item.branch && item.branch === row.branch && item.repo === row.repo)));
 }
 
@@ -95,12 +106,15 @@ export function overviewView(
   const open = openTickets(tickets?.results ?? [], plan?.items ?? [], results.now);
   const stuck = open.filter((row) => row.outcome === "blocked").length;
   const drafts = open.filter((row) => row.outcome === "published" && row.prUrl).length;
+  // Meute lists the newest first, so once an old ticket is listed, those it leaves out are no newer.
+  const unlisted = tickets?.truncated === true && !tickets.results.some((row) => isOld(row, results.now));
 
   return {
     nothingWaiting: list !== undefined && !listStale && list.skipped === 0 && fresh.length === 0
       && plan !== undefined && !planStale && proposed + blocked + merge === 0 && needs.length === 0
-      && tickets !== undefined && !ticketsStale && tickets.unreadable === 0 && !tickets.truncated && stuck + drafts === 0
+      && tickets !== undefined && !ticketsStale && tickets.unreadable === 0 && !unlisted && stuck + drafts === 0
       && fleet?.state === "healthy" && !healthStale,
+    newCount: fresh.length,
     findings: [...status(findings, "Findings unavailable"), ...(list === undefined ? [] : [
       line(`${fresh.length} new finding${fresh.length === 1 ? "" : "s"}, ${severe} of them CRITICAL or HIGH`,
         severe > 0 ? "danger" : fresh.length > 0 ? "warning" : "muted", listStale),
@@ -117,10 +131,10 @@ export function overviewView(
       line(`${stuck} blocked`, stuck > 0 ? "danger" : "muted", ticketsStale),
       line(`${drafts} with a draft pull request to review`, drafts > 0 ? "warning" : "muted", ticketsStale),
       ...(drafts > 0
-        ? [{ text: "From Meute's records of the last 7 days: some may already be merged or closed.", tone: "muted" as const }] : []),
+        ? [{ text: "From Meute's records of the last 7 days, or of an unknown time: some may already be merged or closed.", tone: "muted" as const }] : []),
       ...(tickets.unreadable > 0
         ? [{ text: `${tickets.unreadable} ticket(s) could not be read: this count may be incomplete.`, tone: "warning" as const }] : []),
-      ...(tickets.truncated
+      ...(unlisted
         ? [{ text: "More tickets exist than Meute lists here: this count may be incomplete.", tone: "warning" as const }] : []),
     ])],
     health: [...status(health, "Health unavailable: treat as unhealthy"), ...(display === undefined ? [] : [
