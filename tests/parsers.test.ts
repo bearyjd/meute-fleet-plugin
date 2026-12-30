@@ -11,6 +11,16 @@ const ROOT = "/tmp/some/meute root";
 const NONE: ReadonlySet<string> = new Set();
 
 describe("parseFindings (real captured `findings --all --json`)", () => {
+  it.each([
+    ["app/[id]/srv/meute/reports/a.md:12", "app/[id]<path>:12"],
+    ["x>/srv/meute/a.ts", "x><path>"],
+    ["x*/run/user/1/sock", "x*<path>"],
+    ["x]/srv/meutex/a.ts", "x]/srv/meutex/a.ts"],
+    ["app/[id]/page.tsx:3", "app/[id]/page.tsx:3"],
+  ])("hides a configured path even straight after a folder-like character: %j", (location, shown) => {
+    const raw = JSON.stringify([{ id: "a/b#1", report: "a/b", n: 1, repo: "a", severity: "LOW", title: "t", state: "new", location, pr: "" }]);
+    expect(parseFindings(raw, "", ["/srv/meute", "/run/user/1"])).toMatchObject({ ok: true, data: { findings: [{ location: shown }] } });
+  });
   it("parses the real output", () => {
     const result = parseFindings(fixture("captured/findings-all.json"), "");
     expect(result.ok).toBe(true);

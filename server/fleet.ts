@@ -28,7 +28,7 @@ const fromRun = (outcome: Extract<RunOutcome, { ok: false }>): ApiError => ({ co
 export async function listFindings(config: FleetConfig): Promise<Envelope<FindingsData>> {
   const outcome = await runAllowlisted(config, "findings_list");
   if (!outcome.ok) return failure(fromRun(outcome));
-  const parsed = parseFindings(outcome.stdout, outcome.stderr);
+  const parsed = parseFindings(outcome.stdout, outcome.stderr, knownPaths(config));
   if (!parsed.ok) return fromResult(parsed);
   return success({ ...parsed.data, decisions: config.allowDecisions === true, promote: config.allowPromote === true });
 }

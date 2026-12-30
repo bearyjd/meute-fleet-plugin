@@ -11,6 +11,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 
 ### Fixed
 
+- A finding's location now hides Meute's own configured paths wherever they are written, also straight after a character that can end a folder
+  name such as `]`, `>` or `*`. Another absolute path written there is still shown.
 - A button pressed right after a section chip, before the new section was shown, still acted on the section just left (for
   example "Start building" on the roadmap, or Save in Settings). It now does nothing, as a Confirm on a finding already did.
 - A finding's location could show an absolute host path written straight after some opening brackets, quotes, separators

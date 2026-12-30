@@ -20,6 +20,8 @@ BASELINE = "baseline (unmutated)"
 
 # (name, file, old, new)
 MUTANTS = [
+    ("findings: a configured path is left in a location", "server/parsers.ts", "redactKnownPaths(redactLocation(clean(item.location, 300)), knownPaths)", "redactLocation(clean(item.location, 300))"),
+    ("findings: the configured paths are not passed", "server/fleet.ts", "parseFindings(outcome.stdout, outcome.stderr, knownPaths(config));", "parseFindings(outcome.stdout, outcome.stderr);"),
     # --- runner: allowlist, argv, env
     ("drop allowlist check", "server/runner.ts", 'if (typeof id !== "string" || !Object.hasOwn(ALLOWLIST, id)) {', "if (false) {"),
     ("allowlist via `in` (prototype keys pass)", "server/runner.ts", '!Object.hasOwn(ALLOWLIST, id)', '!(id in ALLOWLIST)'),
