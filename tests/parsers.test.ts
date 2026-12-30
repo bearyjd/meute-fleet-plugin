@@ -48,6 +48,9 @@ describe("parseFindings (real captured `findings --all --json`)", () => {
   ])("keeps a relative path or web address that holds a one-folder configured path: %j", (location) => {
     expect(located(location, ["/app"])).toBe(location);
   });
+  it("still hides a configured path of two folders straight after a word", () => {
+    expect(located("at/srv/meute/a.ts", ["/srv/meute"])).toBe("at<path>");
+  });
   it.each([
     ["/app/x.ts:3", "<path>:3"], ["see /app.", "see <path>"], ["x]/app/x", "x]<path>"], ["x>/app", "x><path>"],
     ["x*/app-old", "x*<path>"], ["a//app/x", "a/<path>"], ["file:///app/x", "file:<path>"],
