@@ -27,6 +27,9 @@ file was reconstructed from `git log` and the merged pull requests only.
   repos, a repo row, plus an "N of M tickets" line. It filters the answer the screen already has. Tested in tests only, not in a real Paseo.
 - **Health & run** has a "By task" chip next to "Latest" and "Not ok": one line per repo and task among the last 100 log lines,
   with the newest status, the ok count and any row of failures, failing tasks first. Tested in tests only, not in a real Paseo.
+- In the Roadmap, "delivered by a PR" on an item Meute lists as deliverable: a pull request number or address, then a confirmation
+  that says it cannot be undone, sent as `meute roadmap deliver <item> --pr <pr> --later` behind `allowRoadmap`. Meute's driver
+  asks GitHub with its own login, so the plugin needs none; the item shows whether the check is waiting or was refused. Tested with stand-ins and the real `meute roadmap` with a stand-in `gh`, not in a real Paseo.
 - A read-only **Needs you** section, first in the row and the one the Fleet screen now opens on (it was the inbox): how many findings
   are new and how many of those are CRITICAL or HIGH, how many roadmap items need your approval, are blocked or are ready to merge, and
   the health headline with its problems, each with a button to its section. It also names what

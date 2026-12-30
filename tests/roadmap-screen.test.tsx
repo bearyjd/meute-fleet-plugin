@@ -28,7 +28,7 @@ import type { RoadmapData, RoadmapItem } from "../shared/roadmap";
 const theme = { colors: new Proxy({}, { get: (_t, name) => String(name) }) } as never;
 const item = (id: string, state: RoadmapItem["state"], over: Partial<RoadmapItem> = {}): RoadmapItem => ({
   id, repo: "app", title: `Title ${id}`, spec: `Spec ${id}`, after: [], waits_for: [], state, reason: null, branch: null, pr_url: null,
-  checks: null, needs_pull: false, rev: id.slice(2).padStart(16, "0"), updated: "",
+  checks: null, needs_pull: false, delivery: null, rev: id.slice(2).padStart(16, "0"), updated: "",
   actions: { proposed: ["approve", "skip"], ready: ["skip"], blocked: ["retry", "skip"], merge: ["skip"], skipped: ["restore"] }[state as string] ?? [], ...over,
 });
 const ok = (data: unknown) => ({ ok: true, observedAt: new Date().toISOString(), data });
@@ -167,6 +167,70 @@ describe("controls", () => {
     expect(host.sent).toEqual([{ action: "add", repo: "app", title: "New", spec: "Build\nDone when: x" }]);
     expect(text()).toContain("the roadmap is full");
     expect(all("TextInput")[0]!.props["value"]).toBe("New");
+  });
+});
+
+describe("delivered by a pull request", () => {
+  const stuck = item("R-4", "blocked", { actions: ["retry", "skip", "deliver"] });
+  const OPEN = "R-4 was delivered by a PR…";
+  const field = () => all("TextInput").find((n) => n.props["accessibilityLabel"] === "Pull request that delivered R-4");
+  const type = async (value: string) => act(async () => { (field()!.props["onChangeText"] as (v: string) => void)(value); });
+
+  it("is offered only when Meute lists it and controls are on", async () => {
+    await mount(doc({ items: [item("R-1", "blocked")] }));
+    expect(buttons()).not.toContain("R-1 was delivered by a PR…");
+    await act(async () => root!.unmount());
+    await mount(doc({ allowed: false, items: [stuck] }));
+    expect(buttons()).not.toContain(OPEN);
+  });
+  it("says whether Meute still has to check a delivery, or why it refused", async () => {
+    const pr = "https://github.com/o/n/pull/7";
+    const asked = (state: "waiting" | "refused", message: string | null) => item("R-4", "blocked", { actions: ["deliver"], delivery: { pr, state, message } });
+    await mount(doc({ items: [asked("waiting", null)] }));
+    expect(text()).toContain(`Waiting for Meute to check ${pr}`);
+    await act(async () => root!.unmount());
+    await mount(doc({ items: [asked("refused", "o/n#7 is not merged")] }));
+    expect(text()).toContain(`Not marked delivered by ${pr}: o/n#7 is not merged`);
+  });
+  it("sends only after a confirmation that says it cannot be undone", async () => {
+    await mount(doc({ items: [stuck] }));
+    await press(OPEN);
+    expect(buttons()).not.toContain("Continue…");
+    await type("7/files");
+    expect(text()).toContain("Type a pull request number");
+    expect(buttons()).not.toContain("Continue…");
+    await type(" https://github.com/o/n/pull/7 ");
+    await press("Continue…");
+    expect(text()).toContain("This cannot be undone");
+    expect(host.sent).toEqual([]);
+    await press("Back");
+    expect(field()!.props["value"]).toBe(" https://github.com/o/n/pull/7 ");
+    await press("Continue…");
+    await press("Mark R-4 delivered");
+    expect(host.sent).toEqual([{ action: "deliver", id: "R-4", pr: "https://github.com/o/n/pull/7" }]);
+    expect(text()).toContain("Meute did it");
+    expect(field()).toBeUndefined();
+    expect(buttons()).toContain(OPEN);
+  });
+  it("shows Meute's refusal and keeps the typed number", async () => {
+    host.answer = ok({ outcome: "refused", message: "o/n#7 is not merged" });
+    await mount(doc({ items: [stuck] }));
+    await press(OPEN);
+    await type("7");
+    await press("Continue…");
+    await press("Mark R-4 delivered");
+    expect(text()).toContain("o/n#7 is not merged");
+    expect(field()!.props["value"]).toBe("7");
+  });
+  it("forgets what was typed on Cancel", async () => {
+    await mount(doc({ items: [stuck] }));
+    await press(OPEN);
+    await type("7");
+    await press("Cancel");
+    expect(field()).toBeUndefined();
+    await press(OPEN);
+    expect(field()!.props["value"]).toBe("");
+    expect(host.sent).toEqual([]);
   });
 });
 

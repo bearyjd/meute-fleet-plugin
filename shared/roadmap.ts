@@ -21,6 +21,10 @@ export const isItemRev = (value: unknown): value is string => typeof value === "
 export const isItemList = (value: unknown): value is string =>
   typeof value === "string" && value.length <= 400 && value.split(",").every(isItemId);
 
+/** What `meute roadmap deliver --pr` takes: a pull request number, or its https://github.com/... address. */
+export const isPrRef = (value: unknown): value is string =>
+  typeof value === "string" && (/^#?[1-9][0-9]{0,9}$/.test(value) || isGithubPullUrl(value));
+
 // A value that starts with "-" would be read as a flag by the command it is passed to.
 const plain = (value: unknown, max: number, controls: RegExp): value is string =>
   typeof value === "string" && value.trim() !== "" && value.length <= max && !value.startsWith("-") && !controls.test(value);
@@ -52,6 +56,8 @@ export const RoadmapActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("retry"), id: itemId }).strict(),
   z.object({ action: z.literal("skip"), id: itemId }).strict(),
   z.object({ action: z.literal("restore"), id: itemId }).strict(),
+  // Cannot be undone. Meute's driver asks GitHub that the pull request is merged before it records anything.
+  z.object({ action: z.literal("deliver"), id: itemId, pr: z.string().refine(isPrRef) }).strict(),
   z.object({ action: z.literal("plan"), repo }).strict(),
   z.object({ action: z.literal("discover"), repo }).strict(),
   z.object({
@@ -67,6 +73,9 @@ export const RoadmapItemSchema = z.object({
   state: z.enum(ROADMAP_STATES), reason: text.nullable(), branch: text.nullable(),
   pr_url: z.string().refine(isGithubPullUrl).nullable().catch(null),
   checks: z.enum(["none", "pending", "pass", "fail"]).nullable().catch(null),
+  // A delivery the plugin asked for and Meute's driver has not recorded: still to be checked, or refused and why.
+  delivery: z.object({ pr: z.string().refine(isGithubPullUrl), state: z.enum(["waiting", "refused"]), message: text.nullable() })
+    .nullable().catch(null),
   needs_pull: z.boolean(), rev, actions: z.array(z.string()), updated: text,
 });
 export type RoadmapItem = z.infer<typeof RoadmapItemSchema>;

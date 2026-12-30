@@ -106,7 +106,7 @@ separate opt-ins (below). The plugin keeps those actions distinct from the CLI c
 | `fleet.readiness.get`, `fleet.health.get`, `fleet.run.status` | read readiness, health, run status | none |
 | `fleet.results.list` | read where each tier-3 ticket stands (read-only) | none |
 | `fleet.roadmap.get` | read the roadmap Meute is delivering | none |
-| `fleet.roadmap.act` | approve, retry, skip, restore or add an item, ask for a plan, start, pause or stop | `allowRoadmap` |
+| `fleet.roadmap.act` | approve, retry, skip, restore or add an item, mark one delivered by a pull request, ask for a plan, start, pause or stop | `allowRoadmap` |
 | `fleet.finding.decide` | dismiss or resolve one finding | `allowDecisions` |
 | `fleet.finding.promote` | promote one finding to a Meute ticket | `allowPromote` |
 | `fleet.managed.list` | list managed runs and the token's scopes | `allowManagedRuns` |
@@ -125,7 +125,7 @@ your approval, blocked items with the reason, draft pull requests ready for you 
 Meute that has `meute roadmap`. Reading it needs no setting.
 
 Turn on "Allow roadmap controls" (`allowRoadmap`) in the settings to act on it. Each button runs one fixed `meute roadmap`
-command (the `roadmap_*` rows of the allowlist below) that records what should happen and returns:
+command (the `roadmap_*` rows of the allowlist below) that records what should happen and returns (**delivered by a PR** records a result):
 
 - **Start** (with a confirmation), **Pause after this step**, **Stop now**. While nothing runs, **Cancel the request** takes back a
   plan or research run that has not started. It is the same `stop` command, so a roadmap that is finished but still switched on
@@ -133,6 +133,13 @@ command (the `roadmap_*` rows of the allowlist below) that records what should h
 - **Approve**, for one item or all: the command carries the revision that was on screen, so Meute refuses it if the text changed since.
 - **Try again**, **Skip** and **Bring back** an item; **Add item**; **Propose items** from a repo's own roadmap, or
   **Research new features** for it on the web (one read-only run each; both only propose).
+- **R-n was delivered by a PR…**, on a blocked, skipped or waiting-to-merge item that Meute lists as deliverable: for work that
+  was merged by a pull request Meute cannot match to the item. Type the number or `https://github.com/...` address, then
+  confirm: it cannot be undone. The plugin only notes the request (`meute roadmap deliver ... --later`), so it needs no GitHub
+  login. Meute's roadmap driver then asks GitHub with its own `gh` login and records it only if that pull request is in the
+  item's repo and merged into its base branch; it cannot tell whether it holds the item's work. It then deletes the item's local
+  draft branch if that is still at the reviewed commit. The item says whether the check is still waiting or was refused, and why.
+  Needs a Meute with `meute roadmap deliver --later` and an installed driver.
 - **Wait for (optional)**, when you add an item: choose the items of the same repo, not skipped, that must be merged
   before Meute starts the new one. A delivered item is offered only while the Meute host has not pulled it. The form drops a chosen item once a poll shows it as pulled or skipped; until then it is
   still sent.
@@ -142,7 +149,7 @@ What this allows, and what it does not:
 - With it on, anyone who can manage this daemon can have Meute build code item after item on the Claude and Codex
   subscriptions, within Meute's own hold, budget, quota and tier-3 limits. In a repo with `push: true` each reviewed item
   is pushed as a draft pull request. Meute never merges, and items that depend on another wait until a person has merged it.
-- The plugin never runs an engine, `git push` or `gh`. The work is done by Meute's own systemd user service, installed once on
+- The plugin never runs an engine, `gh` or `git push`. The work is done by Meute's own systemd user service, installed once on
   the Meute host with `meute roadmap install`; without it, an action is recorded and nothing happens until a driver runs.
 - To start work at once, and not within 10 minutes, Meute needs the user's systemd: set `XDG_RUNTIME_DIR` in the settings.
 - An answer that was lost or timed out reads "Check the roadmap before you try again": an added item may already be there.
@@ -416,6 +423,7 @@ draft or start it; the [Results](#results-read-only) view only reads what Meute 
 | `roadmap_retry` | `meute roadmap retry <item> --json` | 0, 2, 3, 4 |
 | `roadmap_skip` | `meute roadmap skip <item> --json` | 0, 2, 3, 4 |
 | `roadmap_restore` | `meute roadmap restore <item> --json` | 0, 2, 3, 4 |
+| `roadmap_deliver` | `meute roadmap deliver <item> --pr <pr> --later --json` | 0, 2, 3, 4 |
 | `roadmap_plan` | `meute roadmap plan <repo> --json` | 0, 2, 3, 4 |
 | `roadmap_discover` | `meute roadmap discover <repo> --json` | 0, 2, 3, 4 |
 | `roadmap_add` | `meute roadmap add <repo> --title <title> --spec <spec> --json [--after <items>]` | 0, 2, 3, 4 |
@@ -552,7 +560,7 @@ tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are r
 and a set but unusable value fails.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute ec8a523 (`MEUTE_SOURCE_DIR`)
-and the real roadmap test against meute e0cf295 (`MEUTE_ROADMAP_DIR`), because the pin has no `meute roadmap`.
+and the real roadmap test against meute 74df6bb (`MEUTE_ROADMAP_DIR`), because the pin has no `meute roadmap`.
 The mutation check runs separately in `.github/workflows/mutation.yml` (manual, nightly, and on pull requests that touch code, tests, the manifests, README, OVERVIEW, the mutation scripts or the workflow itself; the list is in the workflow), in 10 shards via `--shard i/n`. The managed tests bind a real Unix socket, whose path is limited to about
 107 bytes, so CI sets `FLEET_TEST_TMPDIR` to a short directory, and so should you when the checkout path is long. The
 mutation check needs the same: set it to a short directory such as `~/m`. The check runs the unmutated suite first and stops if

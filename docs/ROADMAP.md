@@ -24,7 +24,7 @@ dismiss and resolve and optional, off-by-default managed run controls (start, st
     checked in a browser on Paseo 0.22.1 (README, below the section table; both #112).
 - A Repos section (which repos are in scope, review one now; #95) and a Roadmap section that shows and controls Meute's roadmap,
   off by default (#96), with their Meute pull requests [#141](https://github.com/bearyjd/meute/pull/141) and
-  [#142](https://github.com/bearyjd/meute/pull/142). Tests against stand-ins, with mutants; the real `meute roadmap` at `e0cf295`
+  [#142](https://github.com/bearyjd/meute/pull/142). Tests against stand-ins, with mutants; the real `meute roadmap` (at `8f561e4`, with `deliver` and a stand-in `gh`)
   is also tested in CI. The scope code read one live fleet's list of 55 repos on 2026-12-23. Neither was opened in a real Paseo.
 - Managed run controls (#42). On 2026-12-22 start, stop and reconcile were driven by the plugin's RPCs through a real
   Paseo 0.21.1 daemon on systemd 255 in a throwaway rootless-podman container (plugin `8547f57`, Meute `ec8a523`, stub

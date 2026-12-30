@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import type { FleetConfig } from "../server/config";
 import { actOnRoadmap, readRoadmap } from "../server/roadmap";
+import { runAllowlisted } from "../server/runner";
 import { roadmapActRpc } from "../shared/contracts";
 import { fleetSettings } from "../shared/settings";
 import { NO_STEP, type RoadmapAction } from "../shared/roadmap";
@@ -105,12 +106,25 @@ describe("acting", () => {
     [{ action: "approve_all", rev: REV }, ["approve", "--all", "--expect", REV]],
     [{ action: "retry", id: "R-1" }, ["retry", "R-1"]], [{ action: "skip", id: "R-1" }, ["skip", "R-1"]],
     [{ action: "restore", id: "R-1" }, ["restore", "R-1"]], [{ action: "plan", repo: "app" }, ["plan", "app"]],
+    [{ action: "deliver", id: "R-1", pr: "7" }, ["deliver", "R-1", "--pr", "7", "--later"]],
+    [{ action: "deliver", id: "R-1", pr: "#7" }, ["deliver", "R-1", "--pr", "#7", "--later"]],
+    [{ action: "deliver", id: "R-1", pr: "https://github.com/o/n/pull/7" }, ["deliver", "R-1", "--pr", "https://github.com/o/n/pull/7", "--later"]],
     [{ action: "discover", repo: "app" }, ["discover", "app"]],
   ];
   it.each(ACTIONS)("%j is one command", async (action, argv) => {
     box = makeSandbox(answering({ ok: true, message: "Fine" }));
     expect(await actOnRoadmap(on(), action)).toMatchObject({ ok: true, data: { outcome: "done", message: "Fine" } });
     expect(calls()).toEqual([["roadmap", ...argv, "--json"]]);
+  });
+  it("shows the whole of a long delivery answer", async () => {
+    const message = `R-1 is delivered by o/n#7 (${"t".repeat(120)}). ${"x".repeat(300)}`;
+    box = makeSandbox(answering({ ok: true, message }));
+    expect(await actOnRoadmap(on(), { action: "deliver", id: "R-1", pr: "7" })).toMatchObject({ ok: true, data: { message } });
+  });
+  it.each(["--help", "7 --all", "http://github.com/o/n/pull/7"])("the runner itself refuses the pull request %j", async (pr) => {
+    box = makeSandbox(RECORD_ARGS);
+    expect(await runAllowlisted(on(), "roadmap_deliver", { id: "R-1", pr })).toMatchObject({ ok: false, code: "invalid_input" });
+    expect(calls()).toEqual([]);
   });
   it("passes a spec of several lines as one argument", async () => {
     box = makeSandbox(answering({ ok: true, message: "R-2 added" }));
@@ -135,6 +149,11 @@ describe("acting", () => {
     { action: "skip", id: "--all" }, { action: "plan", repo: "--help" }, { action: "plan", repo: "../x" }, { action: "start", sync: "on" },
     { action: "add", repo: "app", title: "-x", spec: "y" }, { action: "add", repo: "app", title: "x\ny", spec: "y" },
     { action: "add", repo: "app", title: "x", spec: "y\u0000" }, { action: "add", repo: "app", title: "x", spec: "y", after: "R-1,--approve" },
+    { action: "deliver", id: "R-1" }, { action: "deliver", id: "--all", pr: "7" }, { action: "deliver", id: "R-1", pr: "" },
+    { action: "deliver", id: "R-1", pr: "0" }, { action: "deliver", id: "R-1", pr: "-7" }, { action: "deliver", id: "R-1", pr: "--help" },
+    { action: "deliver", id: "R-1", pr: " 7" }, { action: "deliver", id: "R-1", pr: "7\n" }, { action: "deliver", id: "R-1", pr: "12345678901" },
+    { action: "deliver", id: "R-1", pr: "http://github.com/o/n/pull/7" }, { action: "deliver", id: "R-1", pr: "https://evil.example/o/n/pull/7" },
+    { action: "deliver", id: "R-1", pr: "https://github.com/o/n/pull/7/files" }, { action: "deliver", id: "R-1", pr: "7", force: true },
   ])("the contract rejects %j", (input) => {
     expect(roadmapActRpc.input.safeParse(input).success).toBe(false);
   });
@@ -176,5 +195,45 @@ describe.skipIf(!REAL)("against the real meute roadmap", () => {
     expect(await read()).toMatchObject({ plan: { kind: "discover", state: "requested" }, setup: [] });
     expect(await act({ action: "stop" })).toEqual({ outcome: "done", message: NO_STEP }); // the app tells a cancelled request by it
     expect(await read()).toMatchObject({ desired: "stopped", plan: null });
+  }, 60_000);
+  // The gh here is a stand-in: tests do not ask GitHub. The plugin only asks; the driver (run here by hand) checks.
+  it("marks a skipped item delivered only by a pull request GitHub calls merged", async () => {
+    box = makeSandbox("exit 0");
+    const root = box.config.meuteRoot;
+    for (const dir of ["bin", "lib", "tasks"]) cpSync(join(REAL!, dir), join(root, dir), { recursive: true });
+    mkdirSync(join(root, "state"), { recursive: true });
+    const repo = join(root, "work");
+    execFileSync("git", ["init", "-q", "-b", "main", repo]);
+    execFileSync("git", ["-C", repo, "remote", "add", "origin", "https://github.com/o/n.git"]);
+    const text = readFileSync(join(REAL!, "repos.yaml"), "utf8").replace(/^repos:.*$/m,
+      `repos:\n  - {name: app, path: ${repo}, spec: x, default_branch: main, review: true, tasks: [roadmap-build]}`);
+    writeFileSync(join(root, "repos.yaml"), text);
+    const tools = join(root, "tools");
+    mkdirSync(tools);
+    const gh = (state: string) => writeFileSync(join(tools, "gh"), `#!/bin/sh\nprintf '%s' '${JSON.stringify(
+      { state, mergeCommit: { oid: "a".repeat(40) }, baseRefName: "main", title: "The work" })}'\n`, { mode: 0o755 });
+    gh("OPEN");
+    execFileSync("chmod", ["-R", "go-w", root]);
+    const config = { ...on(), runnerPath: `${tools}:/usr/bin` };
+    const act = async (action: RoadmapAction) => {
+      const answer = await actOnRoadmap(config, action);
+      expect(answer.ok, JSON.stringify(answer)).toBe(true);
+      return answer.ok ? answer.data : undefined;
+    };
+    await act({ action: "add", repo: "app", title: "First", spec: "One" });
+    await act({ action: "skip", id: "R-1" });
+    expect(await readRoadmap(config)).toMatchObject({ ok: true, data: { items: [{ actions: ["restore", "deliver"] }] } });
+    expect(await act({ action: "deliver", id: "R-1", pr: "https://github.com/x/y/pull/7" })).toMatchObject({ outcome: "refused" });
+    const drive = () => execFileSync(join(root, "bin", "meute"), ["roadmap", "run"], { env: { ...process.env, PATH: `${tools}:/usr/bin`, MEUTE_SYSTEMCTL: "false" } });
+    const item = async () => { const got = await readRoadmap(config); return got.ok ? got.data.items[0] : undefined; };
+    const ask = () => act({ action: "deliver", id: "R-1", pr: "#7" });
+    expect(await ask()).toMatchObject({ outcome: "done", message: expect.stringContaining("Meute will ask GitHub about o/n#7") });
+    expect(await item()).toMatchObject({ state: "skipped", delivery: { state: "waiting" } });
+    drive();
+    expect(await item()).toMatchObject({ state: "skipped", delivery: { state: "refused", message: "o/n#7 is not merged" } });
+    gh("MERGED");
+    await ask();
+    drive();
+    expect(await item()).toMatchObject({ state: "delivered", actions: [], delivery: null });
   }, 60_000);
 });

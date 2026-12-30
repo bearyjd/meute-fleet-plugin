@@ -21,7 +21,7 @@ import { checkRuntimeDir, PRIVATE_HOME_UNAVAILABLE, releaseHome, takeHome } from
 import {
   isDismissReason, isFindingNumber, isNote, isPrUrl, isReportId, isRequestKey, isRevision,
 } from "../shared/decisions";
-import { isItemId, isItemList, isItemRev, isSpec, isTitle, type RoadmapAction } from "../shared/roadmap";
+import { isItemId, isItemList, isItemRev, isPrRef, isSpec, isTitle, type RoadmapAction } from "../shared/roadmap";
 import { isSafeAbsolutePath, isSafeName, isSafePathList } from "../shared/validate";
 
 export interface RunnerConfig {
@@ -55,7 +55,8 @@ const decisionSlots = { id: isReportId, finding: isFindingNumber, key: isRequest
 const decisionTail = Object.freeze(["--request-key", "{key}", "--expected-revision", "{revision}", "--operator", OPERATOR]);
 
 // `meute roadmap <action> ... --json`. An action records what should happen and returns: 0 done, 2 invalid,
-// 3 changed since it was read, 4 not possible now. None of them runs an engine, git push or gh.
+// 3 changed since it was read, 4 not possible now. None of them runs an engine, gh or git push. `deliver --later`
+// only notes the request: Meute's driver checks the pull request with its own login.
 const roadmap = (argv: string[], slots: CommandSpec["slots"] = {}, optional?: CommandSpec["optional"]): CommandSpec => Object.freeze({
   argv: Object.freeze(["roadmap", ...argv, "--json"]),
   slots: Object.freeze(slots),
@@ -119,6 +120,7 @@ export const ALLOWLIST: Readonly<Record<CommandId, CommandSpec>> = Object.freeze
   roadmap_retry: roadmap(["retry", "{id}"], { id: isItemId }),
   roadmap_skip: roadmap(["skip", "{id}"], { id: isItemId }),
   roadmap_restore: roadmap(["restore", "{id}"], { id: isItemId }),
+  roadmap_deliver: roadmap(["deliver", "{id}", "--pr", "{pr}", "--later"], { id: isItemId, pr: isPrRef }),
   roadmap_plan: roadmap(["plan", "{repo}"], { repo: isSafeName }),
   roadmap_discover: roadmap(["discover", "{repo}"], { repo: isSafeName }),
   roadmap_add: roadmap(["add", "{repo}", "--title", "{title}", "--spec", "{spec}"],
