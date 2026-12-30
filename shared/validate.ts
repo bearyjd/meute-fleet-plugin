@@ -87,12 +87,21 @@ export function redactPaths(value: string, known: readonly string[] = []): strin
   return redactKnownPaths(value, known).replace(/(?<![\w.<-])\/(?:[^\s"'`<>|;,()[\]{}:]+\/?)+/g, "<path>");
 }
 
-/** Only the known paths, wherever they are written, for text where the guess about other paths does not fit. */
-export function redactKnownPaths(value: string, known: readonly string[]): string {
+/**
+ * Only the known paths, wherever they are written, for text where the guess about other paths does not fit.
+ * For a finding's location, which is itself a path, marks may follow one ("meute.bak", "meute#"), and it may
+ * be part of a web address or, for a path of one folder such as "/app", of a relative path ("src/app/x").
+ */
+export function redactKnownPaths(value: string, known: readonly string[], location = false): string {
   let out = value;
   const forms = new Set(known.flatMap((path) => [path, sanitizeText(path, Number.MAX_SAFE_INTEGER)]));
   for (const path of [...forms].filter((entry) => entry.length > 1).sort((a, b) => b.length - a.length)) {
-    const pattern = new RegExp(`${escapeRegExp(path)}(?!${PATH_CHAR.replace("[^", "[^/")})(?:/${PATH_CHAR}*)*`, "g");
+    // "//" and "/./" name the same directory as "/".
+    const written = escapeRegExp(path).replaceAll("/", "/+(?:\\./+)*");
+    const oneFolder = path.indexOf("/", 1) === -1;
+    const before = location ? `(?<!https?:/?)${oneFolder ? "(?<![\\p{L}\\p{M}\\p{N}_.\\-])" : ""}` : "";
+    const after = location ? `(?![\\p{L}\\p{M}\\p{N}_])${PATH_CHAR}*` : `(?!${PATH_CHAR.replace("[^", "[^/")})(?:/${PATH_CHAR}*)*`;
+    const pattern = new RegExp(`${before}${written}${after}`, "gu");
     out = out.replace(pattern, "<path>");
   }
   return out;

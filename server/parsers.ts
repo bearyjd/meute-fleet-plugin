@@ -33,6 +33,8 @@ const clean = (value: string, max = 300): string => sanitizeText(value, max);
 // ---------------------------------------------------------------- findings
 
 const MAX_FINDINGS = 5000;
+// Far longer than any location, and short enough for the patterns below to stay quick.
+const MAX_LOCATION_INPUT = 4096;
 
 // A location is a path, not prose, so redactPaths does not fit it: a relative path may hold brackets ("app/[id]/page.tsx")
 // or end a segment in nearly any character ("src/c#/x"), and an absolute one may hold spaces. So a "/" starts an absolute path
@@ -46,6 +48,14 @@ function redactLocation(value: string): string {
   const rest = value.slice(start);
   const line = /:\d[\d:-]*[\s,;]/.test(rest) ? "" : /(:\d+(?:[-:]\d+)*)[)\]}"'`]*$/.exec(rest)?.[1] ?? "";
   return `${value.slice(0, start)}<path>${line}`;
+}
+
+// Paths are hidden before the text is cut: a cut could leave part of a configured path, which no longer matches.
+function findingLocation(value: string, known: readonly string[]): string {
+  const whole = sanitizeText(value, Number.MAX_SAFE_INTEGER);
+  if (whole.length > MAX_LOCATION_INPUT) return "…";
+  // A configured path is hidden also where the guess above takes it for part of a relative one.
+  return clean(redactKnownPaths(redactLocation(whole), known, true), 300);
 }
 
 /** `pr` is passed on as it is: the client decides whether to show it. */
@@ -62,8 +72,7 @@ export function parseFindings(stdout: string, stderr: string, known: string | re
     repo: clean(item.repo, 128),
     severity: clean(item.severity, 32),
     title: clean(item.title, 300),
-    // A configured path is hidden wherever it is written, also where the guess below takes it for part of a relative one.
-    location: redactKnownPaths(redactLocation(clean(item.location, 300)), knownPaths),
+    location: findingLocation(item.location, knownPaths),
     state: clean(item.state, 32),
     inherited: clean(item.inherited, 100),
     verdict: clean(item.verdict, 32),
