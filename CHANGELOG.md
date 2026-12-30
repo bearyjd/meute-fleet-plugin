@@ -14,7 +14,8 @@ file was reconstructed from `git log` and the merged pull requests only.
 - A finding's location could show all or part of a configured path: the text was cut to 300 characters before the paths were hidden,
   and a configured path followed by `.`, `#`, `?`, `*`, `!`, `=`, `-` or `\`, or written with `//` or `/./`, was not recognised.
 - With a configured path of one folder, such as `/app`, a relative path (`src/app/page.tsx`) or a web address in a finding's location is
-  no longer hidden. So a one-folder configured path written straight after a letter, digit, `_`, `.` or `-` is now shown there.
+  no longer hidden. So a one-folder configured path written straight after a letter, digit, `_`, `.` or `-` is now shown there
+  (`-I/app/include`), and a web address whose host reads like a configured path is kept (`https://srv/meute/key` with `/srv/meute`).
 - A location longer than 4096 characters now reads `…`.
 - The pull request of a repository whose name starts with `.`, `_` or `-`, such as `.github`, was not shown: on the roadmap the link
   was mangled and dropped, as was a delivery waiting for Meute, and Results counted the ticket as unreadable.
