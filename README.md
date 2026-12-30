@@ -560,7 +560,7 @@ tests run only when `MEUTE_SOURCE_DIR` is set (no default); otherwise they are r
 and a set but unusable value fails.
 
 CI (`.github/workflows/ci.yml`) runs typecheck, lint and tests, with the real-meute tests against meute ec8a523 (`MEUTE_SOURCE_DIR`)
-and the real roadmap test against meute 5b29d80 (`MEUTE_ROADMAP_DIR`), because the pin has no `meute roadmap`.
+and the real roadmap test against meute 74df6bb (`MEUTE_ROADMAP_DIR`), because the pin has no `meute roadmap`.
 The mutation check runs separately in `.github/workflows/mutation.yml` (manual, nightly, and on pull requests that touch code, tests, the manifests, README, OVERVIEW, the mutation scripts or the workflow itself; the list is in the workflow), in 10 shards via `--shard i/n`. The managed tests bind a real Unix socket, whose path is limited to about
 107 bytes, so CI sets `FLEET_TEST_TMPDIR` to a short directory, and so should you when the checkout path is long. The
 mutation check needs the same: set it to a short directory such as `~/m`. The check runs the unmutated suite first and stops if
