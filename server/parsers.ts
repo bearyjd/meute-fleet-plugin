@@ -8,7 +8,7 @@ import {
   ResultSchema,
 } from "../shared/contracts";
 import { isGithubPullUrl, isHeadSha, MAX_RESULTS, RESULT_TEXT_MAX, RESULTS_SCHEMA } from "../shared/results";
-import { redactPaths, sanitizeText } from "../shared/validate";
+import { redactKnownPaths, redactPaths, sanitizeText } from "../shared/validate";
 
 export type Result<T> = { ok: true; data: T } | { ok: false; error: ApiError };
 type Lock = z.infer<typeof LockSchema>;
@@ -49,7 +49,8 @@ function redactLocation(value: string): string {
 }
 
 /** `pr` is passed on as it is: the client decides whether to show it. */
-export function parseFindings(stdout: string, stderr: string): Result<FindingsData> {
+export function parseFindings(stdout: string, stderr: string, known: string | readonly string[] = []): Result<FindingsData> {
+  const knownPaths = knownList(known);
   const json = parseJson(stdout);
   if (!json.ok) return bad("malformed", "Findings output was not valid JSON");
   const parsed = z.array(FindingSchema).max(MAX_FINDINGS).safeParse(json.value);
@@ -61,7 +62,8 @@ export function parseFindings(stdout: string, stderr: string): Result<FindingsDa
     repo: clean(item.repo, 128),
     severity: clean(item.severity, 32),
     title: clean(item.title, 300),
-    location: redactLocation(clean(item.location, 300)),
+    // A configured path is hidden wherever it is written, also where the guess below takes it for part of a relative one.
+    location: redactKnownPaths(redactLocation(clean(item.location, 300)), knownPaths),
     state: clean(item.state, 32),
     inherited: clean(item.inherited, 100),
     verdict: clean(item.verdict, 32),

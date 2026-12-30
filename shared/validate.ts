@@ -84,11 +84,16 @@ const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\
  * usually been through sanitizeText, so each known path is also looked for as that leaves it.
  */
 export function redactPaths(value: string, known: readonly string[] = []): string {
+  return redactKnownPaths(value, known).replace(/(?<![\w.<-])\/(?:[^\s"'`<>|;,()[\]{}:]+\/?)+/g, "<path>");
+}
+
+/** Only the known paths, wherever they are written, for text where the guess about other paths does not fit. */
+export function redactKnownPaths(value: string, known: readonly string[]): string {
   let out = value;
   const forms = new Set(known.flatMap((path) => [path, sanitizeText(path, Number.MAX_SAFE_INTEGER)]));
   for (const path of [...forms].filter((entry) => entry.length > 1).sort((a, b) => b.length - a.length)) {
     const pattern = new RegExp(`${escapeRegExp(path)}(?!${PATH_CHAR.replace("[^", "[^/")})(?:/${PATH_CHAR}*)*`, "g");
     out = out.replace(pattern, "<path>");
   }
-  return out.replace(/(?<![\w.<-])\/(?:[^\s"'`<>|;,()[\]{}:]+\/?)+/g, "<path>");
+  return out;
 }

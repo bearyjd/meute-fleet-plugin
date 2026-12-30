@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { resolveConfig } from "../server/config";
 import { getFinding, health, listFindings, readiness, runStatus } from "../server/fleet";
-import { makeFixtureRoot, type FixtureRoot } from "./helpers";
+import { makeFixtureRoot, makeSandbox, type FixtureRoot } from "./helpers";
 
 let box: FixtureRoot | undefined;
 const made: FixtureRoot[] = [];
@@ -18,6 +18,15 @@ afterEach(() => {
 });
 
 describe("listFindings", () => {
+  it("hides the configured Meute path in a location, even straight after a bracket", async () => {
+    const stub = `printf '[{"id":"a/b#1","report":"a/b","n":1,"repo":"a","severity":"LOW","title":"t","state":"new","pr":"","location":"x]%s/a.ts"}]' "$MEUTE_ROOT"`;
+    const own = makeSandbox(stub);
+    try {
+      expect(await listFindings(own.config)).toMatchObject({ ok: true, data: { findings: [{ location: "x]<path>" }] } });
+    } finally {
+      own.cleanup();
+    }
+  });
   it("returns the findings parsed from the captured meute output", async () => {
     const result = await listFindings(make().config);
     expect(result.ok && result.data.findings.map((f) => f.id).sort()).toEqual([
