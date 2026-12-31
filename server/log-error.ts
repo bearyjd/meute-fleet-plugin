@@ -15,7 +15,7 @@ export const KNOWN_FUNCTIONS: ReadonlySet<string> = new Set(`
 api bad buildArgv buildEnv ceiling change checkAncestors checkCodeTree checkExecutable checkRunnerPath
 checkRuntimeDir clean collect connection connects consider contribute currentUser daemonUid decide decisionProblem
 describeError disabled discard done effectiveGraceMs effectiveMaxOutputBytes effectiveTimeoutMs envelope
-escapeRegExp execute extractFindingExcerpt fail failed failure finish fixPermissions fixableByOwner frameLines
+escapeRegExp execute extractFindingExcerpt fail failed failure findingLocation finish fixPermissions fixableByOwner frameLines
 fromFs fromResult fromRun fsFail getFinding guarded health isDismissReason isFindingNumber isGithubPullUrl isHeadSha
 isLive isNote isPrRef isPrUrl isPrivateEmptyDir isQueueEntry isReportId isRequestKey isRevision isSafeAbsolutePath isSafeName
 isSafePathList isTicketId killGroup knownList knownName knownPaths late later list listFindings listManaged listResults look

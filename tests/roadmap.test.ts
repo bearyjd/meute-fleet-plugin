@@ -52,6 +52,12 @@ describe("reading", () => {
     expect(answer).toMatchObject({ ok: true, data: { items: [{ pr_url: null }] } });
     expect(JSON.stringify(answer)).not.toContain("someone");
   });
+  it.each([".github", "_x", "-x", ".allstar.d"])("keeps the pull request of a repo called %s", async (name) => {
+    const pr = `https://github.com/o/${name}/pull/7`;
+    const delivery = { pr, state: "waiting", message: null };
+    box = makeSandbox(answering({ ...DOC, items: [{ ...ITEM, title: pr, pr_url: pr, delivery }] }));
+    expect(await readRoadmap(box.config)).toMatchObject({ ok: true, data: { items: [{ title: pr, pr_url: pr, delivery }] } });
+  });
   it("cleans text that starts like a GitHub link", async () => {
     const text = "https://github.com/o/n/pull/7 see /home/someone/secret/log\u202e";
     box = makeSandbox(answering({ ...DOC, wait: text, items: [{ ...ITEM, reason: text }] }));
@@ -77,6 +83,9 @@ describe("reading", () => {
     ["https://github.com/o/n:/home/someone/x", "https://github.com/o/n:<path>"],
     ["https://github.com/o/n/home/someone/x", "https:<path>"],
     ["https://github.com.evil/home/someone", "https:<path>"],
+    ["https://github.com/o/../home/someone", "https:<path>"],
+    ["https://github.com/o/./home/someone", "https:<path>"],
+    ["https://github.com/o/.github.", "https://github.com/o/.github."],
   ])("keeps a whole GitHub link and nothing else that looks like a path: %s", async (title, shown) => {
     box = makeSandbox(answering({ ...DOC, items: [{ ...ITEM, title }] }));
     expect(await readRoadmap(box.config)).toMatchObject({ ok: true, data: { items: [{ title: shown }] } });

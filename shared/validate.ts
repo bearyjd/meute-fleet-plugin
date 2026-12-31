@@ -87,12 +87,25 @@ export function redactPaths(value: string, known: readonly string[] = []): strin
   return redactKnownPaths(value, known).replace(/(?<![\w.<-])\/(?:[^\s"'`<>|;,()[\]{}:]+\/?)+/g, "<path>");
 }
 
-/** Only the known paths, wherever they are written, for text where the guess about other paths does not fit. */
-export function redactKnownPaths(value: string, known: readonly string[]): string {
+/**
+ * Only the known paths, wherever they are written, for text where the guess about other paths does not fit.
+ * For a finding's location, which is itself a path, marks may follow one ("meute.bak", "meute#"), and it may
+ * be part of a web address. A path of one folder such as "/app" may also be part of a relative path ("src/app/x"),
+ * and a longer name that starts like it ("app-shell") is another one.
+ */
+export function redactKnownPaths(value: string, known: readonly string[], location = false): string {
   let out = value;
   const forms = new Set(known.flatMap((path) => [path, sanitizeText(path, Number.MAX_SAFE_INTEGER)]));
   for (const path of [...forms].filter((entry) => entry.length > 1).sort((a, b) => b.length - a.length)) {
-    const pattern = new RegExp(`${escapeRegExp(path)}(?!${PATH_CHAR.replace("[^", "[^/")})(?:/${PATH_CHAR}*)*`, "g");
+    // "//" and "/./" name the same directory as "/". A match may take a whole run of them only from where the run
+    // starts, and else one "/": trying the run from each "/" in it would take quadratic time.
+    const [first, ...names] = escapeRegExp(path).split("/");
+    const written = `${first}(?:(?<!/|/\\.)/+(?:\\./+)*|/)${names.join("/+(?:\\./+)*")}`;
+    const oneFolder = path.indexOf("/", 1) === -1;
+    const before = location ? `(?<!https?:/?)${oneFolder ? "(?<![\\p{L}\\p{M}\\p{N}_.\\-])" : ""}` : "";
+    const sibling = oneFolder ? "(?![.\\-+@~%$&^]+[\\p{L}\\p{M}\\p{N}_])" : "";
+    const after = location ? `(?![\\p{L}\\p{M}\\p{N}_])${sibling}${PATH_CHAR}*` : `(?!${PATH_CHAR.replace("[^", "[^/")})(?:/${PATH_CHAR}*)*`;
+    const pattern = new RegExp(`${before}${written}${after}`, "gu");
     out = out.replace(pattern, "<path>");
   }
   return out;

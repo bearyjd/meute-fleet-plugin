@@ -20,7 +20,18 @@ BASELINE = "baseline (unmutated)"
 
 # (name, file, old, new)
 MUTANTS = [
-    ("findings: a configured path is left in a location", "server/parsers.ts", "redactKnownPaths(redactLocation(clean(item.location, 300)), knownPaths)", "redactLocation(clean(item.location, 300))"),
+    ("findings: a configured path is left in a location", "server/parsers.ts", "clean(redactKnownPaths(redactLocation(whole), known, true), 300)", "clean(redactLocation(whole), 300)"),
+    ("findings: a location is cut before configured paths are hidden", "server/parsers.ts", "redactKnownPaths(redactLocation(whole), known, true)", "redactKnownPaths(redactLocation(clean(whole, 300)), known, true)"),
+    ("findings: marks after a configured path keep it shown", "server/parsers.ts", "redactLocation(whole), known, true)", "redactLocation(whole), known)"),
+    ("findings: a location of any length is scanned", "server/parsers.ts", "if (whole.length > MAX_LOCATION_INPUT) return", "if (false) return"),
+    ("redaction: extra slashes hide a configured path", "shared/validate.ts", 'names.join("/+(?:\\\\./+)*")', 'names.join("/")'),
+    ("redaction: a run of slashes is scanned from each of them", "shared/validate.ts", "(?<!/|/\\\\.)/+", "/+"),
+    ("redaction: a longer name is taken for a one-folder root", "shared/validate.ts", "${sibling}${PATH_CHAR}*", "${PATH_CHAR}*"),
+    ("redaction: a web address is taken for a configured path", "shared/validate.ts", "`(?<!https?:/?)${", "`${"),
+    ("redaction: a relative path is taken for a one-folder root", "shared/validate.ts", "const oneFolder = path.indexOf(\"/\", 1) === -1;", "const oneFolder = false;"),
+    ("redaction: every configured path may follow a word", "shared/validate.ts", "const oneFolder = path.indexOf(\"/\", 1) === -1;", "const oneFolder = true;"),
+    ("roadmap: a repo starting with a dot has no link", "server/roadmap.ts", "\\/(?=\\.*[A-Za-z0-9_-])[A-Za-z0-9._-]{1,100}", "\\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}"),
+    ("results: a repo starting with a dot has no pull request", "shared/results.ts", "\\/(?=\\.*[A-Za-z0-9_-])[A-Za-z0-9._-]+\\/pull", "\\/[A-Za-z0-9][A-Za-z0-9._-]*\\/pull"),
     ("findings: the configured paths are not passed", "server/fleet.ts", "parseFindings(outcome.stdout, outcome.stderr, knownPaths(config));", "parseFindings(outcome.stdout, outcome.stderr);"),
     # --- runner: allowlist, argv, env
     ("drop allowlist check", "server/runner.ts", 'if (typeof id !== "string" || !Object.hasOwn(ALLOWLIST, id)) {', "if (false) {"),
@@ -773,7 +784,7 @@ MUTANTS = [
     ("finding nav: a quick press drops a request", "client/finding-detail.tsx", "if (pending.current.decide || pending.current.promote) return;", ""),
     ("finding nav: a decision is reported late", "client/decide.tsx", "if (onPending?.(true) === false) return;", ""),
     ("finding nav: a promotion is reported late", "client/promote.tsx", "if (onPending?.(true) === false) return;", ""),
-    ("inbox: absolute path in a location shown", "server/parsers.ts", "redactLocation(clean(item.location, 300))", "clean(item.location, 300)"),
+    ("inbox: absolute path in a location shown", "server/parsers.ts", "redactKnownPaths(redactLocation(whole), known, true)", "redactKnownPaths(whole, known, true)"),
     ("inbox: text after an absolute path shown", "server/parsers.ts", "<path>${line}`", "<path>${line}${rest.split(\" \")[1] ?? \"\"}`"),
     ("inbox: any address shown as a pull request", "client/inbox.tsx", "isGithubPullUrl(finding.pr) ?", "finding.pr ?"),
     ("finding nav: decision hold never released", "client/decide.tsx", "    onPending?.(unanswered(result)); //", "    //"),
@@ -790,7 +801,7 @@ MUTANTS = [
     ("finding nav: a promotion sent after leaving", "client/promote.tsx", "if (onPending?.(true) === false) return;", "onPending?.(true);"),
     ("finding nav: leaving with Next not noted", "client/finding-detail.tsx", "    left.current = true; //", "    //"),
     ("finding nav: one answer releases both", "client/finding-detail.tsx", "    pending.current[part] = on;", "    pending.current = { decide: on, promote: on };"),
-    ("inbox: location redacted before it is cleaned", "server/parsers.ts", "redactLocation(clean(item.location, 300))", "clean(redactLocation(item.location), 300)"),
+    ("inbox: location redacted before it is cleaned", "server/parsers.ts", "redactLocation(whole)", "sanitizeText(redactLocation(value), Number.MAX_SAFE_INTEGER)"),
     ("run log: only known failures listed", "client/viewmodel.ts", 'entry.fields["status"] !== "ok"', 'entry.fields["status"] === "error"'),
     ("run log: older runs not mentioned", "client/viewmodel.ts", "partial || total >= RUN_LOG_LINES ?", "false ?"),
     ("run log: Not ok shows the latest", "client/run.tsx", 'setList("notOkLines")', 'setList("logLines")'),

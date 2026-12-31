@@ -178,6 +178,8 @@ describe("Meute's output is untrusted", () => {
     "https://github.com/o/r/pull/1\u001b[31m",
     "https://github.com/../r/pull/1",
     "https://github.com//r/pull/1",
+    "https://github.com/o/./pull/1",
+    "https://github.com/o/../pull/1",
     "javascript:alert(1)",
     "https://evil.example/pull/1",
     "ftp://github.com/o/r/pull/1",
@@ -188,7 +190,8 @@ describe("Meute's output is untrusted", () => {
     expect(rowsOf(doc([row({ pr_url: url })]))).toMatchObject({ unreadable: 1, results: [] });
   });
 
-  it.each(["https://github.com/o/r/pull/1", "https://github.com/a-b/c.d_e/pull/9999999999", "https://github.com/9/9/pull/7"])(
+  it.each(["https://github.com/o/r/pull/1", "https://github.com/a-b/c.d_e/pull/9999999999", "https://github.com/9/9/pull/7",
+    "https://github.com/o/.github/pull/1", "https://github.com/o/_x/pull/1", "https://github.com/o/-x/pull/1"])(
     "a PR URL of %s is accepted", (url) => {
       expect(isGithubPullUrl(url)).toBe(true);
       expect(rowsOf(doc([row({ pr_url: url })])).results[0]!.prUrl).toBe(url);

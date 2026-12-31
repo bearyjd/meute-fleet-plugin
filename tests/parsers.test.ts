@@ -5,6 +5,7 @@ import {
   extractFindingExcerpt, parseFindings, parseHealth, parseLockInfo, parseLogLine, parsePlanMarks, parsePlanQueue,
   parseReadiness, pyStrip,
 } from "../server/parsers";
+import { redactPaths } from "../shared/validate";
 
 const fixture = (name: string) => readFileSync(join(__dirname, "fixtures", name), "utf8");
 const ROOT = "/tmp/some/meute root";
@@ -20,6 +21,66 @@ describe("parseFindings (real captured `findings --all --json`)", () => {
   ])("hides a configured path even straight after a folder-like character: %j", (location, shown) => {
     const raw = JSON.stringify([{ id: "a/b#1", report: "a/b", n: 1, repo: "a", severity: "LOW", title: "t", state: "new", location, pr: "" }]);
     expect(parseFindings(raw, "", ["/srv/meute", "/run/user/1"])).toMatchObject({ ok: true, data: { findings: [{ location: shown }] } });
+  });
+  const located = (location: string, known: readonly string[]) => {
+    const raw = JSON.stringify([{ id: "a/b#1", report: "a/b", n: 1, repo: "a", severity: "LOW", title: "t", state: "new", location, pr: "" }]);
+    const result = parseFindings(raw, "", known);
+    return result.ok ? result.data.findings[0]?.location : undefined;
+  };
+  it.each([[286], [289], [292], [298]])("redacts a configured path before it cuts a long location, at offset %i", (length) => {
+    const before = `${"a".repeat(length)}]`;
+    const full = `${before}<path>`;
+    expect(located(`${before}/srv/meute/reports/x.md`, ["/srv/meute"])).toBe(full.length > 300 ? `${full.slice(0, 300)}…` : full);
+  });
+  it("shows nothing of a location too long to be one", () => {
+    expect(located(`x]/srv/meute/${"a".repeat(5000)}`, ["/srv/meute"])).toBe("…");
+  });
+  it.each([".", "#", "?", "*", "!", "=", "-", "\\", ".bak/x", "-old/x", "#L3", "~", "+"])(
+    "hides a configured path that %j follows", (tail) => {
+      expect(located(`x]/srv/meute${tail}`, ["/srv/meute"])).toBe("x]<path>");
+    });
+  it.each(["x]/srv//meute/a.ts", "x]/srv/./meute/a.ts", "x]//srv/meute", "x]/srv/.//./meute:3"])(
+    "hides a configured path written with extra slashes: %j", (location) => {
+      expect(located(location, ["/srv/meute"])).toBe(location.endsWith(":3") ? "x]<path>:3" : "x]<path>");
+    });
+  it.each([
+    "src/app/page.tsx:3", "src/app.ts", "my-app/app", "./app/page.tsx", "../app/x",
+    "https://github.com/o/r/blob/main/app/x.ts#L3", "https://app.example.com/x", "http://app/x", "see https://app",
+  ])("keeps a relative path or web address that holds a one-folder configured path: %j", (location) => {
+    expect(located(location, ["/app"])).toBe(location);
+  });
+  // Quadratic scanning takes many seconds here and linear a few milliseconds, so the limit holds on a busy host.
+  it.each(["/", "/./"])("stays quick on long runs of %j", (run) => {
+    const roots = ["/srv/meute", "/srv/record/r.json", "/srv/policy/p.json", "/run/user/1"];
+    const location = `x]${run.repeat(Math.floor(4000 / run.length))}`;
+    const row = { id: "a/b#1", report: "a/b", n: 1, repo: "a", severity: "LOW", title: "t", state: "new", location, pr: "" };
+    const raw = JSON.stringify(Array.from({ length: 500 }, () => row));
+    const prose = run.repeat(Math.floor(6100 / run.length));
+    const began = process.cpuUsage();
+    parseFindings(raw, "", roots);
+    for (let i = 0; i < 330; i += 1) redactPaths(prose, ["/srv/meute"]);
+    const spent = process.cpuUsage(began);
+    expect((spent.user + spent.system) / 1000).toBeLessThan(2500);
+  }, 60_000);
+  it.each([
+    "app/[slug]/app-shell.tsx", "src/[x]/app.config.ts", "x/./app", "x]/app.bak", "x]/app-old/a", "x]/app@2x.png",
+  ])("keeps a name that only starts like a one-folder configured path: %j", (location) => {
+    expect(located(location, ["/app"])).toBe(location);
+  });
+  it.each([
+    ["x]/app.", "x]<path>"], ["x]/app#L3", "x]<path>"], ["x]/app?a=1", "x]<path>"], ["x]/app\\b", "x]<path>"],
+    ["x]/app-", "x]<path>"], ["x]/./app", "x]<path>"], ["x]//app/a", "x]<path>"],
+  ])("hides a one-folder configured path that only marks follow: %j", (location, shown) => {
+    expect(located(location, ["/app"])).toBe(shown);
+  });
+  it("still hides a configured path of two folders straight after a word", () => {
+    expect(located("at/srv/meute/a.ts", ["/srv/meute"])).toBe("at<path>");
+  });
+  it.each([
+    ["/app/x.ts:3", "<path>:3"], ["see /app.", "see <path>"], ["x]/app/x", "x]<path>"], ["x>/app", "x><path>"],
+    ["x*/app*", "x*<path>"], ["a//app/x", "a/<path>"], ["file:///app/x", "file:<path>"],
+  ])("still hides an absolute one-folder configured path: %j", (location, shown) => {
+    expect(located(location, ["/app"])).toBe(shown);
   });
   it("parses the real output", () => {
     const result = parseFindings(fixture("captured/findings-all.json"), "");
