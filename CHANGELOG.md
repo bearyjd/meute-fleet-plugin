@@ -111,6 +111,7 @@ The first tagged release. Needs Paseo `>=0.17.0 <0.23.0`.
   earlier report, gone or superseded. Its row says so instead of "new", and it stays under "All". This follows `meute findings --new`.
 - A terminal title sequence in a report that does not end on its own line no longer hides the lines after it, and a very long run
   of spaces in a finding's title no longer slows the daemon down.
+- `@getpaseo/plugin` 0.22.4 (#99).
 - `@getpaseo/plugin` 0.22.3 (with `@getpaseo/client`, `protocol` and `relay`; #82). Between the published 0.22.1 and 0.22.3
   packages, `@getpaseo/plugin` only adds what the plugin does not use (a sidebar footer icon, ACP fields) and changes ACP
   runtime code; `protocol` moves one provider icon name; `client` and `relay` change only their version. Loaded on a throwaway 0.22.3 daemon on 2026-12-22 (reached `running`; the RPC and browser checks came later that day, see Docs below).
@@ -318,7 +319,7 @@ The first tagged release. Needs Paseo `>=0.17.0 <0.23.0`.
   the lock was released). One difference from Meute's docs: a start while another run is running is accepted and the new
   run ends `finished` with exit code 11 (the fleet lock) instead of being refused with `fleet-held`. The README says so.
 
-- The Settings chip and the Command Center item "Meute Fleet: open settings" were opened on a real host (alto, Paseo 0.21.1)
+- The Settings chip and the Command Center item "Meute Fleet: open settings" were opened on a real host (Paseo 0.21.1)
   on 2026-12-13 and worked as intended, by the owner's report; the earlier note that the Command Center item had not
   been opened on a host no longer applies.
 - The Meute commit the plugin is tested against moved from `c75bb4a` to `7c49d37` (Meute main at the time, with the
