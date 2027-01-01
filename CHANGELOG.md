@@ -2,12 +2,16 @@
 
 Format after [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-**There are no tagged releases and no GitHub releases, and versions are not yet assigned** (`package.json` is
-`0.0.0`). Until they are, entries are grouped by dated milestones, named after what each one made possible. Dates are
-the merge dates of pull requests (`#n`) on `main`, or commit dates for work that came before any pull request. This
-file was reconstructed from `git log` and the merged pull requests only.
+Versions follow [Semantic Versioning](https://semver.org/). While the version is `0.x`, a minor release may change
+behaviour. The first release is `0.1.0`; the dated milestones further down came before it and are named after what each
+one made possible. Their dates are the merge dates of pull requests (`#n`) on `main`, or commit dates for work that came
+before any pull request. Those entries were reconstructed from `git log` and the merged pull requests only.
 
 ## [Unreleased]
+
+## [0.1.0] - 2027-01-01
+
+The first tagged release. Needs Paseo `>=0.17.0 <0.23.0`.
 
 ### Fixed
 

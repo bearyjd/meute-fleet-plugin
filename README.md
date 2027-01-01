@@ -67,7 +67,7 @@ Step-by-step setup of the supported deployment: [INSTALL.md](INSTALL.md).
 
 ## Project status
 
-No tagged releases yet; `package.json` is `0.0.0`. What changed so far: [CHANGELOG.md](CHANGELOG.md). What is done,
+The current release is `0.1.0`. What changed: [CHANGELOG.md](CHANGELOG.md). What is done,
 in review and open: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## What it does

@@ -2,7 +2,7 @@
   "name": "meute-fleet",
   "private": true,
   "license": "AGPL-3.0-only",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "files": [
     "LICENSE",
     "paseo-plugin.json",

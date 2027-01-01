@@ -69,7 +69,6 @@ Known limits to fix or accept (source: README, Known limits, unless named):
 
 Owner's decision:
 
-- Versioning and releases: none exists (`package.json` is `0.0.0`, no tags). Open.
 - Turning on Meute's `state/fleet-writes.enabled`, without which managed start answers `writes_disabled`. No command that
   writes it was found in Meute `ec8a523` (INSTALL step 6).
 - Whether to add claim or other actions.
