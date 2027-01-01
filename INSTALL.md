@@ -297,7 +297,8 @@ export XDG_RUNTIME_DIR="/run/user/$(id -u)"
 export PATH="$HOME/paseo-cli/node_modules/.bin:$PATH"
 ```
 
-Update the plugin only to a commit you have reviewed. With `--ref` it applies **without asking**:
+Update the plugin only to a commit you have reviewed. After an update, a Paseo 0.23 app may ask `Allow changed plugin
+code in this app?`; until you allow it, that app does not run the new code. With `--ref` the update applies **without asking**:
 
 ```sh
 paseo plugin update meute-fleet --ref <PLUGIN_COMMIT> --home "$HOME/.paseo"

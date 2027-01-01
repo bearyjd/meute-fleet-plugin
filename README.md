@@ -1,13 +1,13 @@
 # meute-fleet: Paseo plugin for Meute
 
 An operator view of [Meute](https://github.com/bearyjd/meute) for [Paseo](https://paseo.sh) 0.17.x to 0.23.x
-(`requirements.paseo: ">=0.17.0 <0.24.0"`; of 0.23.x only 0.23.3 has been loaded). On 0.23.3 the app asks "Allow plugin in this app?"; the plugin does not appear there until you press Allow. [Finding decisions](#dismiss-and-resolve-off-by-default)
+(`requirements.paseo: ">=0.17.0 <0.24.0"`; of 0.23.x only 0.23.3 has been loaded). On 0.23.3 the app asks "Allow plugin in this app?"; the plugin does not appear there until you press Allow. After a plugin or host update the app may also ask "Allow changed plugin code in this app?"; allow it again. [Finding decisions](#dismiss-and-resolve-off-by-default)
 [promoting a finding to a ticket](#promote-a-finding-to-a-ticket-off-by-default)
 and [managed run controls](#managed-run-controls-off-by-default) are separate opt-ins, all off by default. The plugin backend runs on the Meute host. Nothing in this repo pushes, publishes, or installs
 onto any machine. Why it exists: [WHY.md](WHY.md).
 
 Tested against Meute commit `ec8a523`, the pin in CI and `scripts/load-test.sh`. Historical install and restart runs used the older revisions named in their records. The read-only [Results](#results-read-only) checks cover populated fixtures at `ec8a523` and the empty state on a live fleet.
-Paseo was loaded and used on 0.19.1, 0.19.3, 0.20.2, 0.21.1, 0.22.1 and 0.22.3 (screens in a browser), and on 0.17.6 and
+Paseo 0.23.3 was loaded and screen-checked on 2027-01-01 (web only, fixture data). Earlier, Paseo was loaded and used on 0.19.1, 0.19.3, 0.20.2, 0.21.1, 0.22.1 and 0.22.3 (screens in a browser), and on 0.17.6 and
 0.18.2 (RPC calls only, no screen). 0.18.1 was loaded only. Details under
 [Load into a LOCAL dev Paseo](#load-into-a-local-dev-paseo).
 
@@ -773,7 +773,7 @@ What is not enforced, and why. Each is either a deployment prerequisite or left 
     (or leaving and returning); after 5 minutes it is only marked stale. The decision and promote panels on that screen
     do not age: they keep their own rules, and a write is checked against the revision that was on screen.
 14. **Dev only (low)**: `react` and `react-native` are pinned to what the Paseo app 0.17.x to 0.19.x shipped (not re-checked against the 0.20 or 0.21 app) (19.2.3
-    and 0.86.3); `@getpaseo/plugin` 0.23.3 (the current dependency; its peer ranges for `react`, `react-native` and `zod` are the same as 0.21.6's, 0.22.1's and 0.22.3's, from the published packages on 2026-12-22 for 0.22.4, 2026-12-27, and for 0.23.3, 2027-01-01) lists peer ranges of `react` `>=19.1.0 <20` and
+    and 0.86.3); `@getpaseo/plugin` 0.23.3 (the current dependency; its peer ranges for `react`, `react-native` and `zod` are the same as 0.21.6's, 0.22.1's and 0.22.3's, from the published packages on 2026-12-22 and, for 0.22.4 and 0.23.3, on 2026-12-27 and 2027-01-01) lists peer ranges of `react` `>=19.1.0 <20` and
     `react-native` `>=0.81.5`, which those pins satisfy, and `zod` 4.6.7 exactly (`package.json` declares `^4.6.7`, and the lockfile resolves 4.6.7). The pins are not tied to the 0.21 app. `renovate.json` holds them there; raise them by hand when the Paseo app's versions change.
 15. **Very large weekly ceiling (low)**: the "Weekly budget" card reads a ceiling, spend or remainder of at most 15
     integer digits. Meute does not limit a ceiling written into the manifest by hand or set by `meute policy set`; a
