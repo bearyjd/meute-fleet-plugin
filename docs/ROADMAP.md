@@ -1,7 +1,7 @@
 # Roadmap
 
 Where the plugin stands, honestly. No dates are promised and nothing here is a commitment. Each item names its source.
-There are no tagged releases and versions are not assigned (see [CHANGELOG.md](../CHANGELOG.md)).
+The first tagged release is `0.1.0` (see [CHANGELOG.md](../CHANGELOG.md)).
 
 ## Done
 
@@ -9,7 +9,7 @@ Everything merged to `main` is listed in [CHANGELOG.md](../CHANGELOG.md). In sho
 the screen opens on; a findings inbox with state, severity and repo filters, a search box, report ages and an "Oldest first" order; a finding
 view with "Previous" and "Next" and the whole report; readiness; health and run status; a Settings chip on the Fleet screen (the same form as Settings > Plugins > Meute Fleet) and the Command Center items "Meute Fleet: open" and "Meute Fleet: open settings"; and optional, off-by-default
 dismiss and resolve and optional, off-by-default managed run controls (start, stop, reconcile; merged in #42 on
-2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.23.0` (0.17.x to 0.22.x; of 0.22.x only 0.22.1 and 0.22.3 were loaded; loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; loaded and RPC-checked on 0.22.1 on 2026-12-20 and browser-checked on 2026-12-21; loaded, RPC-checked and browser-checked on 0.22.3, the SDK dependency's version, on 2026-12-22; 0.17.6 and 0.18.2 loaded and RPC-checked only on 2026-12-22; no phone) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`). INSTALL.md says what of it was run at `ec8a523`; historical restart tests name their Meute revisions in the README.
+2026-12-08, needs Meute from `1efd82c`). It supports Paseo `>=0.17.0 <0.23.0` (0.17.x to 0.22.x; of 0.22.x only 0.22.1 and 0.22.3 were loaded; loaded and screen-checked on 0.20.2 on 2026-12-10 and on 0.21.1 on 2026-12-12; loaded and RPC-checked on 0.22.1 on 2026-12-20 and browser-checked on 2026-12-21; loaded, RPC-checked and browser-checked on 0.22.3 on 2026-12-22; 0.17.6 and 0.18.2 loaded and RPC-checked only on 2026-12-22; no phone) and is tested against Meute `ec8a523` (the pin moved from `baf73a6`). INSTALL.md says what of it was run at `ec8a523`; historical restart tests name their Meute revisions in the README.
 
 ## Merged, and how far each was checked
 
@@ -69,7 +69,6 @@ Known limits to fix or accept (source: README, Known limits, unless named):
 
 Owner's decision:
 
-- Versioning and releases: none exists (`package.json` is `0.0.0`, no tags). Open.
 - Turning on Meute's `state/fleet-writes.enabled`, without which managed start answers `writes_disabled`. No command that
   writes it was found in Meute `ec8a523` (INSTALL step 6).
 - Whether to add claim or other actions.
