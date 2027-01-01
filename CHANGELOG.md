@@ -9,6 +9,14 @@ before any pull request. Those entries were reconstructed from `git log` and the
 
 ## [Unreleased]
 
+## [0.1.1] - 2027-01-01
+
+### Fixed
+
+- Paseo 0.23 apps and daemons refused to load the plugin. `requirements.paseo` is now `>=0.17.0 <0.24.0`, with the SDK
+  `@getpaseo/plugin` at 0.23.3. Loaded and screen-checked on 0.23.3 with fixture data (see the README). On 0.23.3 the app
+  asks "Allow plugin in this app?" before the plugin appears.
+
 ## [0.1.0] - 2027-01-01
 
 The first tagged release. Needs Paseo `>=0.17.0 <0.23.0`.
