@@ -35,6 +35,8 @@ Paseo 0.23.3 was loaded and screen-checked on 2027-01-01 (web only, fixture data
   second uid sees every section as `unavailable`.
 - **A paired device is the operator.** Paseo gives plugins no caller identity: every client with
   `daemon.manage` can call these RPCs and can already install plugins (arbitrary code as the daemon user).
+  The plugin declares no permissions on its RPCs, and from SDK 0.23 an undeclared RPC defaults to `daemon.manage`, so a
+  Paseo account without it, such as a 0.23 "collaborator", should expect to be refused (not tried).
 - **Settings are writable by any client with `daemon.manage`**, so the binary path, MEUTE_ROOT, PATH and
   XDG_RUNTIME_DIR are a trust decision. They are re-checked on every call (see "Enforced before every spawn"),
   but a writer of the settings chooses which Meute tree runs.
